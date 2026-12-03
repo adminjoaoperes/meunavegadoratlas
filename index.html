@@ -1,0 +1,1726 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atlas Enciclopédico Mundial — Estilo DK</title>
+  <script src="https://cdn.maptiler.com/maptiler-sdk-js/v3.0.1/maptiler-sdk.umd.min.js"></script>
+  <link href="https://cdn.maptiler.com/maptiler-sdk-js/v3.0.1/maptiler-sdk.css" rel="stylesheet" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100vh;
+      overflow: hidden;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      background: #e2e8f0;
+    }
+    #map { width: 100%; height: 100vh; cursor: crosshair; }
+
+    /* Barra Superior Esquerda — Estilo Editorial DK */
+    #atlas-toolbar {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: calc(100% - 32px);
+    }
+
+    .dk-header-pill {
+      background: #ffffff;
+      color: #0f172a;
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+      border-left: 5px solid #e11d48;
+      width: fit-content;
+    }
+
+    .camadas-menu {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      background: #ffffff;
+      padding: 5px;
+      border-radius: 8px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.16);
+      border: 1px solid #cbd5e1;
+    }
+
+    .btn-camada {
+      border: none;
+      background: transparent;
+      color: #334155;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 7px 11px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.18s ease;
+    }
+
+    .btn-camada:hover { background: #f1f5f9; color: #0f172a; }
+    .btn-camada.ativo {
+      background: #0f172a;
+      color: #ffffff;
+    }
+
+    /* Campo de Busca Geográfica — Estilo DK */
+    .search-wrapper {
+      position: relative;
+      width: 340px;
+      max-width: 100%;
+    }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-left: 5px solid #0284c7;
+      border-radius: 8px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.16);
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+
+    .search-box:focus-within {
+      border-color: #0284c7;
+    }
+
+    #input-busca {
+      flex: 1;
+      border: none;
+      outline: none;
+      padding: 9px 12px;
+      font-size: 13px;
+      color: #0f172a;
+      background: transparent;
+    }
+
+    #input-busca::placeholder {
+      color: #64748b;
+    }
+
+    #btn-limpar-busca {
+      display: none;
+      border: none;
+      background: transparent;
+      color: #64748b;
+      font-size: 16px;
+      padding: 0 8px;
+      cursor: pointer;
+    }
+    #btn-limpar-busca:hover { color: #e11d48; }
+
+    #btn-buscar {
+      border: none;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 9px 13px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    #btn-buscar:hover { background: #1e293b; }
+
+    #resultados-busca {
+      display: none;
+      position: absolute;
+      top: calc(100% + 5px);
+      left: 0;
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+      max-height: 280px;
+      overflow-y: auto;
+      z-index: 30;
+    }
+
+    .item-resultado {
+      padding: 9px 13px;
+      border-bottom: 1px solid #f1f5f9;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .item-resultado:last-child { border-bottom: none; }
+    .item-resultado:hover { background: #f1f5f9; }
+
+    .res-titulo {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .res-subtitulo {
+      display: block;
+      font-size: 11px;
+      color: #64748b;
+      margin-top: 1px;
+    }
+
+    /* Legenda Editorial DK (Canto Inferior Esquerdo) */
+    #atlas-legenda {
+      position: absolute;
+      bottom: 18px;
+      left: 16px;
+      background: #ffffff;
+      color: #1e293b;
+      padding: 12px 15px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      box-shadow: 0 6px 22px rgba(15, 23, 42, 0.18);
+      border-top: 4px solid #0284c7;
+      border-left: 1px solid #cbd5e1;
+      border-right: 1px solid #cbd5e1;
+      border-bottom: 1px solid #cbd5e1;
+      z-index: 10;
+      max-width: 340px;
+      max-height: 55vh;
+      overflow-y: auto;
+    }
+
+    .legenda-titulo {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: #0f172a;
+      margin-bottom: 8px;
+      padding-bottom: 5px;
+      border-bottom: 2px solid #0f172a;
+      display: block;
+    }
+
+    .legenda-grupo {
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #475569;
+      margin-top: 7px;
+      margin-bottom: 3px;
+      letter-spacing: 0.5px;
+      grid-column: span 2;
+    }
+
+    .legenda-itens {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 10px;
+      font-size: 11px;
+      color: #1e293b;
+    }
+
+    .legenda-itens.texto-simples {
+      display: block;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #334155;
+    }
+
+    .legenda-item-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legenda-cor {
+      display: inline-block;
+      width: 14px;
+      height: 11px;
+      border-radius: 2px;
+      flex-shrink: 0;
+      border: 1px solid rgba(15, 23, 42, 0.25);
+    }
+
+    /* Painel Lateral Enciclopédico — Estilo Dorling Kindersley (DK) */
+    #painel-info {
+      position: absolute;
+      top: 16px;
+      right: -440px;
+      width: 405px;
+      max-width: calc(100% - 32px);
+      max-height: calc(100vh - 32px);
+      background: #ffffff;
+      border-radius: 8px;
+      box-shadow: 0 14px 38px rgba(15, 23, 42, 0.26), 0 0 0 1px #cbd5e1;
+      z-index: 20;
+      transition: right 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #painel-info.aberto { right: 16px; }
+
+    .dk-top-strip {
+      height: 6px;
+      width: 100%;
+      background: linear-gradient(90deg, #e11d48 0%, #f59e0b 33%, #10b981 66%, #0284c7 100%);
+      flex-shrink: 0;
+    }
+
+    .card-header {
+      background: #ffffff;
+      color: #0f172a;
+      padding: 16px 20px 14px 20px;
+      border-bottom: 2px solid #0f172a;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    #btn-fechar {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s;
+    }
+    #btn-fechar:hover { background: #e11d48; color: #ffffff; border-color: #e11d48; }
+
+    .nivel-tabs {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 10px;
+      padding-right: 34px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #475569;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { background: #e2e8f0; color: #0f172a; }
+    .tab-btn.ativo {
+      background: #e11d48;
+      border-color: #e11d48;
+      color: #ffffff;
+    }
+    .tab-btn.natureza-tab.ativo {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .tab-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    #titulo-regiao {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: #0f172a;
+      margin-bottom: 3px;
+    }
+
+    #subtitulo-pais {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #64748b;
+    }
+
+    .card-body {
+      padding: 16px 20px 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      background: #ffffff;
+      flex: 1 1 auto;
+    }
+
+    #wiki-img-container {
+      display: none;
+      width: 100%;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      flex-shrink: 0;
+    }
+    #wiki-img {
+      width: 100%;
+      height: 155px;
+      object-fit: cover;
+      display: block;
+    }
+    .img-legenda {
+      padding: 5px 10px;
+      font-size: 10.5px;
+      color: #475569;
+      background: #f8fafc;
+      border-top: 1px solid #e2e8f0;
+      font-style: italic;
+    }
+
+    .dk-section {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .dk-section-title {
+      padding: 7px 11px;
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .dk-sec-politica .dk-section-title { background: #1e3a8a; }
+    .dk-sec-relevo .dk-section-title { background: #9a3412; }
+    .dk-sec-clima .dk-section-title { background: #047857; }
+
+    .dk-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #e2e8f0;
+      gap: 1px;
+    }
+
+    .dk-cell {
+      background: #ffffff;
+      padding: 8px 11px;
+    }
+    .dk-cell.full { grid-column: span 2; }
+
+    .dk-label {
+      display: block;
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #64748b;
+      margin-bottom: 2px;
+    }
+
+    .dk-value {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #0f172a;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+
+    .dk-subvalue {
+      display: block;
+      font-size: 11px;
+      color: #475569;
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+
+    .dk-mono {
+      font-family: 'SFMono-Regular', Consolas, monospace;
+      font-size: 12px;
+      color: #1e3a8a;
+    }
+
+    .wiki-box {
+      border-left: 3px solid #0f172a;
+      padding-left: 12px;
+      flex-shrink: 0;
+    }
+
+    .wiki-tag {
+      display: block;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: #0f172a;
+      margin-bottom: 5px;
+    }
+
+    #wiki-texto {
+      font-size: 13px;
+      line-height: 1.55;
+      color: #334155;
+    }
+
+    .acoes-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .btn-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 9px 12px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      text-decoration: none;
+      transition: all 0.15s;
+      text-align: center;
+    }
+
+    .btn-wiki { background: #0f172a; color: #ffffff; }
+    .btn-wiki:hover { background: #334155; }
+
+    .btn-google {
+      background: #ffffff;
+      color: #0f172a;
+      border: 1.5px solid #0f172a;
+    }
+    .btn-google:hover { background: #f1f5f9; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Barra Superior Estilo DK -->
+  <div id="atlas-toolbar">
+    <div class="dk-header-pill">Atlas Enciclopédico Mundial</div>
+    <div class="camadas-menu">
+      <button class="btn-camada ativo" data-modo="politico">🗺️ Político</button>
+      <button class="btn-camada" data-modo="relevo">⛰️ Relevo & Geomorfologia</button>
+      <button class="btn-camada" data-modo="clima">🌡️ Climas Mundiais</button>
+      <button class="btn-camada" data-modo="vegetacao">🌿 Tipos de Vegetação</button>
+      <button class="btn-camada" data-modo="populacao">👥 População</button>
+    </div>
+
+    <!-- Campo de Busca Geográfica -->
+    <div class="search-wrapper">
+      <div class="search-box">
+        <input
+          type="text"
+          id="input-busca"
+          placeholder="Buscar país, cidade, rio, monte ou oceano..."
+          autocomplete="off"
+        />
+        <button id="btn-limpar-busca" title="Limpar busca">×</button>
+        <button id="btn-buscar" title="Pesquisar">🔍</button>
+      </div>
+      <div id="resultados-busca"></div>
+    </div>
+  </div>
+
+  <!-- Legenda Estilo DK -->
+  <div id="atlas-legenda">
+    <span class="legenda-titulo" id="legenda-titulo">Divisão Política & Administrativa</span>
+    <div class="legenda-itens texto-simples" id="legenda-conteudo">
+      Clique em qualquer país, estado, rio, lago ou oceano — ou use a busca acima — para abrir a ficha enciclopédica.
+    </div>
+  </div>
+
+  <!-- Ficha Lateral Enciclopédica Estilo Dorling Kindersley -->
+  <aside id="painel-info">
+    <div class="dk-top-strip"></div>
+    <div class="card-header">
+      <button id="btn-fechar" title="Fechar">×</button>
+      <div class="nivel-tabs" id="nivel-tabs">
+        <button class="tab-btn" id="tab-pais" data-nivel="pais">País</button>
+        <button class="tab-btn" id="tab-estado" data-nivel="estado">Estado / Província</button>
+        <button class="tab-btn" id="tab-cidade" data-nivel="cidade">Cidade / Local</button>
+        <button class="tab-btn natureza-tab" id="tab-natureza" data-nivel="natureza" style="display:none;">Acidente Natural</button>
+      </div>
+      <h2 id="titulo-regiao">Carregando...</h2>
+      <p id="subtitulo-pais">—</p>
+    </div>
+
+    <div class="card-body">
+      <div id="wiki-img-container">
+        <img id="wiki-img" src="" alt="Imagem da região" />
+        <div class="img-legenda" id="wiki-img-legenda">Registro fotográfico • Acervo Wikipédia</div>
+      </div>
+
+      <!-- BLOCO 1: QUADRO POLÍTICO E ADMINISTRATIVO -->
+      <div class="dk-section dk-sec-politica" id="sec-politica">
+        <div class="dk-section-title">
+          <span id="titulo-sec-politica">Quadro Político & Administrativo</span>
+          <span>🏛️</span>
+        </div>
+        <div class="dk-grid">
+          <div class="dk-cell full">
+            <span class="dk-label">Hierarquia / Classificação</span>
+            <span class="dk-value" id="info-hierarquia">—</span>
+          </div>
+          <div class="dk-cell">
+            <span class="dk-label" id="label-capital">Capital</span>
+            <span class="dk-value" id="info-capital">Buscando...</span>
+          </div>
+          <div class="dk-cell">
+            <span class="dk-label" id="label-populacao">População</span>
+            <span class="dk-value" id="info-populacao">Buscando...</span>
+          </div>
+          <div class="dk-cell full" id="cell-governo">
+            <span class="dk-label">Chefe de Estado / Governo Atual</span>
+            <span class="dk-value" id="info-governo">Buscando...</span>
+          </div>
+          <div class="dk-cell" id="cell-ddi">
+            <span class="dk-label">Código Telefônico (DDI)</span>
+            <span class="dk-value dk-mono" id="info-ddi">—</span>
+          </div>
+          <div class="dk-cell">
+            <span class="dk-label">Coordenadas</span>
+            <span class="dk-value dk-mono" id="info-coords">—</span>
+          </div>
+          <div class="dk-cell full" id="cell-cidades">
+            <span class="dk-label">Principais Cidades / Centros Urbanos</span>
+            <span class="dk-value" id="info-cidades">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- BLOCO 2: RELEVO & GEOMORFOLOGIA -->
+      <div class="dk-section dk-sec-relevo">
+        <div class="dk-section-title">
+          <span>Relevo & Geomorfologia</span>
+          <span>⛰️</span>
+        </div>
+        <div class="dk-grid">
+          <div class="dk-cell full">
+            <span class="dk-label">Unidade de Relevo / Formação Próxima</span>
+            <span class="dk-value" id="info-relevo-unidade">Analisando relevo...</span>
+            <span class="dk-subvalue" id="info-relevo-proximos"></span>
+          </div>
+          <div class="dk-cell full">
+            <span class="dk-label" id="label-altitude">Altitude Real no Ponto Clicado</span>
+            <span class="dk-value dk-mono" id="info-altitude">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- BLOCO 3: CLIMA & VEGETAÇÃO -->
+      <div class="dk-section dk-sec-clima">
+        <div class="dk-section-title">
+          <span>Clima & Domínio Vegetal</span>
+          <span>🌿</span>
+        </div>
+        <div class="dk-grid">
+          <div class="dk-cell full">
+            <span class="dk-label">Tipo de Clima Mundial</span>
+            <span class="dk-value" id="info-clima-tipo">Analisando...</span>
+            <span class="dk-subvalue" id="info-clima-detalhe"></span>
+          </div>
+          <div class="dk-cell full">
+            <span class="dk-label">Formação Vegetal / Bioma</span>
+            <span class="dk-value" id="info-vegetacao-tipo">Analisando...</span>
+            <span class="dk-subvalue" id="info-vegetacao-detalhe"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESUMO ENCICLOPÉDICO -->
+      <div class="wiki-box">
+        <span class="wiki-tag">Síntese Enciclopédica</span>
+        <p id="wiki-texto">Buscando informações...</p>
+      </div>
+
+      <div class="acoes-grid">
+        <a id="link-wiki" class="btn-link btn-wiki" href="#" target="_blank" rel="noopener noreferrer">
+          Artigo Wikipédia
+        </a>
+        <a id="link-google" class="btn-link btn-google" href="#" target="_blank" rel="noopener noreferrer">
+          Pesquisar Google
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    const apiKey = 'ioli7P5LedAxlBu2ayny';
+    const mapId = '01a236a5-c330-7750-ac7a-b7880efc4bfc';
+
+    const paisesComSubregion = new Set([
+      'br', 'py', 'tr', 'fr', 'es', 'it', 'pt', 'pe', 'co', 'ru', 'in', 'bo', 'cl', 'ec', 've'
+    ]);
+    const paisesComCounty = new Set(['gb']);
+
+    let contextoAtual = {
+      lat: 0,
+      lng: 0,
+      pais: '',
+      countryCode: '',
+      estado: '',
+      macro: '',
+      cidade: '',
+      natureza: '',
+      nivelAtivo: 'estado'
+    };
+
+    const principaisCidadesPorPais = {
+      br: 'São Paulo, Rio de Janeiro, Brasília, Salvador, Fortaleza, Belo Horizonte, Manaus, Curitiba',
+      bo: 'Santa Cruz de la Sierra, El Alto, La Paz, Cochabamba, Oruro, Sucre, Tarija, Potosí',
+      us: 'Nova Iorque, Los Angeles, Chicago, Houston, Phoenix, Filadélfia, San Antonio, Dallas',
+      gb: 'Londres, Birmingham, Manchester, Glasgow, Liverpool, Leeds, Edimburgo, Bristol',
+      fr: 'Paris, Marselha, Lyon, Toulouse, Nice, Nantes, Estrasburgo, Bordeaux',
+      de: 'Berlim, Hamburgo, Munique, Colônia, Frankfurt, Stuttgart, Düsseldorf',
+      it: 'Roma, Milão, Nápoles, Turim, Palermo, Gênova, Bolonha, Florença',
+      es: 'Madri, Barcelona, Valência, Sevilha, Zaragoza, Málaga, Bilbao',
+      pt: 'Lisboa, Porto, Vila Nova de Gaia, Amadora, Braga, Coimbra, Funchal',
+      ar: 'Buenos Aires, Córdoba, Rosário, Mendoza, La Plata, San Miguel de Tucumán',
+      py: 'Assunção, Ciudad del Este, San Lorenzo, Luque, Capiatá, Encarnación',
+      cl: 'Santiago, Puente Alto, Antofagasta, Viña del Mar, Valparaíso, Concepción',
+      co: 'Bogotá, Medellín, Cáli, Barranquilla, Cartagena, Bucaramanga',
+      pe: 'Lima, Arequipa, Trujillo, Chiclayo, Piura, Cusco',
+      uy: 'Montevidéu, Salto, Ciudad de la Costa, Paysandú, Las Piedras, Rivera',
+      ec: 'Guaiaquil, Quito, Cuenca, Santo Domingo, Machala, Manta',
+      ve: 'Caracas, Maracaibo, Valência, Barquisimeto, Maracay, Ciudad Guayana',
+      tr: 'Istambul, Ancara, Esmirna, Bursa, Adana, Gaziantep, Antália, Mersin',
+      ru: 'Moscou, São Petersburgo, Novosibirsk, Ecaterimburgo, Cazã, Nijni Novgorod',
+      cn: 'Xangai, Pequim, Cantão, Shenzhen, Chengdu, Chongqing, Wuhan',
+      jp: 'Tóquio, Yokohama, Osaka, Nagoia, Sapporo, Fukuoka, Quioto',
+      in: 'Mumbai, Nova Délhi, Bangalore, Hyderabad, Chennai, Calcutá',
+      au: 'Sydney, Melbourne, Brisbane, Perth, Adelaide, Camberra',
+      ca: 'Toronto, Montreal, Vancouver, Calgary, Edmonton, Ottawa',
+      mx: 'Cidade do México, Tijuana, Ecatepec, León, Puebla, Guadalajara, Monterrey',
+      za: 'Joanesburgo, Cidade do Cabo, Durban, Pretória, Porto Elizabeth',
+      eg: 'Cairo, Alexandria, Gizé, Shubra El-Kheima, Port Said, Suez'
+    };
+
+    const unidadesRelevoMundial = [
+      { nome: 'Cordilheira dos Andes / Altiplano Andino', tipo: 'Dobramentos Modernos (Alta Montanha)', minLat: -55, maxLat: 11, minLng: -79, maxLng: -64 },
+      { nome: 'Planície Amazônica', tipo: 'Planície Sedimentar Fluvial', minLat: -11, maxLat: 3, minLng: -74, maxLng: -48 },
+      { nome: 'Planalto Central Brasileiro', tipo: 'Planalto Cristalino e Sedimentar', minLat: -22, maxLat: -6, minLng: -56, maxLng: -41 },
+      { nome: 'Planalto Atlântico / Serra do Mar', tipo: 'Escudo Cristalino / Serras Costeiras', minLat: -29, maxLat: -14, minLng: -51, maxLng: -38 },
+      { nome: 'Planície do Pantanal / Chaco', tipo: 'Planície Aluvial Sedimentar', minLat: -25, maxLat: -15, minLng: -63, maxLng: -54 },
+      { nome: 'Planície Platina / Pampas', tipo: 'Planície Sedimentar', minLat: -39, maxLat: -26, minLng: -65, maxLng: -53 },
+      { nome: 'Montanhas Rochosas', tipo: 'Dobramentos Modernos', minLat: 33, maxLat: 60, minLng: -124, maxLng: -104 },
+      { nome: 'Grandes Planícies Norte-Americanas', tipo: 'Planície Central Sedimentar', minLat: 30, maxLat: 54, minLng: -104, maxLng: -88 },
+      { nome: 'Cordilheira dos Alpes', tipo: 'Dobramentos Modernos', minLat: 44, maxLat: 48, minLng: 5, maxLng: 16 },
+      { nome: 'Planície Europeia', tipo: 'Planície Sedimentar', minLat: 47, maxLat: 57, minLng: 0, maxLng: 45 },
+      { nome: 'Montes Urais', tipo: 'Cadeia Montanhosa Antiga', minLat: 51, maxLat: 68, minLng: 57, maxLng: 63 },
+      { nome: 'Cordilheira do Himalaia & Planalto do Tibete', tipo: 'Dobramentos Modernos / Planalto Elevado', minLat: 26, maxLat: 39, minLng: 71, maxLng: 103 },
+      { nome: 'Montes Tauro / Planalto da Anatólia', tipo: 'Cadeia Montanhosa e Planalto', minLat: 36, maxLat: 41, minLng: 27, maxLng: 43 },
+      { nome: 'Planície da Sibéria Ocidental', tipo: 'Planície Sedimentar', minLat: 55, maxLat: 70, minLng: 63, maxLng: 90 },
+      { nome: 'Planalto do Saara / Maciço de Ahaggar', tipo: 'Planalto Desértico e Escudo Antigo', minLat: 16, maxLat: 32, minLng: -16, maxLng: 34 },
+      { nome: 'Bacia do Congo', tipo: 'Depressão / Planície Equatorial', minLat: -6, maxLat: 5, minLng: 12, maxLng: 29 },
+      { nome: 'Vale do Rift / Planalto Etiópico', tipo: 'Fossa Tectônica e Planalto Vulcânico', minLat: -12, maxLat: 14, minLng: 29, maxLng: 43 },
+      { nome: 'Cordilheira Australiana (Grande Divisória)', tipo: 'Cadeia Montanhosa Costeira', minLat: -38, maxLat: -15, minLng: 144, maxLng: 153 }
+    ];
+
+    async function obterAltitudeReal(lat, lng) {
+      const elAlt = document.getElementById('info-altitude');
+      elAlt.textContent = 'Medindo elevação...';
+      try {
+        const resp = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(4)}&longitude=${lng.toFixed(4)}`);
+        const data = await resp.json();
+        if (data && Array.isArray(data.elevation) && data.elevation.length > 0) {
+          const alt = Math.max(0, Math.round(data.elevation[0]));
+          elAlt.textContent = `${alt.toLocaleString('pt-BR')} m`;
+          return alt;
+        }
+      } catch (e) {}
+      elAlt.textContent = 'Não disponível';
+      return 0;
+    }
+
+    function identificarMassaDeAgua(lat, lng, textoMapTiler = '') {
+      if (textoMapTiler && textoMapTiler.length > 2) {
+        return {
+          nome: textoMapTiler,
+          subtitulo: 'Hidrosfera • Massa de Água',
+          profMedia: 'Variável (Bacia Marinha / Lacustre)',
+          profMax: 'Ver artigo enciclopédico',
+          clima: 'Regime Climático Marítimo / Lacustre',
+          veg: 'Ecossistema Aquático e Costeiro',
+          relevo: 'Bacia Sedimentar Submersa / Plataforma Continental'
+        };
+      }
+
+      if (lat >= 18 && lat <= 30.5 && lng >= -98 && lng <= -81) {
+        return { nome: 'Golfo do México', subtitulo: 'Hidrosfera • Mar Marginal do Atlântico', profMedia: '1.615 m', profMax: '4.384 m (Abismo Sigsbee)', clima: 'Tropical e Subtropical Marítimo', veg: 'Recifes de Coral, Pradarias Marinhas e Manguezais', relevo: 'Bacia do Golfo do México e Plataforma de Yucatán' };
+      }
+      if (lat >= 9 && lat <= 23 && lng >= -88 && lng <= -60) {
+        return { nome: 'Mar do Caribe', subtitulo: 'Hidrosfera • Mar Tropical', profMedia: '2.200 m', profMax: '7.686 m (Fossa das Cayman)', clima: 'Tropical Marítimo', veg: 'Recifes de Coral e Manguezais', relevo: 'Bacia do Caribe e Fossa das Cayman' };
+      }
+      if (lat >= 30 && lat <= 46 && lng >= -6 && lng <= 36) {
+        return { nome: 'Mar Mediterrâneo', subtitulo: 'Hidrosfera • Mar Intercontinental', profMedia: '1.500 m', profMax: '5.267 m (Fossa Calipso)', clima: 'Marítimo Mediterrâneo', veg: 'Pradarias Marinhas de Posidonia', relevo: 'Bacia Mediterrânea e Fossa Helênica' };
+      }
+      if (lat >= 40.5 && lat <= 47 && lng >= 27 && lng <= 42) {
+        return { nome: 'Mar Negro', subtitulo: 'Hidrosfera • Mar Interior', profMedia: '1.253 m', profMax: '2.212 m', clima: 'Marítimo Temperado', veg: 'Ecossistema Pelágico do Mar Negro', relevo: 'Bacia Euxínica' };
+      }
+      if (lat >= 12 && lat <= 30 && lng >= 32 && lng <= 44) {
+        return { nome: 'Mar Vermelho', subtitulo: 'Hidrosfera • Fossa Tectônica Marinha', profMedia: '490 m', profMax: '3.040 m', clima: 'Desértico Marítimo Quente', veg: 'Recifes de Coral Tropicais', relevo: 'Rifte do Mar Vermelho' };
+      }
+      if (lat >= 23.5 && lat <= 30.5 && lng >= 47.5 && lng <= 56.5) {
+        return { nome: 'Golfo Pérsico', subtitulo: 'Hidrosfera • Mar Interior', profMedia: '50 m', profMax: '90 m', clima: 'Desértico Marítimo Quente', veg: 'Recifes de Coral e Manguezais Árabes', relevo: 'Plataforma Rasa do Golfo Pérsico' };
+      }
+      if (lat >= 5 && lat <= 22 && lng >= 80 && lng <= 98) {
+        return { nome: 'Baía de Bengala', subtitulo: 'Hidrosfera • Oceano Índico Norte', profMedia: '2.600 m', profMax: '4.694 m', clima: 'Tropical de Monções', veg: 'Manguezais (Sundarbans) e Ecossistema Pelágico', relevo: 'Leque Submarino de Bengala' };
+      }
+      if (lat >= 51 && lat <= 61 && lng >= -4 && lng <= 9) {
+        return { nome: 'Mar do Norte', subtitulo: 'Hidrosfera • Plataforma Europeia', profMedia: '95 m', profMax: '700 m (Fossa Norueguesa)', clima: 'Temperado Oceânico', veg: 'Florestas de Algas e Ecossistema Marinho Temperado', relevo: 'Plataforma Continental Europeia' };
+      }
+      if (lat >= 53 && lat <= 66 && lng >= 10 && lng <= 30) {
+        return { nome: 'Mar Báltico', subtitulo: 'Hidrosfera • Mar Salobro', profMedia: '55 m', profMax: '459 m (Fossa de Landsort)', clima: 'Continental / Subpolar Marítimo', veg: 'Ecossistema Salobro Báltico', relevo: 'Escudo Báltico Submerso' };
+      }
+      if (lat >= 36.5 && lat <= 47.5 && lng >= 46.5 && lng <= 54.5) {
+        return { nome: 'Mar Cáspio', subtitulo: 'Hidrosfera • Maior Lago Endorreico do Mundo', profMedia: '211 m', profMax: '1.025 m', clima: 'Semiárido / Continental', veg: 'Ecossistema Lacustre Endorreico', relevo: 'Depressão Aralo-Caspiana' };
+      }
+      if (lat >= 41 && lat <= 49 && lng >= -92 && lng <= -76) {
+        return { nome: 'Grandes Lagos da América do Norte', subtitulo: 'Hidrosfera • Sistema Lacustre Glacial', profMedia: '85 m', profMax: '406 m (Lago Superior)', clima: 'Continental Úmido', veg: 'Ecossistema de Água Doce Temperado', relevo: 'Bacia Glacial dos Grandes Lagos' };
+      }
+      if (lat >= -3.5 && lat <= 0.6 && lng >= 31.5 && lng <= 35) {
+        return { nome: 'Lago Vitória', subtitulo: 'Hidrosfera • Grande Lago Africano', profMedia: '40 m', profMax: '84 m', clima: 'Equatorial / Tropical Lacustre', veg: 'Ecossistema de Água Doce Tropical', relevo: 'Planalto dos Grandes Lagos Africanos' };
+      }
+
+      if (lat >= 66.5) return { nome: 'Oceano Glacial Ártico', subtitulo: 'Hidrosfera • Oceano Polar Norte', profMedia: '1.205 m', profMax: '5.550 m (Fossa Molloy)', clima: 'Polar Oceânico', veg: 'Banquisa Polar e Fitoplâncton Ártico', relevo: 'Bacia Eurasiana e Dorsal de Lomonosov' };
+      if (lat <= -60) return { nome: 'Oceano Glacial Antártico', subtitulo: 'Hidrosfera • Oceano Austral', profMedia: '3.270 m', profMax: '7.235 m (Fossa Sandwich do Sul)', clima: 'Polar Antártico', veg: 'Ecossistema Pelágico Antártico', relevo: 'Plataforma Continental Antártica' };
+
+      if (lng >= -70 && lng <= 20) {
+        return lat >= 0
+          ? { nome: 'Oceano Atlântico Norte', subtitulo: 'Hidrosfera • Massa Oceânica', profMedia: '3.646 m', profMax: '8.376 m (Fossa de Porto Rico)', clima: 'Subtropical a Subpolar Marítimo', veg: 'Ecossistema Pelágico e Mar de Sargaços', relevo: 'Dorsal Mesoatlântica Norte' }
+          : { nome: 'Oceano Atlântico Sul', subtitulo: 'Hidrosfera • Massa Oceânica', profMedia: '3.646 m', profMax: '8.428 m (Fossa Sandwich)', clima: 'Tropical a Temperado Marítimo', veg: 'Correntes de Ressurgência e Fauna Pelágica', relevo: 'Dorsal Mesoatlântica Sul e Bacia do Brasil' };
+      }
+      if (lng > 20 && lng <= 147 && lat < 30) {
+        return { nome: 'Oceano Índico', subtitulo: 'Hidrosfera • Massa Oceânica', profMedia: '3.741 m', profMax: '7.258 m (Fossa de Java)', clima: 'Tropical de Monções', veg: 'Recifes Indo-Pacíficos', relevo: 'Dorsal Central Índica e Planície Abissal' };
+      }
+      return lat >= 0
+        ? { nome: 'Oceano Pacífico Norte', subtitulo: 'Hidrosfera • Maior Oceano da Terra', profMedia: '4.280 m', profMax: '10.984 m (Fossa das Marianas)', clima: 'Equatorial a Subártico Marítimo', veg: 'Florestas de Kelp e Atóis de Coral', relevo: 'Círculo de Fogo do Pacífico e Fossa das Marianas' }
+        : { nome: 'Oceano Pacífico Sul', subtitulo: 'Hidrosfera • Maior Oceano da Terra', profMedia: '4.280 m', profMax: '10.882 m (Fossa de Tonga)', clima: 'Tropical a Temperado Oceânico', veg: 'Recifes de Coral Polinésios', relevo: 'Dorsal do Pacífico Leste e Fossa de Atacama' };
+    }
+
+    async function analisarGeomorfologiaENatureza(lat, lng, altitude) {
+      const elUnidade = document.getElementById('info-relevo-unidade');
+      const elProximos = document.getElementById('info-relevo-proximos');
+      const tabNatureza = document.getElementById('tab-natureza');
+
+      const unidadeMacro = unidadesRelevoMundial.find(u =>
+        lat >= u.minLat && lat <= u.maxLat && lng >= u.minLng && lng <= u.maxLng
+      );
+
+      let classificacaoAltitude = '';
+      if (altitude < 200) classificacaoAltitude = 'Planície / Terras Baixas (< 200 m)';
+      else if (altitude < 800) classificacaoAltitude = 'Planalto / Depressão Relativa (200–800 m)';
+      else if (altitude < 2000) classificacaoAltitude = 'Planalto Elevado / Serra (800–2.000 m)';
+      else classificacaoAltitude = 'Alta Montanha / Cordilheira (> 2.000 m)';
+
+      elUnidade.textContent = unidadeMacro
+        ? `${unidadeMacro.nome} (${unidadeMacro.tipo})`
+        : classificacaoAltitude;
+
+      elProximos.textContent = 'Buscando rios, lagos, serras e picos próximos...';
+      tabNatureza.style.display = 'none';
+      contextoAtual.natureza = '';
+
+      try {
+        const geoUrl = `https://pt.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lng}&gsradius=10000&gslimit=20&format=json&origin=*`;
+        const resp = await fetch(geoUrl);
+        const data = await resp.json();
+        const resultados = data?.query?.geosearch || [];
+
+        const termosNaturais = [
+          'rio ', 'lago ', 'lagoa ', 'represa', 'barragem', 'cachoeira', 'cataratas',
+          'serra ', 'monte ', 'pico ', 'montanha', 'cordilheira', 'planalto', 'chapada',
+          'planície', 'vale ', 'vulcão', 'ilha ', 'cabo ', 'baía', 'golfo', 'parque nacional', 'reserva'
+        ];
+
+        const acidentes = resultados
+          .map(r => r.title)
+          .filter(t => termosNaturais.some(palavra => t.toLowerCase().includes(palavra)));
+
+        if (acidentes.length > 0) {
+          elProximos.textContent = `Acidentes naturais próximos: ${acidentes.slice(0, 3).join(' • ')}`;
+          contextoAtual.natureza = acidentes[0];
+          tabNatureza.textContent = `🏞️ ${acidentes[0].slice(0, 22)}${acidentes[0].length > 22 ? '...' : ''}`;
+          tabNatureza.style.display = 'inline-block';
+          tabNatureza.disabled = false;
+        } else {
+          elProximos.textContent = `Compartimento altimétrico: ${classificacaoAltitude}`;
+        }
+      } catch (e) {
+        elProximos.textContent = `Compartimento altimétrico: ${classificacaoAltitude}`;
+      }
+    }
+
+    async function carregarDadosDoPais(countryCode, nomePais) {
+      const elGov = document.getElementById('info-governo');
+      const elDdi = document.getElementById('info-ddi');
+      const elCidades = document.getElementById('info-cidades');
+
+      elGov.textContent = 'Consultando...';
+      elDdi.textContent = '—';
+      elCidades.textContent = (countryCode && principaisCidadesPorPais[countryCode]) || 'Ver artigo do país na Wikipédia';
+
+      if (!countryCode) return;
+
+      try {
+        const rcResp = await fetch(`https://restcountries.com/v3.1/alpha/${countryCode}`);
+        if (rcResp.ok) {
+          const rcData = await rcResp.json();
+          const paisObj = Array.isArray(rcData) ? rcData[0] : rcData;
+          if (paisObj?.idd?.root) {
+            const sufixo = (paisObj.idd.suffixes && paisObj.idd.suffixes.length === 1) ? paisObj.idd.suffixes[0] : '';
+            elDdi.textContent = `${paisObj.idd.root}${sufixo}`;
+          }
+        }
+      } catch (e) {}
+
+      try {
+        const sResp = await fetch(`https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(nomePais)}`);
+        if (sResp.ok) {
+          const sJson = await sResp.json();
+          const qidPais = sJson.wikibase_item;
+          if (qidPais) {
+            const wdResp = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qidPais}&props=claims&format=json&origin=*`);
+            const wdData = await wdResp.json();
+            const claims = wdData?.entities?.[qidPais]?.claims || {};
+
+            const extrairUltimoId = (propArray) => {
+              if (!propArray || propArray.length === 0) return null;
+              const pref = propArray.find(c => c.rank === 'preferred') || propArray[propArray.length - 1];
+              return pref?.mainsnak?.datavalue?.value?.id || null;
+            };
+
+            const chefeEstadoId = extrairUltimoId(claims.P35);
+            const chefeGovId = extrairUltimoId(claims.P6);
+            const ids = [chefeEstadoId, chefeGovId].filter(Boolean);
+
+            if (ids.length > 0) {
+              const labelResp = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.join('|')}&props=labels&languages=pt|en&format=json&origin=*`);
+              const labelData = await labelResp.json();
+              const entities = labelData?.entities || {};
+              const getNome = (id) => id ? (entities[id]?.labels?.pt?.value || entities[id]?.labels?.en?.value || '') : '';
+
+              const nEstado = getNome(chefeEstadoId);
+              const nGov = getNome(chefeGovId);
+              if (nEstado && nGov && nEstado !== nGov) {
+                elGov.textContent = `${nEstado} (Estado) • ${nGov} (Governo)`;
+              } else {
+                elGov.textContent = nGov || nEstado || 'Não informado';
+              }
+              return;
+            }
+          }
+        }
+      } catch (e) {}
+      elGov.textContent = 'Não informado';
+    }
+
+    async function buscarCapitalEPopulacaoDaEntidade(wikibaseItem) {
+      const elCapital = document.getElementById('info-capital');
+      const elPop = document.getElementById('info-populacao');
+      if (!wikibaseItem) { elCapital.textContent = '—'; elPop.textContent = 'Não informada'; return; }
+
+      try {
+        const resp = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${wikibaseItem}&props=claims&format=json&origin=*`);
+        const data = await resp.json();
+        const claims = data?.entities?.[wikibaseItem]?.claims || {};
+
+        const popClaims = claims.P1082;
+        if (popClaims && popClaims.length > 0) {
+          const ultimaPop = popClaims[popClaims.length - 1];
+          const valorBruto = ultimaPop?.mainsnak?.datavalue?.value?.amount;
+          elPop.textContent = valorBruto ? Math.abs(parseInt(valorBruto, 10)).toLocaleString('pt-BR') + ' hab.' : 'Não informada';
+        } else { elPop.textContent = 'Não informada'; }
+
+        const capClaims = claims.P36;
+        if (capClaims && capClaims.length > 0) {
+          const capPref = capClaims.find(c => c.rank === 'preferred') || capClaims[capClaims.length - 1];
+          const capId = capPref?.mainsnak?.datavalue?.value?.id;
+          if (capId) {
+            const labelResp = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${capId}&props=labels&languages=pt|en&format=json&origin=*`);
+            const labelData = await labelResp.json();
+            const labels = labelData?.entities?.[capId]?.labels || {};
+            elCapital.textContent = labels.pt?.value || labels.en?.value || '—';
+          } else { elCapital.textContent = '—'; }
+        } else { elCapital.textContent = '—'; }
+      } catch (e) { elCapital.textContent = '—'; elPop.textContent = '—'; }
+    }
+
+    const coresClima = {
+      equatorial: '#e65c3a', trop_chuvoso: '#f9b977', trop_seco: '#fae34b', desertico: '#fdf8b8',
+      mediterraneo: '#f39c42', subtropical: '#f4c2d7', oceanico: '#b5d99c', continental: '#69b58a',
+      polar: '#d8d8e3', montanha: '#8b78b8'
+    };
+
+    const coresVegetacao = {
+      mediterranea: '#9acd32', tundra: '#d6e8f7', montanha: '#5aa2d6', coniferas: '#dbe6dc',
+      tropical: '#3b9448', estepe: '#fcd277', savana: '#78b57d', temperada: '#b6d1b8', deserto: '#fdf29c'
+    };
+
+    function gerarPoligonosTematicos() {
+      const regioes = [
+        { clima: 'polar', veg: 'tundra', coords: [[-180, 68], [180, 68], [180, 85], [-180, 85], [-180, 68]] },
+        { clima: 'polar', veg: 'tundra', coords: [[-180, -85], [180, -85], [180, -60], [-180, -60], [-180, -85]] },
+        { clima: 'continental', veg: 'coniferas', coords: [[-168, 52], [-52, 52], [-52, 70], [-168, 70], [-168, 52]] },
+        { clima: 'continental', veg: 'coniferas', coords: [[5, 56], [175, 56], [175, 70], [5, 70], [5, 56]] },
+        { clima: 'oceanico', veg: 'temperada', coords: [[-11, 44], [25, 44], [25, 58], [-11, 58], [-11, 44]] },
+        { clima: 'continental', veg: 'temperada', coords: [[25, 46], [60, 46], [60, 58], [25, 58], [25, 46]] },
+        { clima: 'continental', veg: 'temperada', coords: [[-92, 38], [-65, 38], [-65, 52], [-92, 52], [-92, 38]] },
+        { clima: 'oceanico', veg: 'temperada', coords: [[-76, -56], [-68, -56], [-68, -38], [-76, -38], [-76, -56]] },
+        { clima: 'oceanico', veg: 'temperada', coords: [[165, -48], [179, -48], [179, -34], [165, -34], [165, -48]] },
+        { clima: 'subtropical', veg: 'temperada', coords: [[-98, 26], [-74, 26], [-74, 38], [-98, 38], [-98, 26]] },
+        { clima: 'subtropical', veg: 'estepe', coords: [[-66, -39], [-48, -39], [-48, -24], [-66, -24], [-66, -39]] },
+        { clima: 'subtropical', veg: 'temperada', coords: [[105, 22], [125, 22], [125, 36], [105, 36], [105, 22]] },
+        { clima: 'subtropical', veg: 'temperada', coords: [[128, 30], [146, 30], [146, 44], [128, 44], [128, 30]] },
+        { clima: 'subtropical', veg: 'temperada', coords: [[142, -39], [154, -39], [154, -26], [142, -26], [142, -39]] },
+        { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-10, 32], [36, 32], [36, 44], [-10, 44], [-10, 32]] },
+        { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-124, 32], [-115, 32], [-115, 42], [-124, 42], [-124, 32]] },
+        { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-74, -38], [-70, -38], [-70, -30], [-74, -30], [-74, -38]] },
+        { clima: 'mediterraneo', veg: 'mediterranea', coords: [[16, -35], [26, -35], [26, -31], [16, -31], [16, -35]] },
+        { clima: 'mediterraneo', veg: 'mediterranea', coords: [[113, -36], [140, -36], [140, -31], [113, -31], [113, -36]] },
+        { clima: 'desertico', veg: 'deserto', coords: [[-18, 16], [62, 16], [62, 32], [-18, 32], [-18, 16]] },
+        { clima: 'desertico', veg: 'deserto', coords: [[55, 36], [112, 36], [112, 46], [55, 46], [55, 36]] },
+        { clima: 'desertico', veg: 'deserto', coords: [[-118, 23], [-102, 23], [-102, 38], [-118, 38], [-118, 23]] },
+        { clima: 'desertico', veg: 'deserto', coords: [[-76, -30], [-66, -30], [-66, -15], [-76, -15], [-76, -30]] },
+        { clima: 'desertico', veg: 'deserto', coords: [[12, -31], [24, -31], [24, -20], [12, -20], [12, -31]] },
+        { clima: 'desertico', veg: 'deserto', coords: [[114, -31], [141, -31], [141, -20], [114, -20], [114, -31]] },
+        { clima: 'trop_seco', veg: 'estepe', coords: [[-18, 11], [51, 11], [51, 16], [-18, 16], [-18, 11]] },
+        { clima: 'trop_seco', veg: 'estepe', coords: [[-44, -15], [-34, -15], [-34, -3], [-44, -3], [-44, -15]] },
+        { clima: 'trop_seco', veg: 'estepe', coords: [[-106, 36], [-94, 36], [-94, 52], [-106, 52], [-106, 36]] },
+        { clima: 'trop_seco', veg: 'estepe', coords: [[40, 44], [125, 44], [125, 55], [40, 55], [40, 44]] },
+        { clima: 'trop_seco', veg: 'estepe', coords: [[115, -20], [146, -20], [146, -14], [115, -14], [115, -20]] },
+        { clima: 'trop_seco', veg: 'estepe', coords: [[-70, -52], [-62, -52], [-62, -39], [-70, -39], [-70, -52]] },
+        { clima: 'trop_chuvoso', veg: 'savana', coords: [[-62, -24], [-40, -24], [-40, -5], [-62, -5], [-62, -24]] },
+        { clima: 'trop_chuvoso', veg: 'savana', coords: [[-72, 3], [-58, 3], [-58, 11], [-72, 11], [-72, 3]] },
+        { clima: 'trop_chuvoso', veg: 'savana', coords: [[-16, -20], [42, -20], [42, 11], [-16, 11], [-16, -20]] },
+        { clima: 'trop_chuvoso', veg: 'savana', coords: [[68, 8], [92, 8], [92, 26], [68, 26], [68, 8]] },
+        { clima: 'trop_chuvoso', veg: 'savana', coords: [[125, -16], [150, -16], [150, -10], [125, -10], [125, -16]] },
+        { clima: 'equatorial', veg: 'tropical', coords: [[-78, -11], [-46, -11], [-46, 5], [-78, 5], [-78, -11]] },
+        { clima: 'equatorial', veg: 'tropical', coords: [[-42, -24], [-38, -24], [-38, -13], [-42, -13], [-42, -24]] },
+        { clima: 'equatorial', veg: 'tropical', coords: [[-92, 7], [-77, 7], [-77, 21], [-92, 21], [-92, 7]] },
+        { clima: 'equatorial', veg: 'tropical', coords: [[8, -6], [31, -6], [31, 5], [8, 5], [8, -6]] },
+        { clima: 'equatorial', veg: 'tropical', coords: [[43, -25], [51, -25], [51, -12], [43, -12], [43, -25]] },
+        { clima: 'equatorial', veg: 'tropical', coords: [[92, -10], [152, -10], [152, 20], [92, 20], [92, -10]] },
+        { clima: 'montanha', veg: 'montanha', coords: [[-79, -45], [-66, -45], [-66, 10], [-79, 10], [-79, -45]] },
+        { clima: 'montanha', veg: 'montanha', coords: [[-122, 34], [-105, 34], [-105, 58], [-122, 58], [-122, 34]] },
+        { clima: 'montanha', veg: 'montanha', coords: [[5, 44], [16, 44], [16, 48], [5, 48], [5, 44]] },
+        { clima: 'montanha', veg: 'montanha', coords: [[70, 26], [104, 26], [104, 39], [70, 39], [70, 26]] }
+      ];
+
+      return {
+        type: 'FeatureCollection',
+        features: regioes.map(r => ({
+          type: 'Feature',
+          properties: { corClima: coresClima[r.clima], corVeg: coresVegetacao[r.veg] },
+          geometry: { type: 'Polygon', coordinates: [r.coords] }
+        }))
+      };
+    }
+
+    function gerarParalelos() {
+      const paralelos = [
+        { lat: 0, cor: '#dc2626' }, { lat: 23.436, cor: '#d97706' }, { lat: -23.436, cor: '#d97706' },
+        { lat: 66.563, cor: '#0284c7' }, { lat: -66.563, cor: '#0284c7' }
+      ];
+      return {
+        type: 'FeatureCollection',
+        features: paralelos.map(p => {
+          const coords = [];
+          for (let lng = -180; lng <= 180; lng += 5) coords.push([lng, p.lat]);
+          return { type: 'Feature', properties: { cor: p.cor }, geometry: { type: 'LineString', coordinates: coords } };
+        })
+      };
+    }
+
+    async function analisarClimaEBioma(lat, lng, altitudeMetros) {
+      const elClima = document.getElementById('info-clima-tipo');
+      const elClimaDet = document.getElementById('info-clima-detalhe');
+      const elVeg = document.getElementById('info-vegetacao-tipo');
+      const elVegDet = document.getElementById('info-vegetacao-detalhe');
+
+      elClima.textContent = 'Classificando clima...';
+      elClimaDet.textContent = '';
+      elVeg.textContent = 'Classificando vegetação...';
+      elVegDet.textContent = '';
+
+      try {
+        const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&start_date=2023-01-01&end_date=2023-12-31&daily=temperature_2m_mean,precipitation_sum&timezone=auto`;
+        const resp = await fetch(url);
+        const data = await resp.json();
+
+        const temps = data?.daily?.temperature_2m_mean || [];
+        const chuvas = data?.daily?.precipitation_sum || [];
+        if (temps.length === 0) throw new Error('Sem dados');
+
+        const mediasMensaisTemp = [];
+        const totaisMensaisChuva = [];
+        for (let m = 0; m < 12; m++) {
+          const ini = m * 30;
+          const fim = Math.min(ini + 30, temps.length);
+          const sliceT = temps.slice(ini, fim).filter(v => v !== null);
+          const sliceP = chuvas.slice(ini, fim).filter(v => v !== null);
+          mediasMensaisTemp.push(sliceT.reduce((a, b) => a + b, 0) / (sliceT.length || 1));
+          totaisMensaisChuva.push(sliceP.reduce((a, b) => a + b, 0));
+        }
+
+        const tAnual = mediasMensaisTemp.reduce((a, b) => a + b, 0) / 12;
+        const tMesMaisQuente = Math.max(...mediasMensaisTemp);
+        const tMesMaisFrio = Math.min(...mediasMensaisTemp);
+        const pAnual = totaisMensaisChuva.reduce((a, b) => a + b, 0);
+        const pMesMaisSeco = Math.min(...totaisMensaisChuva);
+
+        let tipoClima = '', vegetacao = '', descVeg = '';
+
+        if (altitudeMetros >= 2800 && Math.abs(lat) < 48) {
+          tipoClima = 'Alta montanha (Clima Frio)';
+          vegetacao = 'Vegetação de montanha';
+          descVeg = 'Campos alpinos e espécies adaptadas ao frio e à altitude elevada.';
+        } else if (tMesMaisQuente < 10) {
+          tipoClima = 'Polar (Clima Frio)';
+          vegetacao = 'Tundra';
+          descVeg = 'Musgos, líquens e arbustos rasteiros nas áreas de degelo, ou calota glacial.';
+        } else if (pAnual < 280) {
+          tipoClima = 'Desértico (Clima Cálido)';
+          vegetacao = 'Deserto';
+          descVeg = 'Vegetação xerófila esparsa, cactáceas e arbustos adaptados à extrema aridez.';
+        } else if (pAnual < 620 && tAnual >= 13) {
+          tipoClima = 'Tropical seco (Clima Cálido)';
+          vegetacao = 'Estepe/pradaria/pampas';
+          descVeg = 'Gramíneas, arbustos secos (como a Caatinga) e extensas pradarias.';
+        } else if (tMesMaisFrio >= 18) {
+          if (pMesMaisSeco >= 55 || pAnual >= 1950) {
+            tipoClima = 'Equatorial (Clima Cálido)';
+            vegetacao = 'Floresta tropical';
+            descVeg = 'Floresta densa, perene, úmida e de folhas largas (latifoliada).';
+          } else {
+            tipoClima = 'Tropical chuvoso (Clima Cálido)';
+            vegetacao = 'Savana/cerrado';
+            descVeg = 'Árvores baixas espaçadas, troncos retorcidos e cobertura de gramíneas.';
+          }
+        } else if (tMesMaisFrio >= -3 && tMesMaisFrio < 18) {
+          const chuvaVerao = totaisMensaisChuva[0] + totaisMensaisChuva[1] + totaisMensaisChuva[11];
+          const chuvaInverno = totaisMensaisChuva[5] + totaisMensaisChuva[6] + totaisMensaisChuva[7];
+          const veraoSeco = lat < 0 ? (chuvaVerao < chuvaInverno * 0.55) : (chuvaInverno < chuvaVerao * 0.55);
+
+          if (veraoSeco && pAnual < 950) {
+            tipoClima = 'Mediterrâneo (Clima Temperado)';
+            vegetacao = 'Vegetação mediterrânea';
+            descVeg = 'Arbustos resistentes ao verão seco (maquis e garrigue), oliveiras e sobreiros.';
+          } else if (tMesMaisQuente >= 22) {
+            tipoClima = 'Subtropical úmido (Clima Temperado)';
+            vegetacao = Math.abs(lat) > 28 && lat < 0 ? 'Estepe/pradaria/pampas' : 'Floresta temperada';
+            descVeg = 'Florestas subtropicais mistas e campos herbáceos (pampas/pradarias).';
+          } else {
+            tipoClima = 'Oceânico (Clima Temperado)';
+            vegetacao = 'Floresta temperada';
+            descVeg = 'Florestas caducifólias e mistas com estações bem definidas e umidade regular.';
+          }
+        } else {
+          tipoClima = 'Continental (Clima Temperado)';
+          vegetacao = tMesMaisQuente < 17 ? 'Floresta de coníferas' : 'Floresta temperada';
+          descVeg = tMesMaisQuente < 17
+            ? 'Taiga / Floresta boreal de pinheiros e abetos adaptados a invernos rigorosos.'
+            : 'Transição entre florestas temperadas continentais e pradarias.';
+        }
+
+        elClima.textContent = tipoClima;
+        elClimaDet.textContent = `Média anual: ${tAnual.toFixed(1)}°C • Chuvas: ${Math.round(pAnual).toLocaleString('pt-BR')} mm/ano`;
+        elVeg.textContent = vegetacao;
+        elVegDet.textContent = descVeg;
+
+      } catch (e) {
+        const absLat = Math.abs(lat);
+        if (absLat <= 10) { elClima.textContent = 'Equatorial (Clima Cálido)'; elVeg.textContent = 'Floresta tropical'; }
+        else if (absLat <= 23.5) { elClima.textContent = 'Tropical chuvoso (Clima Cálido)'; elVeg.textContent = 'Savana/cerrado'; }
+        else if (absLat <= 35) { elClima.textContent = 'Subtropical úmido / Desértico'; elVeg.textContent = 'Estepe/pradaria/pampas / Deserto'; }
+        else if (absLat <= 55) { elClima.textContent = 'Oceânico / Continental'; elVeg.textContent = 'Floresta temperada'; }
+        else if (absLat <= 68) { elClima.textContent = 'Continental (Clima Temperado)'; elVeg.textContent = 'Floresta de coníferas'; }
+        else { elClima.textContent = 'Polar (Clima Frio)'; elVeg.textContent = 'Tundra'; }
+      }
+    }
+
+    async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, ignorarWikidata = false, prefixoBusca = '') {
+      const wikiTexto = document.getElementById('wiki-texto');
+      const wikiImgBox = document.getElementById('wiki-img-container');
+      const wikiImg = document.getElementById('wiki-img');
+      const wikiImgLegenda = document.getElementById('wiki-img-legenda');
+      const linkWiki = document.getElementById('link-wiki');
+      const linkGoogle = document.getElementById('link-google');
+
+      const termoBusca = [prefixoBusca, nomeAlvo, contextoExtra].filter(Boolean).join(' ');
+      linkGoogle.href = `https://www.google.com/search?q=${encodeURIComponent(termoBusca)}`;
+      linkWiki.href = `https://pt.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(termoBusca)}`;
+
+      wikiTexto.textContent = 'Consultando enciclopédia geográfica...';
+      if (!ignorarWikidata) {
+        document.getElementById('info-capital').textContent = 'Buscando...';
+        document.getElementById('info-populacao').textContent = 'Buscando...';
+      }
+      wikiImgBox.style.display = 'none';
+
+      try {
+        let tituloArtigo = null;
+        const candidatos = [
+          prefixoBusca ? `${prefixoBusca} ${nomeAlvo}` : null,
+          nomeAlvo,
+          contextoExtra ? `${nomeAlvo} (${contextoExtra})` : null
+        ].filter(Boolean);
+
+        for (const cand of candidatos) {
+          const testResp = await fetch(`https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cand)}`);
+          if (testResp.ok) {
+            const testJson = await testResp.json();
+            const desc = (testJson.description || '').toLowerCase();
+            const ext = (testJson.extract || '').toLowerCase();
+            const ehPessoa = ext.includes('nascido em') || ext.includes('nascida em') || desc.includes('político') || desc.includes('futebolista') || desc.includes('santo') || desc.includes('frade');
+            if (testJson.type !== 'disambiguation' && !ehPessoa) { tituloArtigo = testJson.title; break; }
+          }
+        }
+
+        if (!tituloArtigo && usarGeoSearch) {
+          const geoResp = await fetch(`https://pt.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${contextoAtual.lat}|${contextoAtual.lng}&gsradius=10000&gslimit=5&format=json&origin=*`);
+          const geoData = await geoResp.json();
+          const geoHit = geoData?.query?.geosearch?.find(g => g.title.toLowerCase().includes(nomeAlvo.toLowerCase())) || geoData?.query?.geosearch?.[0];
+          if (geoHit) tituloArtigo = geoHit.title;
+        }
+
+        if (!tituloArtigo) {
+          const q = contextoExtra && nomeAlvo !== contextoExtra ? `"${nomeAlvo}" ${contextoExtra}` : `"${nomeAlvo}"`;
+          const sResp = await fetch(`https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&utf8=&format=json&origin=*`);
+          const sData = await sResp.json();
+          tituloArtigo = sData?.query?.search?.[0]?.title || nomeAlvo;
+        }
+
+        const finalResp = await fetch(`https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(tituloArtigo)}`);
+        if (!finalResp.ok) {
+          wikiTexto.textContent = 'Artigo detalhado não encontrado na Wikipédia em português.';
+          if (!ignorarWikidata) buscarCapitalEPopulacaoDaEntidade(null);
+          return;
+        }
+
+        const summary = await finalResp.json();
+        wikiTexto.textContent = summary.extract || 'Sem resumo disponível.';
+        if (summary.content_urls?.desktop?.page) linkWiki.href = summary.content_urls.desktop.page;
+        if (summary.thumbnail?.source) {
+          wikiImg.src = summary.thumbnail.source;
+          wikiImgLegenda.textContent = `${summary.title} • Registro fotográfico`;
+          wikiImgBox.style.display = 'block';
+        }
+        if (!ignorarWikidata) buscarCapitalEPopulacaoDaEntidade(summary.wikibase_item);
+
+      } catch (e) {
+        wikiTexto.textContent = 'Erro ao carregar informações enciclopédicas.';
+        if (!ignorarWikidata) buscarCapitalEPopulacaoDaEntidade(null);
+      }
+    }
+
+    function renderizarNivel(nivel) {
+      contextoAtual.nivelAtivo = nivel;
+      document.getElementById('nivel-tabs').style.display = 'flex';
+      document.getElementById('titulo-sec-politica').textContent = 'Quadro Político & Administrativo';
+      document.getElementById('label-capital').textContent = 'Capital';
+      document.getElementById('label-populacao').textContent = 'População';
+      document.getElementById('label-altitude').textContent = 'Altitude Real no Ponto Clicado';
+      document.getElementById('cell-governo').style.display = 'block';
+      document.getElementById('cell-ddi').style.display = 'block';
+      document.getElementById('cell-cidades').style.display = 'block';
+
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('ativo', btn.dataset.nivel === nivel));
+
+      const elTitulo = document.getElementById('titulo-regiao');
+      const elSub = document.getElementById('subtitulo-pais');
+      const elHierarquia = document.getElementById('info-hierarquia');
+
+      if (nivel === 'pais') {
+        elTitulo.textContent = contextoAtual.pais || 'Território';
+        elSub.textContent = 'País / Território Soberano';
+        elHierarquia.textContent = contextoAtual.pais || '—';
+        carregarEnciclopedia(contextoAtual.pais, '', false);
+      } else if (nivel === 'estado') {
+        elTitulo.textContent = contextoAtual.estado || contextoAtual.pais;
+        elSub.textContent = [contextoAtual.macro, contextoAtual.pais].filter(Boolean).join(' • ');
+        elHierarquia.textContent = [contextoAtual.estado, contextoAtual.macro, contextoAtual.pais].filter(Boolean).join(' › ');
+        const prefixo = contextoAtual.countryCode === 'tr' ? 'Província de' : '';
+        carregarEnciclopedia(contextoAtual.estado, contextoAtual.pais, false, false, prefixo);
+      } else if (nivel === 'cidade') {
+        elTitulo.textContent = contextoAtual.cidade || contextoAtual.estado || contextoAtual.pais;
+        elSub.textContent = [contextoAtual.estado, contextoAtual.pais].filter(Boolean).join(' • ');
+        elHierarquia.textContent = [contextoAtual.cidade, contextoAtual.estado, contextoAtual.pais].filter(Boolean).join(' › ');
+        carregarEnciclopedia(contextoAtual.cidade, contextoAtual.estado || contextoAtual.pais, true);
+      } else if (nivel === 'natureza') {
+        elTitulo.textContent = contextoAtual.natureza;
+        elSub.textContent = `Acidente Natural • ${contextoAtual.pais}`;
+        elHierarquia.textContent = [contextoAtual.natureza, contextoAtual.estado, contextoAtual.pais].filter(Boolean).join(' › ');
+        carregarEnciclopedia(contextoAtual.natureza, contextoAtual.pais, true, true);
+      }
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => { if (!btn.disabled) renderizarNivel(btn.dataset.nivel); });
+    });
+
+    maptilersdk.config.apiKey = apiKey;
+
+    const map = new maptilersdk.Map({
+      container: 'map',
+      style: `https://api.maptiler.com/maps/${mapId}/style.json?key=${apiKey}`,
+      center: [-20, 10],
+      zoom: 2.1,
+      projection: 'globe'
+    });
+
+    map.on('load', () => {
+      map.setProjection({ type: 'globe' });
+
+      const layers = map.getStyle().layers;
+      let camadaAgua;
+      let firstSymbolId;
+      for (const layer of layers) {
+        if (!camadaAgua && (layer.id.toLowerCase().includes('water') || layer['source-layer'] === 'water')) {
+          camadaAgua = layer.id;
+        }
+        if (!firstSymbolId && layer.type === 'symbol') {
+          firstSymbolId = layer.id;
+        }
+      }
+
+      map.addSource('maptiler-terrain', {
+        type: 'raster-dem',
+        url: `https://api.maptiler.com/tiles/terrain-rgb-v2/tiles.json?key=${apiKey}`,
+        tileSize: 512
+      });
+      map.setTerrain({ source: 'maptiler-terrain', exaggeration: 0.001 });
+
+      map.addSource('atlas-relevo-satelite-src', {
+        type: 'raster',
+        url: `https://api.maptiler.com/tiles/satellite-v2/tiles.json?key=${apiKey}`,
+        tileSize: 256
+      });
+
+      map.addLayer({
+        id: 'atlas-relevo-imagem',
+        type: 'raster',
+        source: 'atlas-relevo-satelite-src',
+        layout: { visibility: 'none' },
+        paint: {
+          'raster-opacity': 0.88,
+          'raster-saturation': 0.2,
+          'raster-contrast': 0.15
+        }
+      }, camadaAgua || firstSymbolId);
+
+      map.addLayer({
+        id: 'atlas-relevo-sombra',
+        type: 'hillshade',
+        source: 'maptiler-terrain',
+        paint: {
+          'hillshade-shadow-color': '#271c19',
+          'hillshade-highlight-color': '#fff8e1',
+          'hillshade-accent-color': '#795548',
+          'hillshade-exaggeration': 0.45
+        }
+      }, camadaAgua || firstSymbolId);
+
+      map.addSource('atlas-tematico-src', {
+        type: 'geojson',
+        data: gerarPoligonosTematicos()
+      });
+
+      map.addSource('atlas-paralelos-src', {
+        type: 'geojson',
+        data: gerarParalelos()
+      });
+
+      map.addLayer({
+        id: 'atlas-camada-clima',
+        type: 'fill',
+        source: 'atlas-tematico-src',
+        layout: { visibility: 'none' },
+        paint: { 'fill-color': ['get', 'corClima'], 'fill-opacity': 0.86 }
+      }, camadaAgua || firstSymbolId);
+
+      map.addLayer({
+        id: 'atlas-camada-vegetacao',
+        type: 'fill',
+        source: 'atlas-tematico-src',
+        layout: { visibility: 'none' },
+        paint: { 'fill-color': ['get', 'corVeg'], 'fill-opacity': 0.88 }
+      }, camadaAgua || firstSymbolId);
+
+      map.addLayer({
+        id: 'atlas-paralelos-linhas',
+        type: 'line',
+        source: 'atlas-paralelos-src',
+        layout: { visibility: 'none' },
+        paint: {
+          'line-color': ['get', 'cor'],
+          'line-width': 1.4,
+          'line-dasharray': [4, 3],
+          'line-opacity': 0.75
+        }
+      }, firstSymbolId);
+
+      const fonteVetorial = layers.find(l => l['source-layer'] === 'boundary' || l['source-layer'] === 'water')?.source;
+      if (fonteVetorial) {
+        map.addLayer({
+          id: 'atlas-populacao-urbana',
+          type: 'fill',
+          source: fonteVetorial,
+          'source-layer': 'landuse',
+          filter: ['==', ['get', 'class'], 'residential'],
+          layout: { visibility: 'none' },
+          paint: { 'fill-color': '#e11d48', 'fill-opacity': 0.8 }
+        }, firstSymbolId);
+      }
+    });
+
+    const legendasConfig = {
+      politico: {
+        titulo: 'Divisão Política & Administrativa',
+        simples: true,
+        html: 'Clique em qualquer país, estado, rio, lago ou oceano — ou use a busca acima — para ver governo atual, DDI, principais cidades e síntese enciclopédica.'
+      },
+      relevo: {
+        titulo: 'Relevo Físico 3D & Geomorfologia',
+        simples: false,
+        html: `
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#15803d"></i>Planícies / Bacias</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#ca8a04"></i>Planaltos / Depressões</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#78350f"></i>Cordilheiras / Serras</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#f8fafc"></i>Alta Montanha / Geleiras</div>
+          <span style="grid-column: span 2; color:#475569; margin-top:3px;">• Segure o botão direito do mouse para inclinar o terreno em 3D</span>
+        `
+      },
+      clima: {
+        titulo: 'Mapa de Climas Mundiais',
+        simples: false,
+        html: `
+          <div class="legenda-grupo">Climas Cálidos</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#e65c3a"></i>Equatorial</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#f9b977"></i>Tropical chuvoso</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#fae34b"></i>Tropical seco</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#fdf8b8"></i>Desértico</div>
+
+          <div class="legenda-grupo">Climas Temperados</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#f39c42"></i>Mediterrâneo</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#f4c2d7"></i>Subtropical úmido</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#b5d99c"></i>Oceânico</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#69b58a"></i>Continental</div>
+
+          <div class="legenda-grupo">Climas Frios</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#d8d8e3"></i>Polar</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#8b78b8"></i>Alta montanha</div>
+        `
+      },
+      vegetacao: {
+        titulo: 'Tipos de Vegetação no Mundo',
+        simples: false,
+        html: `
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#9acd32"></i>Vegetação mediterrânea</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#d6e8f7"></i>Tundra</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#5aa2d6"></i>Vegetação de montanha</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#dbe6dc"></i>Floresta de coníferas</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#3b9448"></i>Floresta tropical</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#fcd277"></i>Estepe/pradaria/pampas</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#78b57d"></i>Savana/cerrado</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#b6d1b8"></i>Floresta temperada</div>
+          <div class="legenda-item-row"><i class="legenda-cor" style="background:#fdf29c"></i>Deserto</div>
+        `
+      },
+      populacao: {
+        titulo: 'Concentração Urbana & Demografia',
+        simples: true,
+        html: '<div class="legenda-item-row"><i class="legenda-cor" style="background:#e11d48"></i>Manchas Urbanas / Áreas Densamente Povoadas</div>'
+      }
+    };
+
+    document.querySelectorAll('.btn-camada').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const modo = btn.dataset.modo;
+
+        document.querySelectorAll('.btn-camada').forEach(b => b.classList.remove('ativo'));
+        btn.classList.add('ativo');
+
+        const cfg = legendasConfig[modo];
+        document.getElementById('legenda-titulo').textContent = cfg.titulo;
+        const elCont = document.getElementById('legenda-conteudo');
+        elCont.className = cfg.simples ? 'legenda-itens texto-simples' : 'legenda-itens';
+        elCont.innerHTML = cfg.html;
+
+        if (map.getLayer('atlas-relevo-imagem')) {
+          map.setLayoutProperty('atlas-relevo-imagem', 'visibility', modo === 'relevo' ? 'visible' : 'none');
+        }
+        if (map.getLayer('atlas-camada-clima')) {
+          map.setLayoutProperty('atlas-camada-clima', 'visibility', modo === 'clima' ? 'visible' : 'none');
+          map.setLayoutProperty('atlas-paralelos-linhas', 'visibility', modo === 'clima' ? 'visible' : 'none');
+        }
+        if (map.getLayer('atlas-camada-vegetacao')) {
+          map.setLayoutProperty('atlas-camada-vegetacao', 'visibility', modo === 'vegetacao' ? 'visible' : 'none');
+        }
+        if (map.getLayer('atlas-populacao-urbana')) {
+          map.setLayoutProperty('atlas-populacao-urbana', 'visibility', modo === 'populacao' ? 'visible' : 'none');
+        }
+
+        if (modo === 'relevo') {
+          map.setTerrain({ source: 'maptiler-terrain', exaggeration: 1.8 });
+          map.setPaintProperty('atlas-relevo-sombra', 'hillshade-exaggeration', 0.85);
+          map.easeTo({ pitch: 48, duration: 900 });
+        } else {
+          map.setTerrain({ source: 'maptiler-terrain', exaggeration: 0.001 });
+          map.setPaintProperty('atlas-relevo-sombra', 'hillshade-exaggeration', 0.45);
+          if (map.getPitch() > 0) map.easeTo({ pitch: 0, duration: 700 });
+        }
+      });
+    });
+
+    let marcadorAtual = null;
+    const painel = document.getElementById('painel-info');
+
+    document.getElementById('btn-fechar').addEventListener('click', () => {
+      painel.classList.remove('aberto');
+      if (marcadorAtual) { marcadorAtual.remove(); marcadorAtual = null; }
+    });
+
+    // Função unificada que inspeciona qualquer coordenada (usada tanto pelo Clique no Mapa quanto pela Busca)
+    async function inspecionarCoordenada(lng, lat, zoomForcado = null) {
+      if (marcadorAtual) marcadorAtual.remove();
+      marcadorAtual = new maptilersdk.Marker({ color: '#e11d48' })
+        .setLngLat([lng, lat])
+        .addTo(map);
+
+      painel.classList.add('aberto');
+      document.getElementById('titulo-regiao').textContent = 'Identificando local...';
+      document.getElementById('subtitulo-pais').textContent = '';
+      document.getElementById('info-coords').textContent = `${lat.toFixed(3)}°, ${lng.toFixed(3)}°`;
+
+      const altitudeReal = await obterAltitudeReal(lat, lng);
+
+      try {
+        const url = `https://api.maptiler.com/geocoding/${lng},${lat}.json?key=${apiKey}&language=pt`;
+        const resposta = await fetch(url);
+        const dados = await resposta.json();
+
+        const features = dados.features || [];
+        const temPais = features.some(f => (f.place_type || []).includes('country'));
+
+        if (!temPais) {
+          const feicaoMarinha = features.find(f => (f.place_type || []).some(t => ['marine', 'water', 'sea', 'ocean', 'lake'].includes(t))) || features[0];
+          const nomeRetornado = feicaoMarinha ? (feicaoMarinha.text_pt || feicaoMarinha.text || '') : '';
+          const infoAgua = identificarMassaDeAgua(lat, lng, nomeRetornado);
+
+          document.getElementById('nivel-tabs').style.display = 'none';
+          document.getElementById('titulo-regiao').textContent = infoAgua.nome;
+          document.getElementById('subtitulo-pais').textContent = infoAgua.subtitulo;
+          document.getElementById('titulo-sec-politica').textContent = 'Batimetria & Hidrografia';
+          document.getElementById('info-hierarquia').textContent = 'Massa Hídrica / Bacia Oceânica';
+          document.getElementById('label-capital').textContent = 'Profundidade Média';
+          document.getElementById('info-capital').textContent = infoAgua.profMedia;
+          document.getElementById('label-populacao').textContent = 'Profundidade Máxima';
+          document.getElementById('info-populacao').textContent = infoAgua.profMax;
+          document.getElementById('cell-governo').style.display = 'none';
+          document.getElementById('cell-ddi').style.display = 'none';
+          document.getElementById('cell-cidades').style.display = 'none';
+
+          document.getElementById('info-relevo-unidade').textContent = infoAgua.relevo;
+          document.getElementById('info-relevo-proximos').textContent = 'Morfologia submersa predominante';
+          document.getElementById('info-clima-tipo').textContent = infoAgua.clima;
+          document.getElementById('info-clima-detalhe').textContent = 'Regime climático sobre a superfície hídrica';
+          document.getElementById('info-vegetacao-tipo').textContent = infoAgua.veg;
+          document.getElementById('info-vegetacao-detalhe').textContent = 'Ecossistema aquático predominante';
+          document.getElementById('label-altitude').textContent = 'Nível de Referência';
+          document.getElementById('info-altitude').textContent = '0 m (Nível médio do mar)';
+
+          carregarEnciclopedia(infoAgua.nome, '', false, true);
+          return;
+        }
+
+        analisarGeomorfologiaENatureza(lat, lng, altitudeReal);
+        analisarClimaEBioma(lat, lng, altitudeReal);
+
+        let cidade = '', county = '', subregion = '', region = '', pais = '', countryCode = '';
+        for (const item of features) {
+          const tipos = item.place_type || [];
+          const nomePt = item.text_pt || item.text || '';
+          if (!cidade && (tipos.includes('municipality') || tipos.includes('place') || tipos.includes('locality'))) cidade = nomePt;
+          if (!county && tipos.includes('county')) county = nomePt;
+          if (!subregion && tipos.includes('subregion')) subregion = nomePt;
+          if (!region && tipos.includes('region')) region = nomePt;
+          if (!pais && tipos.includes('country')) {
+            pais = nomePt;
+            countryCode = (item.properties?.country_code || '').toLowerCase();
+          }
+        }
+
+        let estadoReal = region;
+        let macrorregiao = '';
+        if (paisesComSubregion.has(countryCode) && (subregion || county)) {
+          estadoReal = subregion || county;
+          macrorregiao = region;
+        } else if (paisesComCounty.has(countryCode)) {
+          estadoReal = subregion || county || region;
+          macrorregiao = region;
+        }
+
+        contextoAtual = { lat, lng, pais, countryCode, estado: estadoReal, macro: macrorregiao, cidade, natureza: '', nivelAtivo: 'estado' };
+
+        carregarDadosDoPais(countryCode, pais);
+
+        document.getElementById('tab-pais').disabled = !pais;
+        document.getElementById('tab-estado').disabled = !estadoReal;
+        document.getElementById('tab-cidade').disabled = !cidade;
+
+        const zoomRef = zoomForcado !== null ? zoomForcado : map.getZoom();
+        let nivelInicial = 'pais';
+        if (zoomRef >= 7 && cidade) nivelInicial = 'cidade';
+        else if (zoomRef >= 3.5 && estadoReal) nivelInicial = 'estado';
+        else if (pais) nivelInicial = 'pais';
+        else if (estadoReal) nivelInicial = 'estado';
+        else if (cidade) nivelInicial = 'cidade';
+
+        renderizarNivel(nivelInicial);
+
+      } catch (erro) {
+        document.getElementById('titulo-regiao').textContent = 'Erro de conexão';
+        document.getElementById('subtitulo-pais').textContent = 'Não foi possível consultar os dados.';
+      }
+    }
+
+    map.on('click', (e) => {
+      const { lng, lat } = e.lngLat;
+      inspecionarCoordenada(lng, lat);
+    });
+
+    // --- LÓGICA DO CAMPO DE BUSCA GEOGRÁFICA ---
+    const inputBusca = document.getElementById('input-busca');
+    const btnLimparBusca = document.getElementById('btn-limpar-busca');
+    const btnBuscar = document.getElementById('btn-buscar');
+    const listaResultados = document.getElementById('resultados-busca');
+    let timerBusca = null;
+
+    function obterZoomPorTipo(placeTypes = []) {
+      if (placeTypes.includes('country')) return 4.2;
+      if (placeTypes.includes('region') || placeTypes.includes('subregion')) return 6.2;
+      if (placeTypes.includes('municipality') || placeTypes.includes('place') || placeTypes.includes('locality')) return 9.5;
+      return 6.5;
+    }
+
+    async function executarPesquisa(termo, selecionarPrimeiroAutomatico = false) {
+      if (!termo || termo.trim().length < 2) {
+        listaResultados.style.display = 'none';
+        return;
+      }
+
+      try {
+        const url = `https://api.maptiler.com/geocoding/${encodeURIComponent(termo.trim())}.json?key=${apiKey}&language=pt&limit=6`;
+        const resp = await fetch(url);
+        const data = await resp.json();
+        const features = data.features || [];
+
+        if (features.length === 0) {
+          listaResultados.innerHTML = '<div class="item-resultado"><span class="res-subtitulo">Nenhum local encontrado.</span></div>';
+          listaResultados.style.display = 'block';
+          return;
+        }
+
+        if (selecionarPrimeiroAutomatico) {
+          selecionarResultadoBusca(features[0]);
+          return;
+        }
+
+        listaResultados.innerHTML = '';
+        features.forEach(feat => {
+          const nome = feat.text_pt || feat.text || '';
+          const contexto = feat.place_name_pt || feat.place_name || '';
+
+          const div = document.createElement('div');
+          div.className = 'item-resultado';
+          div.innerHTML = `
+            <span class="res-titulo">${nome}</span>
+            <span class="res-subtitulo">${contexto}</span>
+          `;
+          div.addEventListener('click', () => selecionarResultadoBusca(feat));
+          listaResultados.appendChild(div);
+        });
+        listaResultados.style.display = 'block';
+
+      } catch (e) {}
+    }
+
+    function selecionarResultadoBusca(feat) {
+      const [lng, lat] = feat.center;
+      const nome = feat.text_pt || feat.text || '';
+      const zoomAlvo = obterZoomPorTipo(feat.place_type || []);
+
+      inputBusca.value = nome;
+      listaResultados.style.display = 'none';
+
+      map.flyTo({
+        center: [lng, lat],
+        zoom: zoomAlvo,
+        speed: 1.4,
+        curve: 1.3
+      });
+
+      inspecionarCoordenada(lng, lat, zoomAlvo);
+    }
+
+    inputBusca.addEventListener('input', () => {
+      const val = inputBusca.value;
+      btnLimparBusca.style.display = val.length > 0 ? 'block' : 'none';
+      clearTimeout(timerBusca);
+      timerBusca = setTimeout(() => executarPesquisa(val, false), 300);
+    });
+
+    inputBusca.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(timerBusca);
+        executarPesquisa(inputBusca.value, true);
+      }
+    });
+
+    btnBuscar.addEventListener('click', () => {
+      clearTimeout(timerBusca);
+      executarPesquisa(inputBusca.value, true);
+    });
+
+    btnLimparBusca.addEventListener('click', () => {
+      inputBusca.value = '';
+      btnLimparBusca.style.display = 'none';
+      listaResultados.style.display = 'none';
+      inputBusca.focus();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.search-wrapper')) {
+        listaResultados.style.display = 'none';
+      }
+    });
+  </script>
+</body>
+</html>
