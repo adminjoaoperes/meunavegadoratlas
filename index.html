@@ -1605,7 +1605,6 @@ async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
     return cacheWikidata[chaveCache];
   }
 
-  // Descobre o país onde o mouse está para evitar homônimos de outros países
   let paisContexto = '';
   try {
     const rev = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lngLat.lat}&lon=${lngLat.lng}&zoom=3&accept-language=pt&format=json`);
@@ -1625,34 +1624,13 @@ async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
   const resultadoPadrao = { nomePt: nomeBruto, tipo: tipoFallback, capital: '' };
 
   try {
-    // Monta a busca qualificada pelo tipo e país (ex: "Rio de Janeiro estado Brasil")
-    let termoQualificado = nomeBruto;
-    if (categoriaMapa === 'estado') {
-      termoQualificado = paisContexto ? `${nomeBruto} estado província departamento ${paisContexto}` : `${nomeBruto} estado`;
-    } else if (categoriaMapa === 'cidade' && paisContexto) {
-      termoQualificado = `${nomeBruto} ${paisContexto}`;
-    }
-
-    // Busca até 8 candidatos para escolher exatamente o que bate com a categoria do rótulo
-    const searchUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(termoQualificado)}&language=pt&uselang=pt&format=json&origin=*&limit=8`;
-    let sResp = await fetch(searchUrl);
-    let sData = await sResp.json();
-
-    // Se a busca qualificada vier vazia, busca pelo nome puro + país
-    if (!sData.search || sData.search.length === 0) {
-      const fallbackQuery = (paisContexto && categoriaMapa !== 'pais') ? `${nomeBruto} ${paisContexto}` : nomeBruto;
-      const searchSimple = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(fallbackQuery)}&language=pt&uselang=pt&format=json&origin=*&limit=8`;
-      sResp = await fetch(searchSimple);
-      sData = await sResp.json();
-    }
-
+    // 1. Busca o candidato exato no Wikidata
+    const termoBusca = (paisContexto && categoriaMapa !== 'pais') ? `${nomeBruto} ${paisContexto}` : nomeBruto;
+    const searchUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(termoBusca)}&language=pt&uselang=pt&format=json&origin=*&limit=8`;
+    const sResp = await fetch(searchUrl);
+    const sData = await sResp.json();
     const lista = sData.search || [];
-    if (lista.length === 0) {
-      cacheWikidata[chaveCache] = resultadoPadrao;
-      return resultadoPadrao;
-    }
 
-    // Filtra o candidato exato de acordo com o tipo do rótulo no mapa (evita confundir Estado com Cidade!)
     let candidato = null;
     if (categoriaMapa === 'estado') {
       candidato = lista.find(item => {
@@ -1670,12 +1648,11 @@ async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
         return d.includes('município') || d.includes('cidade') || d.includes('capital') || d.includes('vila') || d.includes('comuna');
       });
     }
-
     if (!candidato) candidato = lista[0];
 
-    const qid = candidato.id;
-    const nomeTraduzido = candidato.label || nomeBruto;
-    const desc = (candidato.description || '').toLowerCase();
+    const qid = candidato?.id;
+    const nomeTraduzido = candidato?.label || nomeBruto;
+    const desc = (candidato?.description || '').toLowerCase();
 
     let tipoReal = tipoFallback;
     if (desc.includes('país') || desc.includes('estado soberano')) tipoReal = 'País / Território Soberano';
@@ -1685,22 +1662,39 @@ async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
     else if (desc.includes('região')) tipoReal = 'Região Administrativa';
     else if (desc.includes('município') || desc.includes('cidade')) tipoReal = 'Cidade / Município';
 
-    // Puxa a propriedade P36 (Capital) da entidade exata selecionada
-    const entUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qid}&props=claims&format=json&origin=*`;
-    const entResp = await fetch(entUrl);
-    const entData = await entResp.json();
-    const claims = entData.entities?.[qid]?.claims;
-
     let capitalNome = '';
-    // Só busca capital se for País ou Divisão Administrativa (Estado/Província/Departamento)
-    if (categoriaMapa === 'pais' || categoriaMapa === 'estado') {
-      const capId = claims?.P36?.[0]?.mainsnak?.datavalue?.value?.id;
+
+    // 2. Se for País ou Divisão Administrativa, busca a capital no Wikidata (propriedade P36, priorizando rank 'preferred')
+    if (qid && (categoriaMapa === 'pais' || categoriaMapa === 'estado' || categoriaMapa === 'outro')) {
+      const entUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qid}&props=claims|sitelinks&sitefilter=ptwiki&format=json&origin=*`;
+      const entResp = await fetch(entUrl);
+      const entData = await entResp.json();
+      const entidade = entData.entities?.[qid];
+      const claimsP36 = entidade?.claims?.P36 || [];
+
+      // Prioriza a capital atual ('preferred') em vez de capitais históricas antigas
+      const claimAtual = claimsP36.find(c => c.rank === 'preferred') || claimsP36[claimsP36.length - 1];
+      const capId = claimAtual?.mainsnak?.datavalue?.value?.id;
+
       if (capId) {
-        const capUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${capId}&props=labels&languages=pt|en&format=json&origin=*`;
+        const capUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${capId}&props=labels&languages=pt|es|en&format=json&origin=*`;
         const capResp = await fetch(capUrl);
         const capData = await capResp.json();
         const labels = capData.entities?.[capId]?.labels;
-        capitalNome = labels?.pt?.value || labels?.en?.value || '';
+        capitalNome = labels?.pt?.value || labels?.es?.value || labels?.en?.value || '';
+      }
+
+      // 3. Reforço via Wikipédia em Português caso o Wikidata não tenha retornado a capital
+      const tituloWikiPt = entidade?.sitelinks?.ptwiki?.title || nomeTraduzido;
+      if (!capitalNome && tituloWikiPt) {
+        const wResp = await fetch(`https://pt.wikipedia.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&titles=${encodeURIComponent(tituloWikiPt)}&redirects=1&format=json&origin=*`);
+        const wJson = await wResp.json();
+        const page = Object.values(wJson.query?.pages || {})[0];
+        const wikitext = page?.revisions?.[0]?.slots?.main?.['*'] || '';
+        const matchCap = wikitext.match(/\|\s*capital\s*=\s*(?:\[\[)?([^\]|\n{<]+)/i);
+        if (matchCap && matchCap[1]) {
+          capitalNome = matchCap[1].replace(/'''?/g, '').trim();
+        }
       }
     }
 
