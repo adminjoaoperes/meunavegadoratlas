@@ -1062,90 +1062,94 @@
 
     function gerarPoligonosTematicos() {
     const regioes = [
-    // === 1. CAMADA DE BASE GLOBAL (GARANTE 0% DE ÁREAS CINZAS NO PLANETA) ===
-    { clima: 'polar', veg: 'tundra', coords: [[-180, 66], [180, 66], [180, 85], [-180, 85], [-180, 66]] },
-    { clima: 'continental', veg: 'coniferas', coords: [[-180, 52], [180, 52], [180, 67], [-180, 67], [-180, 52]] },
-    { clima: 'oceanico', veg: 'temperada', coords: [[-180, 36], [180, 36], [180, 53], [-180, 53], [-180, 36]] },
-    { clima: 'subtropical', veg: 'temperada', coords: [[-180, 24], [180, 24], [180, 37], [-180, 37], [-180, 24]] },
-    { clima: 'trop_seco', veg: 'savana', coords: [[-180, 8], [180, 8], [180, 25], [-180, 25], [-180, 8]] },
-    { clima: 'equatorial', veg: 'tropical', coords: [[-180, -9], [180, -9], [180, 9], [-180, 9], [-180, -9]] },
-    { clima: 'trop_seco', veg: 'savana', coords: [[-180, -24], [180, -24], [180, -8], [-180, -8], [-180, -24]] },
+    // === 1. BASE GLOBAL CONTÍNUA (0% DE ÁREAS CINZAS) ===
+    { clima: 'polar', veg: 'tundra', coords: [[-180, 67], [180, 67], [180, 85], [-180, 85], [-180, 67]] },
+    { clima: 'continental', veg: 'coniferas', coords: [[-180, 52], [180, 52], [180, 68], [-180, 68], [-180, 52]] },
+    { clima: 'oceanico', veg: 'temperada', coords: [[-180, 38], [180, 38], [180, 53], [-180, 53], [-180, 38]] },
+    { clima: 'subtropical', veg: 'temperada', coords: [[-180, 25], [180, 25], [180, 39], [-180, 39], [-180, 25]] },
+    { clima: 'trop_seco', veg: 'savana', coords: [[-180, 9], [180, 9], [180, 26], [-180, 26], [-180, 9]] },
+    { clima: 'equatorial', veg: 'tropical', coords: [[-180, -8], [180, -8], [180, 10], [-180, 10], [-180, -8]] },
+    { clima: 'trop_seco', veg: 'savana', coords: [[-180, -24], [180, -24], [180, -7], [-180, -7], [-180, -24]] },
     { clima: 'subtropical', veg: 'temperada', coords: [[-180, -38], [180, -38], [180, -23], [-180, -23], [-180, -38]] },
     { clima: 'oceanico', veg: 'temperada', coords: [[-180, -58], [180, -58], [180, -37], [-180, -37], [-180, -58]] },
     { clima: 'polar', veg: 'tundra', coords: [[-180, -85], [180, -85], [180, -57], [-180, -57], [-180, -85]] },
 
-    // === 2. GRANDES REGIÕES POLARES & SUBPOLARES ===
-    { clima: 'polar', veg: 'tundra', coords: [[-75, 59], [-12, 59], [-12, 84], [-75, 84], [-75, 59]] }, // Groenlândia & Arquipélago Ártico
-    { clima: 'polar', veg: 'tundra', coords: [[-168, 63], [-55, 63], [-55, 76], [-168, 76], [-168, 63]] }, // Tundra Norte-Americana
-    { clima: 'polar', veg: 'tundra', coords: [[28, 66], [180, 66], [180, 78], [28, 78], [28, 66]] }, // Tundra Euroasiática / Sibéria Ártica
+    // === 2. AMÉRICA DO NORTE & CENTRAL ===
+    { clima: 'polar', veg: 'tundra', coords: [[-168, 60], [-52, 60], [-52, 84], [-168, 84], [-168, 60]] }, // Alasca Norte, Arquipélago Ártico & Groenlândia
+    { clima: 'polar', veg: 'tundra', coords: [[-52, 59], [-12, 59], [-12, 84], [-52, 84], [-52, 59]] }, // Groenlândia
+    { clima: 'continental', veg: 'coniferas', coords: [[-164, 43], [-52, 43], [-52, 62], [-164, 62], [-164, 43]] }, // Canadá & Nordeste dos EUA
+    { clima: 'oceanico', veg: 'temperada', coords: [[-136, 40], [-121, 40], [-121, 61], [-136, 61], [-136, 40]] }, // Costa Noroeste do Pacífico (Alasca Sul a Oregon)
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-124, 32], [-117, 32], [-117, 41], [-124, 41], [-124, 32]] }, // Califórnia
+    { clima: 'desertico', veg: 'deserto', coords: [[-118, 22], [-102, 22], [-102, 41], [-118, 41], [-118, 22]] }, // Grande Bacia, Sonora & Chihuahua
+    { clima: 'trop_seco', veg: 'estepe', coords: [[-105, 25], [-96, 25], [-96, 49], [-105, 49], [-105, 25]] }, // Grandes Planícies Semiáridas
+    { clima: 'subtropical', veg: 'temperada', coords: [[-98, 25], [-75, 25], [-75, 40], [-98, 40], [-98, 25]] }, // Sudeste dos EUA
+    { clima: 'trop_seco', veg: 'savana', coords: [[-106, 15], [-92, 15], [-92, 24], [-106, 24], [-106, 15]] }, // Planalto Central e Costa Oeste do México
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-95, 11], [-77, 11], [-77, 22], [-95, 22], [-95, 11]] }, // Yucatán & Vertente Atlântica da América Central
+    { clima: 'equatorial', veg: 'tropical', coords: [[-86, 7], [-77, 7], [-77, 12], [-86, 12], [-86, 7]] }, // Costa Rica e Panamá
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-85, 18], [-60, 18], [-60, 27], [-85, 27], [-85, 18]] }, // Cuba, Hispaniola & Caribe
 
-    // === 3. EUROPA (PREENCHENDO OESTE, CENTRO, LESTE E MEDITERRÂNEO) ===
-    { clima: 'oceanico', veg: 'temperada', coords: [[-11, 43], [16, 43], [16, 61], [-11, 61], [-11, 43]] }, // Europa Ocidental & Ilhas Britânicas
-    { clima: 'continental', veg: 'temperada', coords: [[15, 45], [58, 45], [58, 57], [15, 57], [15, 45]] }, // Europa Central & Oriental (Ucrânia, Bielorrússia, Polônia)
-    { clima: 'continental', veg: 'coniferas', coords: [[5, 56], [178, 56], [178, 68], [5, 68], [5, 56]] }, // Taiga Escandinava e Russa
-    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-10, 35], [37, 35], [37, 45], [-10, 45], [-10, 35]] }, // Bacia do Mediterrâneo (Espanha, Itália, Grécia, Turquia)
-
-    // === 4. ORIENTE MÉDIO, CÁUCASO & ÁSIA CENTRAL (CORRIGINDO IRÃ, IRAQUE, TURCOMENISTÃO, UZBEQUISTÃO) ===
-    { clima: 'desertico', veg: 'deserto', coords: [[34, 12], [60, 12], [60, 34], [34, 34], [34, 12]] }, // Península Arábica, Iraque, Síria & Jordânia
-    { clima: 'desertico', veg: 'estepe', coords: [[45, 26], [68, 26], [68, 40], [45, 40], [45, 26]] }, // Planalto Iraniano & Afeganistão (Árido/Semiárido)
-    { clima: 'desertico', veg: 'estepe', coords: [[51, 37], [76, 37], [76, 47], [51, 47], [51, 37]] }, // Turcomenistão & Uzbequistão (Desertos de Karakum e Kyzylkum)
-    { clima: 'continental', veg: 'estepe', coords: [[46, 45], [88, 45], [88, 55], [46, 55], [46, 45]] }, // Estepes do Cazaquistão & Sul da Rússia
-
-    // === 5. ÁSIA MERIDIONAL, ORIENTAL & SUDESTE ASIÁTICO ===
-    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[68, 7], [97, 7], [97, 27], [68, 27], [68, 7]] }, // Índia Peninsular, Bangladesh & Mianmar (Monções)
-    { clima: 'desertico', veg: 'deserto', coords: [[62, 23], [74, 23], [74, 33], [62, 33], [62, 23]] }, // Paquistão / Deserto de Thar
-    { clima: 'desertico', veg: 'deserto', coords: [[76, 36], [112, 36], [112, 46], [76, 46], [76, 36]] }, // Desertos de Taklamakan e Góbi
-    { clima: 'subtropical', veg: 'temperada', coords: [[103, 21], [123, 21], [123, 35], [103, 35], [103, 21]] }, // Sul e Leste da China
-    { clima: 'continental', veg: 'temperada', coords: [[112, 34], [146, 34], [146, 52], [112, 52], [112, 34]] }, // Nordeste da China, Coreias & Japão
-    { clima: 'equatorial', veg: 'tropical', coords: [[94, -10], [142, -10], [142, 18], [94, 18], [94, -10]] }, // Sudeste Asiático & Indonésia
-
-    // === 6. ÁFRICA (SAARA, SAHEL, CHIFRE DA ÁFRICA, BACIA DO CONGO & ÁFRICA AUSTRAL) ===
-    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-9, 31], [12, 31], [12, 37], [-9, 37], [-9, 31]] }, // Magrebe (Marrocos, Norte da Argélia e Tunísia)
-    { clima: 'desertico', veg: 'deserto', coords: [[-17, 15], [38, 15], [38, 32], [-17, 32], [-17, 15]] }, // Deserto do Saara & Egito
-    { clima: 'trop_seco', veg: 'savana', coords: [[-16, 4], [49, 4], [49, 16], [-16, 16], [-16, 4]] }, // Sahel, Sudão do Sul & Chifre da África (Etiópia/Somália)
-    { clima: 'equatorial', veg: 'tropical', coords: [[8, -6], [31, -6], [31, 6], [8, 6], [8, -6]] }, // Bacia do Congo & Golfo da Guiné
-    { clima: 'trop_seco', veg: 'savana', coords: [[12, -21], [41, -21], [41, -5], [12, -5], [12, -21]] }, // Savanas da África Centro-Austral (Angola, Zâmbia, Tanzânia, Moçambique)
-    { clima: 'desertico', veg: 'deserto', coords: [[14, -30], [26, -30], [26, -20], [14, -20], [14, -30]] }, // Desertos do Calaári e Namibe
-    { clima: 'subtropical', veg: 'estepe', coords: [[17, -35], [33, -35], [33, -27], [17, -27], [17, -35]] }, // África do Sul
-
-    // === 7. AMÉRICA DO SUL ===
-    { clima: 'equatorial', veg: 'tropical', coords: [[-78, -11], [-45, -11], [-45, 8], [-78, 8], [-78, -11]] }, // Amazônia & Norte Sul-Americano
-    { clima: 'trop_seco', veg: 'savana', coords: [[-60, -23], [-36, -23], [-36, -4], [-60, -4], [-60, -23]] }, // Cerrado, Caatinga & Pantanal
-    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-48, -25], [-38, -25], [-38, -8], [-48, -8], [-48, -25]] }, // Mata Atlântica Litorânea
-    { clima: 'subtropical', veg: 'estepe', coords: [[-66, -39], [-49, -39], [-49, -23], [-66, -23], [-66, -39]] }, // Pampas & Sul do Brasil/Uruguai/Argentina
-    { clima: 'desertico', veg: 'estepe', coords: [[-71, -52], [-63, -52], [-63, -37], [-71, -37], [-71, -52]] }, // Patagônia Árida
+    // === 3. AMÉRICA DO SUL ===
+    { clima: 'equatorial', veg: 'tropical', coords: [[-78, -11], [-47, -11], [-47, 7], [-78, 7], [-78, -11]] }, // Bacia Amazônica & Norte Sul-Americano
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-73, 4], [-51, 4], [-51, 11], [-73, 11], [-73, 4]] }, // Llanos da Venezuela & Guianas
+    { clima: 'trop_seco', veg: 'savana', coords: [[-62, -23], [-36, -23], [-36, -4], [-62, -4], [-62, -23]] }, // Cerrado, Caatinga & Chaco
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-48, -24], [-35, -24], [-35, -7], [-48, -7], [-48, -24]] }, // Faixa Litorânea Úmida (Mata Atlântica)
+    { clima: 'subtropical', veg: 'temperada', coords: [[-65, -39], [-48, -39], [-48, -23], [-65, -23], [-65, -39]] }, // Sul do Brasil, Uruguai & Pampas Argentinos
+    { clima: 'desertico', veg: 'deserto', coords: [[-81, -28], [-70, -28], [-70, -4], [-81, -4], [-81, -28]] }, // Deserto Costeiro do Peru & Atacama
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-73, -38], [-70, -38], [-70, -29], [-73, -29], [-73, -38]] }, // Chile Central
+    { clima: 'desertico', veg: 'estepe', coords: [[-70, -52], [-63, -52], [-63, -37], [-70, -37], [-70, -52]] }, // Patagônia Árida
     { clima: 'oceanico', veg: 'temperada', coords: [[-76, -55], [-70, -55], [-70, -38], [-76, -38], [-76, -55]] }, // Sul do Chile
 
-    // === 8. AMÉRICA DO NORTE & CENTRAL ===
-    { clima: 'continental', veg: 'coniferas', coords: [[-165, 50], [-53, 50], [-53, 66], [-165, 66], [-165, 50]] }, // Floresta Boreal Canadense & Alasca
-    { clima: 'continental', veg: 'temperada', coords: [[-96, 38], [-64, 38], [-64, 51], [-96, 51], [-96, 38]] }, // Grandes Lagos & Nordeste dos EUA
-    { clima: 'continental', veg: 'estepe', coords: [[-108, 33], [-95, 33], [-95, 51], [-108, 51], [-108, 33]] }, // Grandes Pradarias Norte-Americanas
-    { clima: 'desertico', veg: 'deserto', coords: [[-118, 22], [-102, 22], [-102, 39], [-118, 39], [-118, 22]] }, // Desertos de Sonora, Mojave e Chihuahua
-    { clima: 'subtropical', veg: 'temperada', coords: [[-98, 25], [-75, 25], [-75, 38], [-98, 38], [-98, 25]] }, // Sudeste dos EUA & Flórida
-    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-105, 8], [-60, 8], [-60, 24], [-105, 24], [-105, 8]] }, // América Central & Caribe
+    // === 4. EUROPA ===
+    { clima: 'polar', veg: 'tundra', coords: [[-25, 63], [58, 63], [58, 72], [-25, 72], [-25, 63]] }, // Islândia & Extremo Norte Escandinavo/Russo
+    { clima: 'oceanico', veg: 'temperada', coords: [[-11, 43], [16, 43], [16, 63], [-11, 63], [-11, 43]] }, // Europa Atlântica e Ocidental (Reino Unido, França, Alemanha, Costa Norueguesa)
+    { clima: 'continental', veg: 'coniferas', coords: [[13, 45], [60, 45], [60, 67], [13, 67], [13, 45]] }, // Europa Central, Oriental, Escandinávia Interior & Rússia Europeia
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-10, 35], [37, 35], [37, 44], [-10, 44], [-10, 35]] }, // Península Ibérica, Itália, Grécia & Costa da Turquia
 
-    // === 9. OCEANIA ===
-    { clima: 'desertico', veg: 'deserto', coords: [[114, -31], [142, -31], [142, -19], [114, -19], [114, -31]] }, // Outback Australiano
-    { clima: 'trop_seco', veg: 'savana', coords: [[122, -20], [149, -20], [149, -11], [122, -11], [122, -20]] }, // Norte da Austrália
-    { clima: 'subtropical', veg: 'temperada', coords: [[141, -39], [154, -39], [154, -26], [141, -26], [141, -39]] }, // Sudeste Australiano
-    { clima: 'oceanico', veg: 'temperada', coords: [[165, -48], [179, -48], [179, -34], [165, -34], [165, -48]] }, // Nova Zelândia
+    // === 5. ÁFRICA ===
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-9, 31], [12, 31], [12, 37], [-9, 37], [-9, 31]] }, // Norte do Marrocos, Argélia & Tunísia
+    { clima: 'desertico', veg: 'deserto', coords: [[-17, 15], [38, 15], [38, 32], [-17, 32], [-17, 15]] }, // Deserto do Saara & Egito
+    { clima: 'trop_seco', veg: 'savana', coords: [[-17, 6], [49, 6], [49, 16], [-17, 16], [-17, 6]] }, // Faixa do Sahel & Chifre da África
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-16, 4], [12, 4], [12, 11], [-16, 11], [-16, 4]] }, // Costa da Guiné & África Ocidental Úmida
+    { clima: 'equatorial', veg: 'tropical', coords: [[8, -5], [31, -5], [31, 5], [8, 5], [8, -5]] }, // Bacia do Congo
+    { clima: 'trop_seco', veg: 'savana', coords: [[12, -21], [41, -21], [41, -5], [12, -5], [12, -21]] }, // Savanas da África Centro-Austral
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[43, -25], [51, -25], [51, -12], [43, -12], [43, -25]] }, // Madagascar Oriental
+    { clima: 'desertico', veg: 'deserto', coords: [[14, -31], [25, -31], [25, -20], [14, -20], [14, -31]] }, // Desertos do Namibe e Calaári
+    { clima: 'subtropical', veg: 'temperada', coords: [[22, -35], [33, -35], [33, -25], [22, -25], [22, -35]] }, // Costa Leste da África do Sul
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[17, -35], [22, -35], [22, -31], [17, -31], [17, -35]] }, // Região do Cabo (África do Sul)
 
-// === 10. GRANDES CORDILHEIRAS (RESTRITO ÀS CRISTAS DE ALTA ALTITUDE) ===
-    // Cordilheira dos Andes (faixa estreita acompanhando a curvatura real da crista andina)
-    { clima: 'montanha', veg: 'montanha', coords: [[-77.5, -3], [-73.5, -3], [-73.5, 8], [-77.5, 8], [-77.5, -3]] },     // Andes Setentrionais (Colômbia/Equador)
-    { clima: 'montanha', veg: 'montanha', coords: [[-78.5, -15], [-74.0, -15], [-74.0, -3], [-78.5, -3], [-78.5, -15]] }, // Andes Peruanos
-    { clima: 'montanha', veg: 'montanha', coords: [[-71.5, -24], [-66.5, -24], [-66.5, -14], [-71.5, -14], [-71.5, -24]] }, // Altiplano Boliviano / Puna
-    { clima: 'montanha', veg: 'montanha', coords: [[-71.8, -46], [-68.8, -46], [-68.8, -24], [-71.8, -24], [-71.8, -46]] }, // Andes Centrais e Patagônicos
+    // === 6. ORIENTE MÉDIO, ÁSIA & OCEANIA ===
+    { clima: 'desertico', veg: 'deserto', coords: [[34, 12], [65, 12], [65, 36], [34, 36], [34, 12]] }, // Península Arábica, Iraque, Síria & Irã
+    { clima: 'desertico', veg: 'estepe', coords: [[51, 36], [76, 36], [76, 46], [51, 46], [51, 36]] }, // Turcomenistão & Uzbequistão
+    { clima: 'trop_seco', veg: 'estepe', coords: [[48, 44], [86, 44], [86, 52], [48, 52], [48, 44]] }, // Estepes Semiáridas do Cazaquistão
+    { clima: 'continental', veg: 'coniferas', coords: [[58, 50], [178, 50], [178, 68], [58, 68], [58, 50]] }, // Sibéria & Extremo Oriente Russo
+    { clima: 'polar', veg: 'tundra', coords: [[58, 66], [180, 66], [180, 78], [58, 78], [58, 66]] }, // Costa Ártica Siberiana
+    { clima: 'desertico', veg: 'deserto', coords: [[76, 37], [112, 37], [112, 45], [76, 45], [76, 37]] }, // Desertos de Taklamakan e Góbi
+    { clima: 'trop_seco', veg: 'estepe', coords: [[85, 43], [118, 43], [118, 49], [85, 49], [85, 43]] }, // Mongólia Semiárida
+    { clima: 'desertico', veg: 'deserto', coords: [[62, 23], [75, 23], [75, 32], [62, 32], [62, 23]] }, // Vale do Indo / Deserto de Thar
+    { clima: 'trop_seco', veg: 'savana', coords: [[74, 10], [83, 10], [83, 24], [74, 24], [74, 10]] }, // Planalto do Decã (Interior da Índia)
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[72, 7], [108, 7], [108, 26], [72, 26], [72, 7]] }, // Costa Ocidental da Índia, Bengala & Indochina
+    { clima: 'subtropical', veg: 'temperada', coords: [[103, 21], [136, 21], [136, 36], [103, 36], [103, 21]] }, // Sul/Leste da China & Sul do Japão
+    { clima: 'continental', veg: 'temperada', coords: [[113, 35], [146, 35], [146, 52], [113, 52], [113, 35]] }, // Nordeste da China, Coreias & Norte do Japão
+    { clima: 'equatorial', veg: 'tropical', coords: [[94, -10], [148, -10], [148, 16], [94, 16], [94, -10]] }, // Malásia, Indonésia, Filipinas & Nova Guiné
+    { clima: 'desertico', veg: 'deserto', coords: [[114, -32], [142, -32], [142, -19], [114, -19], [114, -32]] }, // Interior Árido da Austrália
+    { clima: 'trop_seco', veg: 'savana', coords: [[121, -20], [149, -20], [149, -11], [121, -11], [121, -20]] }, // Norte Tropical da Austrália
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[114, -36], [141, -36], [141, -31], [114, -31], [114, -36]] }, // Sudoeste e Sul da Austrália
+    { clima: 'subtropical', veg: 'temperada', coords: [[141, -38], [154, -38], [154, -24], [141, -24], [141, -38]] }, // Costa Leste da Austrália
+    { clima: 'oceanico', veg: 'temperada', coords: [[144, -44], [179, -44], [179, -34], [144, -34], [144, -44]] }, // Tasmânia & Nova Zelândia
 
-    // Montanhas Rochosas (eixo estreito das altas altitudes)
-    { clima: 'montanha', veg: 'montanha', coords: [[-118, 49], [-112, 49], [-112, 59], [-118, 59], [-118, 49]] }, // Rochosas Canadenses
-    { clima: 'montanha', veg: 'montanha', coords: [[-112, 36], [-105.5, 36], [-105.5, 49], [-112, 49], [-112, 36]] }, // Rochosas dos EUA
-
-    // Alpes Europeus (núcleo alpino central)
-    { clima: 'montanha', veg: 'montanha', coords: [[6.5, 45.2], [13.5, 45.2], [13.5, 47.6], [6.5, 47.6], [6.5, 45.2]] },
-
-    // Cordilheira do Himalaia, Caracórum e Planalto do Tibete (núcleo elevado)
-    { clima: 'montanha', veg: 'montanha', coords: [[74, 28.5], [96, 28.5], [96, 36.5], [74, 36.5], [74, 28.5]] }
+    // === 7. ALTA MONTANHA (RESTRITA ÀS CORDILHEIRAS E PLANALTOS ELEVADOS COMO NO MAPA) ===
+    { clima: 'montanha', veg: 'montanha', coords: [[-77.5, -3], [-73.5, -3], [-73.5, 8], [-77.5, 8], [-77.5, -3]] },     // Andes do Norte
+    { clima: 'montanha', veg: 'montanha', coords: [[-78.5, -15], [-74.0, -15], [-74.0, -3], [-78.5, -3], [-78.5, -15]] }, // Andes Centrais (Peru)
+    { clima: 'montanha', veg: 'montanha', coords: [[-71.5, -24], [-66.5, -24], [-66.5, -14], [-71.5, -14], [-71.5, -24]] }, // Altiplano Boliviano
+    { clima: 'montanha', veg: 'montanha', coords: [[-71.5, -46], [-68.8, -46], [-68.8, -24], [-71.5, -24], [-71.5, -46]] }, // Andes Meridionais
+    { clima: 'montanha', veg: 'montanha', coords: [[-122, 48], [-113, 48], [-113, 60], [-122, 60], [-122, 48]] }, // Rochosas Canadenses
+    { clima: 'montanha', veg: 'montanha', coords: [[-113, 35], [-105.5, 35], [-105.5, 48], [-113, 48], [-113, 35]] }, // Rochosas dos EUA
+    { clima: 'montanha', veg: 'montanha', coords: [[13, 59], [20, 59], [20, 68], [13, 68], [13, 59]] }, // Alpes Escandinavos
+    { clima: 'montanha', veg: 'montanha', coords: [[6, 44.5], [14, 44.5], [14, 47.5], [6, 47.5], [6, 44.5]] }, // Alpes
+    { clima: 'montanha', veg: 'montanha', coords: [[41, 38], [50, 38], [50, 43], [41, 43], [41, 38]] }, // Cáucaso & Planalto Armênio
+    { clima: 'montanha', veg: 'montanha', coords: [[36, 6], [41, 6], [41, 13], [36, 13], [36, 6]] }, // Planalto da Etiópia
+    { clima: 'montanha', veg: 'montanha', coords: [[72, 28], [101, 28], [101, 37], [72, 37], [72, 28]] }, // Himalaia, Pamir & Planalto do Tibete
+    { clima: 'montanha', veg: 'montanha', coords: [[84, 46], [102, 46], [102, 52], [84, 52], [84, 46]] } // Montes Altai & Sayan
   ];
 
       // Converte automaticamente cada retângulo de 'regioes' em uma faixa orgânica com bordas naturais
@@ -1157,8 +1161,8 @@
 
     // Mantém polos extremos intactos nas bordas globais (-180/180 e -85/85)
     const ehFaixaGlobal = (lonMax - lonMin) >= 350;
-    const ampLat = ehFaixaGlobal ? 2.2 : Math.min(2.6, (latNorte - latSul) * 0.14);
-    const ampLon = ehFaixaGlobal ? 0 : Math.min(3.2, (lonMax - lonMin) * 0.12);
+    const ampLat = ehFaixaGlobal ? 1.8 : Math.min(2.2, (latNorte - latSul) * 0.13);
+    const ampLon = ehFaixaGlobal ? 0 : Math.min(1.6, (lonMax - lonMin) * 0.11);
     const seed = (lonMin * 0.13) + (latSul * 0.17);
 
     const anel = [];
