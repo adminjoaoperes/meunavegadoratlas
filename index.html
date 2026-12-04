@@ -1614,21 +1614,28 @@ async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
     outro: 'Região / Localidade'
   }[categoriaMapa] || 'Região / Localidade';
 
-  // O nome exibido nunca será substituído por títulos estranhos da web
   const resultadoFinal = { nomePt: nomeBruto, tipo: tipoFallback, capital: '' };
 
-  // Cidades, oceanos e continentes não têm capital administrativa
   if (categoriaMapa === 'cidade' || categoriaMapa === 'agua' || categoriaMapa === 'continente') {
     cacheWikidata[chaveCache] = resultadoFinal;
     return resultadoFinal;
   }
 
   try {
-    // 1. Monta lista inteligente de títulos possíveis na Wikipédia em Português
+    // Descobre o país onde o rótulo está para resolver desambiguações como "Espírito Santo (Brasil)" ou "Córdoba (Argentina)"
+    let paisLocal = '';
+    try {
+      const rev = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lngLat.lat}&lon=${lngLat.lng}&zoom=3&accept-language=pt&format=json`);
+      const revJson = await rev.json();
+      paisLocal = revJson?.address?.country || '';
+    } catch (_) {}
+
+    // 1. Monta lista completa de títulos possíveis na Wikipédia em Português
     const candidatosTitulo = [];
     if (categoriaMapa === 'estado') {
       candidatosTitulo.push(
         `${nomeBruto} (estado)`,
+        ...(paisLocal ? [`${nomeBruto} (${paisLocal})`] : []),
         `${nomeBruto} (província)`,
         `${nomeBruto} (departamento)`,
         `${nomeBruto} (região)`,
@@ -1637,34 +1644,54 @@ async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
     } else if (categoriaMapa === 'pais') {
       candidatosTitulo.push(`${nomeBruto} (país)`, nomeBruto);
     } else {
-      candidatosTitulo.push(nomeBruto);
+      candidatosTitulo.push(...(paisLocal ? [`${nomeBruto} (${paisLocal})`] : []), nomeBruto);
     }
 
-    // Consulta todos os títulos candidatos de uma só vez na Wikipédia PT (com QID do Wikidata + Infobox)
     const titulosParam = candidatosTitulo.map(t => encodeURIComponent(t)).join('|');
     const wikiUrl = `https://pt.wikipedia.org/w/api.php?action=query&prop=revisions|pageprops|description&rvprop=content&rvslots=main&ppprop=wikibase_item&titles=${titulosParam}&redirects=1&format=json&origin=*`;
     const wResp = await fetch(wikiUrl);
     const wData = await wResp.json();
-    const pages = Object.values(wData.query?.pages || {}).filter(p => !p.missing);
+    let pages = Object.values(wData.query?.pages || {}).filter(p => !p.missing);
 
-    // Escolhe a página que realmente corresponde a uma divisão administrativa ou país
+    const validarPagina = (p) => {
+      const desc = (p.description || '').toLowerCase();
+      const texto = (p.revisions?.[0]?.slots?.main?.['*'] || '').toLowerCase();
+      if (categoriaMapa === 'estado') {
+        const ehCidade = desc.includes('município') || desc.includes('cidade') || desc.includes('capital do');
+        const ehDivisao = desc.includes('estado') || desc.includes('unidade federativa') || desc.includes('província') ||
+                          desc.includes('departamento') || desc.includes('região') || desc.includes('cantão') ||
+                          texto.includes('info/estado') || texto.includes('info/subdivisão');
+        return ehDivisao && !ehCidade;
+      }
+      if (categoriaMapa === 'pais') {
+        return desc.includes('país') || desc.includes('estado soberano') || texto.includes('info/país');
+      }
+      return true;
+    };
+
     let paginaEscolhida = null;
     for (const tituloPreferido of candidatosTitulo) {
-      const encontrada = pages.find(p => {
-        const desc = (p.description || '').toLowerCase();
-        const texto = (p.revisions?.[0]?.slots?.main?.['*'] || '').toLowerCase();
-        const ehAdmin = desc.includes('estado') || desc.includes('unidade federativa') || desc.includes('província') ||
-                        desc.includes('departamento') || desc.includes('região') || desc.includes('país') ||
-                        texto.includes('info/estado') || texto.includes('info/país') || texto.includes('info/subdivisão') ||
-                        texto.includes('info/assentamento');
-        return ehAdmin && (p.title.toLowerCase().startsWith(nomeBruto.toLowerCase()) || p.title.toLowerCase() === tituloPreferido.toLowerCase());
-      });
+      const encontrada = pages.find(p => p.title.toLowerCase() === tituloPreferido.toLowerCase() && validarPagina(p));
       if (encontrada) {
         paginaEscolhida = encontrada;
         break;
       }
     }
-    if (!paginaEscolhida && pages.length > 0) paginaEscolhida = pages[0];
+
+    // 2. Plano B: se o título na Wikipédia usar outro formato (ex: "Estado de...", "Província de..."), pesquisa na Wikipédia PT
+    if (!paginaEscolhida) {
+      const queryBusca = paisLocal && categoriaMapa !== 'pais' ? `${nomeBruto} ${paisLocal}` : nomeBruto;
+      const searchWiki = await fetch(`https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(queryBusca)}&srlimit=5&format=json&origin=*`);
+      const searchJson = await searchWiki.json();
+      const titulosEncontrados = (searchJson.query?.search || []).map(s => s.title).join('|');
+
+      if (titulosEncontrados) {
+        const wResp2 = await fetch(`https://pt.wikipedia.org/w/api.php?action=query&prop=revisions|pageprops|description&rvprop=content&rvslots=main&ppprop=wikibase_item&titles=${encodeURIComponent(titulosEncontrados)}&redirects=1&format=json&origin=*`);
+        const wData2 = await wResp2.json();
+        const pages2 = Object.values(wData2.query?.pages || {}).filter(p => !p.missing);
+        paginaEscolhida = pages2.find(p => p.title.toLowerCase().includes(nomeBruto.toLowerCase()) && validarPagina(p)) || pages2.find(validarPagina);
+      }
+    }
 
     if (paginaEscolhida) {
       const desc = (paginaEscolhida.description || '').toLowerCase();
@@ -1674,7 +1701,7 @@ async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
       else if (desc.includes('província')) resultadoFinal.tipo = 'Província';
       else if (desc.includes('região')) resultadoFinal.tipo = 'Região Administrativa';
 
-      // 2. Extrai a capital diretamente do QID exato vinculado a essa página da Wikipédia (Propriedade P36)
+      // Extrai a capital diretamente do QID exato vinculado a essa página (Propriedade P36 no Wikidata)
       const qidExato = paginaEscolhida.pageprops?.wikibase_item;
       if (qidExato) {
         const wdUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qidExato}&props=claims&format=json&origin=*`;
@@ -1693,7 +1720,7 @@ async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
         }
       }
 
-      // 3. Fallback direto na Infobox da Wikipédia se P36 não retornar nada
+      // Fallback direto na Infobox da Wikipédia se P36 não retornar nada
       if (!resultadoFinal.capital) {
         const wikitext = paginaEscolhida.revisions?.[0]?.slots?.main?.['*'] || '';
         const linhaCap = wikitext.match(/\|\s*(?:capital|sede)\s*=\s*([^\n]+)/i);
