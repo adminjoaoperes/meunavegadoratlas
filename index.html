@@ -2645,6 +2645,7 @@ map.getCanvas().addEventListener('mouseleave', () => {
     }
 
     map.on('click', (e) => {
+      limparDestaqueRegiao()
       const { lng, lat } = e.lngLat;
       inspecionarCoordenada(lng, lat);
     });
