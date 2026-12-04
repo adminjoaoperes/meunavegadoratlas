@@ -584,13 +584,13 @@
   flex-shrink: 0;
 }
     /* --- ELEMENTOS DE PRANCHA CARTOGRÁFICA DK --- */
-    #dk-rosa-ventos {
+#dk-rosa-ventos {
       position: fixed;
-      bottom: 44px;
-      left: 16px;
+      bottom: 52px;
+      right: 16px;
       width: 64px;
       height: 64px;
-      z-index: 900;
+      z-index: 850;
       pointer-events: none;
       filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.25));
       transition: transform 0.15s ease-out;
@@ -598,11 +598,12 @@
 
     #dk-prancha-badge {
       position: fixed;
-      bottom: 16px;
-      left: 90px;
+      bottom: 20px;
+      right: 160px;
       background: rgba(255, 255, 255, 0.94);
       border: 1px solid #94a3b8;
-      border-left: 4px solid #1e3a8a;
+      border-right: 4px solid #1e3a8a;
+      border-left: 1px solid #94a3b8;
       padding: 4px 10px;
       border-radius: 4px;
       font-family: 'Inter', sans-serif;
@@ -611,11 +612,11 @@
       letter-spacing: 0.06em;
       text-transform: uppercase;
       color: #0f172a;
-      z-index: 900;
+      z-index: 850;
       box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
       pointer-events: none;
     }
-
+    
     .maplibregl-ctrl-scale, .maptiler-ctrl-scale {
       background: rgba(255, 255, 255, 0.92) !important;
       border: 1.5px solid #0f172a !important;
@@ -1943,7 +1944,7 @@ function gerarParalelos() {
     map.addControl(new maptilersdk.ScaleControl({
       maxWidth: 130,
       unit: 'metric'
-    }), 'bottom-left');
+    }), 'bottom-right');
 
     // Gira a Rosa dos Ventos em sincronia caso o usuário rotacione o mapa
     const rosaVentosEl = document.getElementById('dk-rosa-ventos');
