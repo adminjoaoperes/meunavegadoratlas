@@ -1497,7 +1497,15 @@
       }
     });
 
+// Salva automaticamente o HTML inicial da legenda política que você já montou no HTML
+    const legendaPoliticaInicial = document.getElementById('legenda-conteudo').innerHTML;
+
     const legendasConfig = {
+      politico: {
+        titulo: 'Divisão política',
+        simples: false,
+        html: legendaPoliticaInicial
+      },
       relevo: {
         titulo: 'Relevo Físico 3D & Geomorfologia',
         simples: false,
@@ -1551,17 +1559,19 @@
         html: '<div class="legenda-item-row"><i class="legenda-cor" style="background:#e11d48"></i>Manchas Urbanas / Áreas Densamente Povoadas</div>'
       }
     };
-    
-// Abrir / Recolher quadro de Legendas
-const btnToggleLegenda = document.getElementById('btn-toggle-legenda');
-const painelLegenda = document.getElementById('atlas-legenda');
-const setaLegenda = document.getElementById('seta-legenda');
 
-btnToggleLegenda.addEventListener('click', () => {
-  const estaAberto = painelLegenda.classList.toggle('visivel');
-  btnToggleLegenda.classList.toggle('aberto', estaAberto);
-  setaLegenda.textContent = estaAberto ? '▼' : '▲';
-});
+    const btnToggleLegenda = document.getElementById('btn-toggle-legenda');
+    const painelLegenda = document.getElementById('atlas-legenda');
+    const setaLegenda = document.getElementById('seta-legenda');
+
+    if (btnToggleLegenda) {
+      btnToggleLegenda.addEventListener('click', () => {
+        const estaAberto = painelLegenda.classList.toggle('visivel');
+        btnToggleLegenda.classList.toggle('aberto', estaAberto);
+        setaLegenda.textContent = estaAberto ? '▼' : '▲';
+      });
+    }
+
     document.querySelectorAll('.btn-camada').forEach(btn => {
       btn.addEventListener('click', () => {
         const modo = btn.dataset.modo;
@@ -1570,10 +1580,12 @@ btnToggleLegenda.addEventListener('click', () => {
         btn.classList.add('ativo');
 
         const cfg = legendasConfig[modo];
-        document.getElementById('legenda-titulo').textContent = cfg.titulo;
-        const elCont = document.getElementById('legenda-conteudo');
-        elCont.className = cfg.simples ? 'legenda-itens texto-simples' : 'legenda-itens';
-        elCont.innerHTML = cfg.html;
+        if (cfg) {
+          document.getElementById('legenda-titulo').textContent = cfg.titulo;
+          const elCont = document.getElementById('legenda-conteudo');
+          elCont.className = cfg.simples ? 'legenda-itens texto-simples' : 'legenda-itens';
+          elCont.innerHTML = cfg.html;
+        }
 
         if (map.getLayer('atlas-relevo-imagem')) {
           map.setLayoutProperty('atlas-relevo-imagem', 'visibility', modo === 'relevo' ? 'visible' : 'none');
