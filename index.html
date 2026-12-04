@@ -1745,15 +1745,15 @@ function gerarParalelos() {
 }
 
     async function analisarClimaEBioma(lat, lng, altitudeMetros) {
-      const elClima = document.getElementById('info-clima-tipo');
-      const elClimaDet = document.getElementById('info-clima-detalhe');
-      const elVeg = document.getElementById('info-vegetacao-tipo');
-      const elVegDet = document.getElementById('info-vegetacao-detalhe');
+  const elClima = document.getElementById('info-clima-tipo') || (window._elClimaVirtual = window._elClimaVirtual || document.createElement('span'));
+  const elClimaDet = document.getElementById('info-clima-detalhe') || (window._elClimaDetVirtual = window._elClimaDetVirtual || document.createElement('span'));
+  const elVeg = document.getElementById('info-vegetacao-tipo') || (window._elVegVirtual = window._elVegVirtual || document.createElement('span'));
+  const elVegDet = document.getElementById('info-vegetacao-detalhe') || (window._elVegDetVirtual = window._elVegDetVirtual || document.createElement('span'));
 
-      elClima.textContent = 'Classificando clima...';
-      elClimaDet.textContent = '';
-      elVeg.textContent = 'Classificando vegetação...';
-      elVegDet.textContent = '';
+  elClima.textContent = 'Classificando clima...';
+  elClimaDet.textContent = '';
+  elVeg.textContent = 'Classificando vegetação...';
+  elVegDet.textContent = '';
 
       try {
         const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&start_date=2023-01-01&end_date=2023-12-31&daily=temperature_2m_mean,precipitation_sum&timezone=auto`;
@@ -3018,10 +3018,10 @@ function configurarLayoutPainelDK(tipoFicha) {
     // 1. MODO TEMÁTICO: CLIMA OU VEGETAÇÃO
     if (modoAtivo === 'clima' || modoAtivo === 'vegetacao') {
       configurarLayoutPainelDK(modoAtivo);
-      const tipoClima = document.getElementById('info-clima-tipo')?.textContent || 'Zona Climática';
-      const detClima = document.getElementById('info-clima-detalhe')?.textContent || '';
-      const tipoVeg = document.getElementById('info-vegetacao-tipo')?.textContent || 'Formação Vegetal';
-      const detVeg = document.getElementById('info-vegetacao-detalhe')?.textContent || '';
+      const tipoClima = (document.getElementById('info-clima-tipo') || window._elClimaVirtual)?.textContent || 'Zona Climática';
+      const detClima = (document.getElementById('info-clima-detalhe') || window._elClimaDetVirtual)?.textContent || '';
+      const tipoVeg = (document.getElementById('info-vegetacao-tipo') || window._elVegVirtual)?.textContent || 'Formação Vegetal';
+      const detVeg = (document.getElementById('info-vegetacao-detalhe') || window._elVegDetVirtual)?.textContent || '';
 
       const termoTematico = modoAtivo === 'clima' ? tipoClima : tipoVeg;
       const detalheTematico = modoAtivo === 'clima'
