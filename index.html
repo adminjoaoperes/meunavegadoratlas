@@ -1130,12 +1130,61 @@
         { clima: 'montanha', veg: 'montanha', coords: [[70, 26], [104, 26], [104, 39], [70, 39], [70, 26]] }
       ];
 
+      // Converte automaticamente cada retângulo de 'regioes' em uma faixa orgânica com bordas naturais
+  function suavizarRetangulo(coords) {    
+    const lons = coords.map(c => c[0]);
+    const lats = coords.map(c => c[1]);
+    const lonMin = Math.min(...lons), lonMax = Math.max(...lons);
+    const latSul = Math.min(...lats), latNorte = Math.max(...lats);
+
+    // Mantém polos extremos intactos nas bordas globais (-180/180 e -85/85)
+    const ehFaixaGlobal = (lonMax - lonMin) >= 350;
+    const ampLat = ehFaixaGlobal ? 2.2 : Math.min(2.6, (latNorte - latSul) * 0.14);
+    const ampLon = ehFaixaGlobal ? 0 : Math.min(3.2, (lonMax - lonMin) * 0.12);
+    const seed = (lonMin * 0.13) + (latSul * 0.17);
+
+    const anel = [];
+    const passos = 18;
+
+    // Borda Sul (esquerda -> direita)
+    for (let i = 0; i <= passos; i++) {
+      const t = i / passos;
+      const lon = lonMin + (lonMax - lonMin) * t;
+      const onda = latSul <= -82 ? 0 : (Math.sin(t * Math.PI * 3 + seed) * 0.65 + Math.cos(t * Math.PI * 5 - seed) * 0.35) * ampLat;
+      anel.push([lon, Math.max(-85, Math.min(85, latSul + onda))]);
+    }
+    // Borda Leste (baixo -> cima)
+    for (let i = 1; i <= passos; i++) {
+      const t = i / passos;
+      const lat = latSul + (latNorte - latSul) * t;
+      const onda = ehFaixaGlobal ? 0 : (Math.sin(t * Math.PI * 2.5 + seed) * 0.7 + Math.cos(t * Math.PI * 4) * 0.3) * ampLon;
+      anel.push([Math.max(-180, Math.min(180, lonMax + onda)), lat]);
+    }
+    // Borda Norte (direita -> esquerda)
+    for (let i = 1; i <= passos; i++) {
+      const t = i / passos;
+      const lon = lonMax - (lonMax - lonMin) * t;
+      const onda = latNorte >= 82 ? 0 : (Math.sin(t * Math.PI * 3 + seed + 1.2) * 0.65 + Math.cos(t * Math.PI * 5) * 0.35) * ampLat;
+      anel.push([lon, Math.max(-85, Math.min(85, latNorte + onda))]);
+    }
+    // Borda Oeste (cima -> baixo)
+    for (let i = 1; i < passos; i++) {
+      const t = i / passos;
+      const lat = latNorte - (latNorte - latSul) * t;
+      const onda = ehFaixaGlobal ? 0 : (Math.sin(t * Math.PI * 2.5 + seed + 2.1) * 0.7 + Math.cos(t * Math.PI * 4) * 0.3) * ampLon;
+      anel.push([Math.max(-180, Math.min(180, lonMin + onda)), lat]);
+    }
+
+    anel.push(anel[0]);
+    return [anel];
+  }
+                                                        
       return {
         type: 'FeatureCollection',
         features: regioes.map(r => ({
           type: 'Feature',
           properties: { corClima: coresClima[r.clima], corVeg: coresVegetacao[r.veg] },
-          geometry: { type: 'Polygon', coordinates: [r.coords] }
+          geometry: { type: 'Polygon', coordinates: suavizarRetangulo(r.coords) }
         }))
       };
     }
@@ -1988,8 +2037,16 @@ map.getCanvas().addEventListener('mouseleave', () => {
 
         const cfg = legendasConfig[modo];
         if (map.getLayer('rotulos-relevo-atlas')) {
-        map.setLayoutProperty('rotulos-relevo-atlas', 'visibility', modo === 'relevo' ? 'visible' : 'none');
+          map.setLayoutProperty('rotulos-relevo-atlas', 'visibility', modo === 'relevo' ? 'visible' : 'none');
         }
+
+        // Oculta todas as linhas de divisas/fronteiras no modo Relevo e restaura nos demais modos
+        map.getStyle().layers.forEach(layer => {
+          const id = layer.id.toLowerCase();
+          if (layer.type === 'line' && (id.includes('boundary') || id.includes('border') || id.includes('admin') || id.includes('divisa'))) {
+            map.setLayoutProperty(layer.id, 'visibility', modo === 'relevo' ? 'none' : 'visible');
+          }
+        });
         if (cfg) {
           document.getElementById('legenda-titulo').textContent = cfg.titulo;
           const elCont = document.getElementById('legenda-conteudo');
