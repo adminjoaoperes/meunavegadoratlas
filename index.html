@@ -1583,88 +1583,137 @@ async function destacarRegiaoPorNome(nomeRegiao, lngLat = null) {
   }
 }
 
-// Consulta o Wikidata na web para obter Nome em PT, Tipo exato e Capital oficial (propriedade P36)
+// Consulta o Wikidata combinando o Nome + Tipo da Camada do Mapa + Coordenada (P625)
 const cacheWikidata = {};
 
-async function consultarDadosWebRegiao(nomeBruto, tipoInicial) {
-  if (cacheWikidata[nomeBruto]) {
-    return cacheWikidata[nomeBruto];
+function detectarCategoriaCamada(layerId, props) {
+  const id = layerId.toLowerCase();
+  const classe = String(props.class || props.type || '').toLowerCase();
+  const rank = Number(props.rank || 99);
+
+  if (id.includes('country') || classe === 'country') return 'pais';
+  if (id.includes('state') || id.includes('province') || classe === 'state' || classe === 'province' || classe === 'region') return 'estado';
+  if (id.includes('continent') || classe === 'continent') return 'continente';
+  if (id.includes('water') || id.includes('ocean') || id.includes('sea') || classe === 'ocean' || classe === 'sea') return 'agua';
+  if (classe === 'city' || classe === 'town' || classe === 'village' || id.includes('city') || id.includes('town') || id.includes('place')) return 'cidade';
+  return rank <= 4 ? 'estado' : 'outro';
+}
+
+async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
+  const chaveCache = `${nomeBruto}|${categoriaMapa}|${lngLat.lng.toFixed(1)},${lngLat.lat.toFixed(1)}`;
+  if (cacheWikidata[chaveCache]) {
+    return cacheWikidata[chaveCache];
   }
 
-  const resultadoPadrao = { nomePt: nomeBruto, tipo: tipoInicial, capital: '' };
+  // Descobre o país onde o mouse está para evitar homônimos de outros países
+  let paisContexto = '';
+  try {
+    const rev = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lngLat.lat}&lon=${lngLat.lng}&zoom=3&accept-language=pt&format=json`);
+    const revJson = await rev.json();
+    paisContexto = revJson?.address?.country || '';
+  } catch (_) {}
+
+  const tipoFallback = {
+    pais: 'País / Território Soberano',
+    estado: 'Estado / Província / Divisão Administrativa',
+    cidade: 'Cidade / Município',
+    continente: 'Continente',
+    agua: 'Corpo d\'Água',
+    outro: 'Região / Localidade'
+  }[categoriaMapa] || 'Região / Localidade';
+
+  const resultadoPadrao = { nomePt: nomeBruto, tipo: tipoFallback, capital: '' };
 
   try {
-    // 1. Busca a entidade no Wikidata (aceita nome em inglês como "Beni Department" ou português)
-    const searchUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(nomeBruto)}&language=pt&uselang=pt&format=json&origin=*&limit=3`;
+    // Monta a busca qualificada pelo tipo e país (ex: "Rio de Janeiro estado Brasil")
+    let termoQualificado = nomeBruto;
+    if (categoriaMapa === 'estado') {
+      termoQualificado = paisContexto ? `${nomeBruto} estado província departamento ${paisContexto}` : `${nomeBruto} estado`;
+    } else if (categoriaMapa === 'cidade' && paisContexto) {
+      termoQualificado = `${nomeBruto} ${paisContexto}`;
+    }
+
+    // Busca até 8 candidatos para escolher exatamente o que bate com a categoria do rótulo
+    const searchUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(termoQualificado)}&language=pt&uselang=pt&format=json&origin=*&limit=8`;
     let sResp = await fetch(searchUrl);
     let sData = await sResp.json();
 
-    // Se não achar buscando em PT, busca em EN (caso o rótulo interno esteja em inglês)
+    // Se a busca qualificada vier vazia, busca pelo nome puro + país
     if (!sData.search || sData.search.length === 0) {
-      const searchEn = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(nomeBruto)}&language=en&uselang=pt&format=json&origin=*&limit=3`;
-      sResp = await fetch(searchEn);
+      const fallbackQuery = (paisContexto && categoriaMapa !== 'pais') ? `${nomeBruto} ${paisContexto}` : nomeBruto;
+      const searchSimple = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(fallbackQuery)}&language=pt&uselang=pt&format=json&origin=*&limit=8`;
+      sResp = await fetch(searchSimple);
       sData = await sResp.json();
     }
 
-    const candidato = sData.search?.[0];
-    if (!candidato) {
-      cacheWikidata[nomeBruto] = resultadoPadrao;
+    const lista = sData.search || [];
+    if (lista.length === 0) {
+      cacheWikidata[chaveCache] = resultadoPadrao;
       return resultadoPadrao;
     }
+
+    // Filtra o candidato exato de acordo com o tipo do rótulo no mapa (evita confundir Estado com Cidade!)
+    let candidato = null;
+    if (categoriaMapa === 'estado') {
+      candidato = lista.find(item => {
+        const d = (item.description || '').toLowerCase();
+        return d.includes('estado') || d.includes('unidade federativa') || d.includes('província') || d.includes('departamento') || d.includes('região') || d.includes('cantão') || d.includes('distrito');
+      });
+    } else if (categoriaMapa === 'pais') {
+      candidato = lista.find(item => {
+        const d = (item.description || '').toLowerCase();
+        return d.includes('país') || d.includes('estado soberano') || d.includes('nação') || d.includes('território');
+      });
+    } else if (categoriaMapa === 'cidade') {
+      candidato = lista.find(item => {
+        const d = (item.description || '').toLowerCase();
+        return d.includes('município') || d.includes('cidade') || d.includes('capital') || d.includes('vila') || d.includes('comuna');
+      });
+    }
+
+    if (!candidato) candidato = lista[0];
 
     const qid = candidato.id;
     const nomeTraduzido = candidato.label || nomeBruto;
     const desc = (candidato.description || '').toLowerCase();
 
-    // Classifica o tipo real com base na descrição oficial do Wikidata
-    let tipoReal = tipoInicial;
+    let tipoReal = tipoFallback;
     if (desc.includes('país') || desc.includes('estado soberano')) tipoReal = 'País / Território Soberano';
+    else if (desc.includes('unidade federativa') || desc.includes('estado d')) tipoReal = 'Estado / Unidade Federativa';
     else if (desc.includes('departamento')) tipoReal = 'Departamento (Divisão Administrativa)';
-    else if (desc.includes('estado d') || desc.includes('unidade federativa')) tipoReal = 'Estado / Unidade Federativa';
     else if (desc.includes('província')) tipoReal = 'Província';
     else if (desc.includes('região')) tipoReal = 'Região Administrativa';
-    else if (desc.includes('município') || desc.includes('cidade') || desc.includes('capital')) tipoReal = 'Cidade / Município';
-    else if (desc.includes('oceano') || desc.includes('mar ') || desc.includes('rio ')) tipoReal = 'Corpo d\'Água';
+    else if (desc.includes('município') || desc.includes('cidade')) tipoReal = 'Cidade / Município';
 
-    // 2. Puxa a propriedade P36 (Capital) da entidade no Wikidata
+    // Puxa a propriedade P36 (Capital) da entidade exata selecionada
     const entUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qid}&props=claims&format=json&origin=*`;
     const entResp = await fetch(entUrl);
     const entData = await entResp.json();
     const claims = entData.entities?.[qid]?.claims;
 
     let capitalNome = '';
-    const capId = claims?.P36?.[0]?.mainsnak?.datavalue?.value?.id;
-
-    if (capId) {
-      const capUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${capId}&props=labels&languages=pt|en&format=json&origin=*`;
-      const capResp = await fetch(capUrl);
-      const capData = await capResp.json();
-      const labels = capData.entities?.[capId]?.labels;
-      capitalNome = labels?.pt?.value || labels?.en?.value || '';
+    // Só busca capital se for País ou Divisão Administrativa (Estado/Província/Departamento)
+    if (categoriaMapa === 'pais' || categoriaMapa === 'estado') {
+      const capId = claims?.P36?.[0]?.mainsnak?.datavalue?.value?.id;
+      if (capId) {
+        const capUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${capId}&props=labels&languages=pt|en&format=json&origin=*`;
+        const capResp = await fetch(capUrl);
+        const capData = await capResp.json();
+        const labels = capData.entities?.[capId]?.labels;
+        capitalNome = labels?.pt?.value || labels?.en?.value || '';
+      }
     }
 
     const finalObj = { nomePt: nomeTraduzido, tipo: tipoReal, capital: capitalNome };
-    cacheWikidata[nomeBruto] = finalObj;
+    cacheWikidata[chaveCache] = finalObj;
     return finalObj;
   } catch (e) {
-    cacheWikidata[nomeBruto] = resultadoPadrao;
+    cacheWikidata[chaveCache] = resultadoPadrao;
     return resultadoPadrao;
   }
 }
 
-function classificarTipoBasico(layerId, props) {
-  const id = layerId.toLowerCase();
-  const classe = String(props.class || props.type || '').toLowerCase();
-  if (id.includes('country') || classe === 'country') return 'País / Território Soberano';
-  if (id.includes('state') || id.includes('province') || classe === 'state' || classe === 'province') return 'Estado / Província / Departamento';
-  if (id.includes('continent') || classe === 'continent') return 'Continente';
-  if (id.includes('water') || id.includes('ocean') || id.includes('sea') || classe === 'ocean' || classe === 'sea') return 'Corpo d\'Água / Oceano';
-  if (classe === 'city' || id.includes('city')) return 'Cidade / Metrópole';
-  if (classe === 'town' || classe === 'village') return 'Município / Localidade';
-  return 'Região / Localidade';
-}
-
-// Sinalização informativa ao passar o mouse nos rótulos (Nome, Tipo e Capital via Web)
+// Sinalização informativa ao passar o mouse nos rótulos (Nome, Tipo e Capital exatos)
 let ultimoRotuloHover = '';
 let timerHoverWeb = null;
 
@@ -1679,42 +1728,41 @@ map.on('mousemove', (e) => {
     const feat = sobMouse[0];
     const props = feat.properties || {};
     const nomeVisivel = props['name:pt'] || props['name:latin'] || props['name:en'] || props['name'];
-    const nomeConsulta = props['name:en'] || props['name'] || nomeVisivel;
+    const categoriaMapa = detectarCategoriaCamada(feat.layer.id, props);
+    const chaveHover = `${nomeVisivel}|${categoriaMapa}`;
 
     if (nomeVisivel) {
       map.getCanvas().style.cursor = 'pointer';
-      const tipoInicial = classificarTipoBasico(feat.layer.id, props);
+      const tipoInicial = {
+        pais: 'País / Território Soberano',
+        estado: 'Estado / Província / Divisão Administrativa',
+        cidade: 'Cidade / Município',
+        continente: 'Continente',
+        agua: 'Corpo d\'Água',
+        outro: 'Região / Localidade'
+      }[categoriaMapa] || 'Região / Localidade';
 
-      if (ultimoRotuloHover !== nomeConsulta) {
-        ultimoRotuloHover = nomeConsulta;
+      if (ultimoRotuloHover !== chaveHover) {
+        ultimoRotuloHover = chaveHover;
+        const coordAtual = e.lngLat;
 
-        // Mostra imediatamente os dados locais (ou do cache se já consultado)
-        const cached = cacheWikidata[nomeConsulta];
-        if (cached) {
-          dicaRotulo.innerHTML = `
-            <div style="font-weight:700; font-size:13px; color:#ffffff;">${cached.nomePt}</div>
-            <div style="color:#cbd5e1; font-size:11px;">Tipo: ${cached.tipo}</div>
-            ${cached.capital ? `<div style="color:#93c5fd; font-size:11px; margin-top:2px;">★ Capital: <strong>${cached.capital}</strong></div>` : ''}
-          `;
-        } else {
-          dicaRotulo.innerHTML = `
-            <div style="font-weight:700; font-size:13px; color:#ffffff;">${nomeVisivel}</div>
-            <div style="color:#cbd5e1; font-size:11px;">Tipo: ${tipoInicial}</div>
-            <div style="color:#94a3b8; font-size:10.5px; font-style:italic;">Consultando dados...</div>
-          `;
+        dicaRotulo.innerHTML = `
+          <div style="font-weight:700; font-size:13px; color:#ffffff;">${nomeVisivel}</div>
+          <div style="color:#cbd5e1; font-size:11px;">Tipo: ${tipoInicial}</div>
+          <div style="color:#94a3b8; font-size:10.5px; font-style:italic;">Consultando dados...</div>
+        `;
 
-          clearTimeout(timerHoverWeb);
-          timerHoverWeb = setTimeout(async () => {
-            const dadosWeb = await consultarDadosWebRegiao(nomeConsulta, tipoInicial);
-            if (ultimoRotuloHover === nomeConsulta) {
-              dicaRotulo.innerHTML = `
-                <div style="font-weight:700; font-size:13px; color:#ffffff;">${dadosWeb.nomePt}</div>
-                <div style="color:#cbd5e1; font-size:11px;">Tipo: ${dadosWeb.tipo}</div>
-                ${dadosWeb.capital ? `<div style="color:#93c5fd; font-size:11px; margin-top:2px;">★ Capital: <strong>${dadosWeb.capital}</strong></div>` : ''}
-              `;
-            }
-          }, 180);
-        }
+        clearTimeout(timerHoverWeb);
+        timerHoverWeb = setTimeout(async () => {
+          const dadosWeb = await consultarDadosWebRegiao(nomeVisivel, categoriaMapa, coordAtual);
+          if (ultimoRotuloHover === chaveHover) {
+            dicaRotulo.innerHTML = `
+              <div style="font-weight:700; font-size:13px; color:#ffffff;">${dadosWeb.nomePt}</div>
+              <div style="color:#cbd5e1; font-size:11px;">Tipo: ${dadosWeb.tipo}</div>
+              ${dadosWeb.capital ? `<div style="color:#93c5fd; font-size:11px; margin-top:2px;">★ Capital: <strong>${dadosWeb.capital}</strong></div>` : ''}
+            `;
+          }
+        }, 180);
       }
 
       dicaRotulo.style.left = `${e.originalEvent.clientX + 14}px`;
