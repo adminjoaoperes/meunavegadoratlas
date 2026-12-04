@@ -428,8 +428,10 @@
     }
     #wiki-img {
       width: 100%;
-      height: 155px;
-      object-fit: cover;
+      height: auto;
+      max-height: 220px;
+      object-fit: contain;
+      background: #f8fafc;
       display: block;
     }
     .img-legenda {
@@ -691,6 +693,22 @@
           <div class="dk-cell">
             <span class="dk-label" id="label-populacao">População</span>
             <span class="dk-value" id="info-populacao">Buscando...</span>
+          </div>
+          <div class="dk-cell" id="cell-area">
+            <span class="dk-label" id="label-area">Área Territorial</span>
+            <span class="dk-value dk-mono" id="info-area">Buscando...</span>
+          </div>
+          <div class="dk-cell" id="cell-densidade">
+            <span class="dk-label" id="label-densidade">Densidade Demográfica</span>
+            <span class="dk-value dk-mono" id="info-densidade">–</span>
+          </div>
+          <div class="dk-cell" id="cell-moeda">
+            <span class="dk-label">Moeda Oficial</span>
+            <span class="dk-value" id="info-moeda">–</span>
+          </div>
+          <div class="dk-cell" id="cell-fuso">
+            <span class="dk-label">Fuso Horário</span>
+            <span class="dk-value dk-mono" id="info-fuso">–</span>
           </div>
           <div class="dk-cell full" id="cell-governo">
             <span class="dk-label">Chefe de Estado / Governo Atual</span>
@@ -983,6 +1001,8 @@
 
       elGov.textContent = 'Consultando...';
       elDdi.textContent = '—';
+      document.getElementById('info-moeda').textContent = '–';
+      document.getElementById('info-fuso').textContent = '–';
       elCidades.textContent = (countryCode && principaisCidadesPorPais[countryCode]) || 'Ver artigo do país na Wikipédia';
 
       buscarCulturaLinguasEtnia(null, countryCode);
@@ -998,6 +1018,18 @@
             const sufixo = (paisObj.idd.suffixes && paisObj.idd.suffixes.length === 1) ? paisObj.idd.suffixes[0] : '';
             elDdi.textContent = `${paisObj.idd.root}${sufixo}`;
           }
+          const elMoeda = document.getElementById('info-moeda');
+        const elFuso = document.getElementById('info-fuso');
+        if (elMoeda && paisObj?.currencies) {
+          const listaMoedas = Object.entries(paisObj.currencies).map(([sigla, info]) =>
+            `${info.name} (${sigla}${info.symbol ? ' • ' + info.symbol : ''})`
+          );
+          elMoeda.textContent = listaMoedas.join(', ') || 'Não informado';
+        }
+        if (elFuso && Array.isArray(paisObj?.timezones)) {
+          const fusos = paisObj.timezones;
+          elFuso.textContent = fusos.length > 2 ? `${fusos[0]} a ${fusos[fusos.length - 1]}` : fusos.join(', ');
+        }
         }
       } catch (e) {}
 
@@ -1046,7 +1078,10 @@
       const elCapital = document.getElementById('info-capital');
       const elPop = document.getElementById('info-populacao');
       if (!wikibaseItem) { elCapital.textContent = '—'; elPop.textContent = 'Não informada'; return; }
-
+      const elArea = document.getElementById('info-area');
+      const elDens = document.getElementById('info-densidade');
+      if (elArea) elArea.textContent = 'Buscando...';
+      if (elDens) elDens.textContent = '–';
       try {
         const resp = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${wikibaseItem}&props=claims&format=json&origin=*`);
         const data = await resp.json();
@@ -1058,7 +1093,30 @@
           const valorBruto = ultimaPop?.mainsnak?.datavalue?.value?.amount;
           elPop.textContent = valorBruto ? Math.abs(parseInt(valorBruto, 10)).toLocaleString('pt-BR') + ' hab.' : 'Não informada';
         } else { elPop.textContent = 'Não informada'; }
+          let popNumerica = null;
+              if (popClaims && popClaims.length > 0) {
+                const vb = popClaims[popClaims.length - 1]?.mainsnak?.datavalue?.value?.amount;
+                if (vb) popNumerica = Math.abs(parseInt(vb, 10));
+              }
 
+              const areaClaims = claims.P2046;
+              let areaNumerica = null;
+              if (areaClaims && areaClaims.length > 0) {
+                const ultimaArea = areaClaims[areaClaims.length - 1];
+                const valorAreaBruto = ultimaArea?.mainsnak?.datavalue?.value?.amount;
+                if (valorAreaBruto) areaNumerica = Math.abs(parseFloat(valorAreaBruto));
+              }
+
+              if (elArea) {
+                elArea.textContent = areaNumerica
+                  ? `${areaNumerica.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} km²`
+                  : 'Não informada';
+              }
+              if (elDens) {
+                elDens.textContent = (popNumerica && areaNumerica)
+                  ? `${(popNumerica / areaNumerica).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} hab./km²`
+                  : '–';
+              }
         const capClaims = claims.P36;
         if (capClaims && capClaims.length > 0) {
           const capPref = capClaims.find(c => c.rank === 'preferred') || capClaims[capClaims.length - 1];
