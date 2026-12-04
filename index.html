@@ -1497,7 +1497,24 @@
       }
     });
 
-// === DESTAQUE VISUAL AO CLICAR NO NOME DA REGIÃO ===
+// === DESTAQUE VISUAL E SINALIZAÇÃO AO PASSAR O MOUSE NOS RÓTULOS ===
+const dicaRotulo = document.createElement('div');
+dicaRotulo.style.cssText = `
+  position: fixed;
+  pointer-events: none;
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  padding: 4px 9px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  z-index: 9999;
+  display: none;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+  border: 1px solid rgba(255,255,255,0.15);
+`;
+document.body.appendChild(dicaRotulo);
+
 function garantirFonteDestaque() {
   if (!map.getSource('regiao-destaque')) {
     map.addSource('regiao-destaque', {
@@ -1530,7 +1547,6 @@ function limparDestaqueRegiao() {
   }
 }
 
-// Agora aceita também as coordenadas (lngLat) para garantir que pinte a região exata clicada
 async function destacarRegiaoPorNome(nomeRegiao, lngLat = null) {
   garantirFonteDestaque();
   const source = map.getSource('regiao-destaque');
@@ -1541,36 +1557,85 @@ async function destacarRegiaoPorNome(nomeRegiao, lngLat = null) {
   }
 
   try {
-    // Se tivermos a coordenada do clique ou da busca, restringimos a busca ao redor daquele ponto
+    let consultaFinal = nomeRegiao;
     let parametroLocal = '';
+
+    // Se temos a coordenada do clique, descobrimos o país exato para evitar ambiguidades (ex: Beni -> Beni, Bolívia)
     if (lngLat && typeof lngLat.lng === 'number' && typeof lngLat.lat === 'number') {
-      const margem = 1.5; // raio de segurança em graus ao redor do ponto
+      const margem = 2.0;
       const minLon = (lngLat.lng - margem).toFixed(4);
       const maxLon = (lngLat.lng + margem).toFixed(4);
       const minLat = (lngLat.lat - margem).toFixed(4);
       const maxLat = (lngLat.lat + margem).toFixed(4);
-      parametroLocal = `&viewbox=${minLon},${maxLat},${maxLon},${minLat}&bounded=1`;
+      parametroLocal = `&viewbox=${minLon},${maxLat},${maxLon},${minLat}`;
+
+      try {
+        const revResp = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lngLat.lat}&lon=${lngLat.lng}&zoom=3&format=json`, {
+          headers: { 'Accept-Language': 'pt-BR,pt;q=0.9' }
+        });
+        const revDados = await revResp.json();
+        const pais = revDados?.address?.country;
+        if (pais && !nomeRegiao.toLowerCase().includes(pais.toLowerCase())) {
+          consultaFinal = `${nomeRegiao}, ${pais}`;
+        }
+      } catch (_) {}
     }
 
-    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(nomeRegiao)}&format=geojson&polygon_geojson=1&polygon_threshold=0.01&limit=5${parametroLocal}`;
-    const resp = await fetch(url, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9' } });
-    const dados = await resp.json();
+    // 1ª tentativa: busca com nome + país + área próxima
+    let url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(consultaFinal)}&format=geojson&polygon_geojson=1&polygon_threshold=0.01&limit=5${parametroLocal}`;
+    let resp = await fetch(url, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9' } });
+    let dados = await resp.json();
 
-    if (dados.features && dados.features.length > 0) {
-      // Escolhe o primeiro resultado que seja realmente um território (Polygon/MultiPolygon)
-      const poligono = dados.features.find(f => f.geometry && f.geometry.type.includes('Polygon'));
-      if (poligono) {
-        source.setData(poligono);
-        return;
-      }
+    let poligono = dados.features?.find(f => f.geometry && f.geometry.type.includes('Polygon'));
+
+    // 2ª tentativa (fallback caso o país não tenha batido no filtro): busca pelo nome puro
+    if (!poligono && consultaFinal !== nomeRegiao) {
+      url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(nomeRegiao)}&format=geojson&polygon_geojson=1&polygon_threshold=0.01&limit=5`;
+      resp = await fetch(url, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9' } });
+      dados = await resp.json();
+      poligono = dados.features?.find(f => f.geometry && f.geometry.type.includes('Polygon'));
     }
-    limparDestaqueRegiao();
+
+    if (poligono) {
+      source.setData(poligono);
+    } else {
+      limparDestaqueRegiao();
+    }
   } catch (e) {
     console.warn('Erro ao destacar:', e);
   }
 }
 
-// Detecta clique em cima de um nome OU limpa se clicar fora (oceano/vazio)
+// Sinaliza visualmente com mãozinha + etiqueta quando o mouse passa em cima de um nome
+map.on('mousemove', (e) => {
+  const camadasTexto = map.getStyle().layers
+    .filter(l => l.type === 'symbol' && l.layout && l.layout['text-field'])
+    .map(l => l.id);
+
+  const sobMouse = map.queryRenderedFeatures(e.point, { layers: camadasTexto });
+
+  if (sobMouse.length > 0) {
+    const props = sobMouse[0].properties || {};
+    const nome = props['name:pt'] || props['name:latin'] || props['name:en'] || props['name'];
+    if (nome) {
+      map.getCanvas().style.cursor = 'pointer';
+      dicaRotulo.textContent = `📍 ${nome}`;
+      dicaRotulo.style.left = `${e.originalEvent.clientX + 14}px`;
+      dicaRotulo.style.top = `${e.originalEvent.clientY + 14}px`;
+      dicaRotulo.style.display = 'block';
+      return;
+    }
+  }
+
+  map.getCanvas().style.cursor = '';
+  dicaRotulo.style.display = 'none';
+});
+
+map.getCanvas().addEventListener('mouseleave', () => {
+  dicaRotulo.style.display = 'none';
+});
+
+// Clique no rótulo destaca a região; clique no vazio limpa
 map.on('click', (e) => {
   const camadasTexto = map.getStyle().layers
     .filter(l => l.type === 'symbol' && l.layout && l.layout['text-field'])
@@ -1582,14 +1647,11 @@ map.on('click', (e) => {
     const props = clicados[0].properties || {};
     const nome = props['name:pt'] || props['name:latin'] || props['name:en'] || props['name'];
     if (nome) {
-      // Passa o nome E a coordenada exata e.lngLat para não pegar o estado vizinho
       destacarRegiaoPorNome(nome, e.lngLat);
-    } else {
-      limparDestaqueRegiao();
+      return;
     }
-  } else {
-    limparDestaqueRegiao();
   }
+  limparDestaqueRegiao();
 });
     
 // Salva automaticamente o HTML inicial da legenda política que você já montou no HTML
@@ -1846,12 +1908,26 @@ map.on('click', (e) => {
       }
 
       try {
-        const url = `https://api.maptiler.com/geocoding/${encodeURIComponent(termo.trim())}.json?key=${apiKey}&language=pt&limit=6`;
-        const resp = await fetch(url);
-        const data = await resp.json();
-        const features = data.features || [];
+    const url = `https://api.maptiler.com/geocoding/${encodeURIComponent(termo.trim())}.json?key=${apiKey}&language=pt&limit=6`;
+    const resp = await fetch(url);
+    const data = await resp.json();
+    let features = data.features || [];
 
-        if (features.length === 0) {
+    // Reforço em português (Nominatim) caso o MapTiler não tenha tradução para o rótulo (ex: "Região do Mediterrâneo")
+    if (features.length === 0) {
+      const urlOsm = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(termo.trim())}&format=json&limit=5`;
+      const respOsm = await fetch(urlOsm, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9' } });
+      const dadosOsm = await respOsm.json();
+
+      features = dadosOsm.map(item => ({
+        text_pt: item.name || item.display_name.split(',')[0],
+        place_name_pt: item.display_name,
+        center: [parseFloat(item.lon), parseFloat(item.lat)],
+        place_type: [item.type || 'region']
+      }));
+    }
+
+    if (features.length === 0) {
           listaResultados.innerHTML = '<div class="item-resultado"><span class="res-subtitulo">Nenhum local encontrado.</span></div>';
           listaResultados.style.display = 'block';
           return;
