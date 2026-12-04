@@ -672,8 +672,8 @@
       <button class="btn-camada" data-modo="clima">🌡️ Climas Mundiais</button>
       <button class="btn-camada" data-modo="vegetacao">🌿 Tipos de Vegetação</button>
       <button class="btn-camada" data-modo="populacao">👥 População</button>
-      <button class="btn-ferramenta" id="btn-regua-dk" title="Medir distância geodésica entre dois pontos">📏 Régua (km)</button>
-      <button class="btn-ferramenta" id="btn-indice-dk" title="Índice Remissivo de Acidentes Geográficos">🧭 Índice do Atlas</button>
+      <button class="btn-camada" id="btn-regua-dk" title="Medir distância geodésica entre dois pontos">📏 Régua (km)</button>
+      <button class="btn-camada" id="btn-indice-dk" title="Índice Remissivo de Acidentes Geográficos">🧭 Índice do Atlas</button>
     </div>
 
     <!-- Cartão Flutuante da Régua Cartográfica -->
@@ -2007,14 +2007,18 @@ function gerarParalelos() {
       vegetacao: 'PRANCHA TEMÁTICA • BIOMAS & VEGETAÇÃO',
       populacao: 'PRANCHA DEMOGRÁFICA • DENSIDADE HUMANA'
     };
-    document.querySelectorAll('.btn-camada').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const modo = btn.dataset.modo;
-        if (badgePrancha && nomesPranchas[modo]) {
-          badgePrancha.textContent = nomesPranchas[modo];
-        }
-      });
-    });
+window.modoAtualAtlas = 'politico';
+document.querySelectorAll('.btn-camada').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const modo = btn.dataset.modo;
+    if (modo) {
+      window.modoAtualAtlas = modo;
+      if (badgePrancha && nomesPranchas[modo]) {
+        badgePrancha.textContent = nomesPranchas[modo];
+      }
+    }
+  });
+});
     
     map.on('load', () => {
       map.setProjection({ type: 'globe' });
@@ -2892,7 +2896,50 @@ async function carregarClimogramaDK(lat, lng) {
     container.innerHTML = 'Climograma indisponível offline.';
   }
 }
-    
+function configurarLayoutPainelDK(tipoFicha) {
+  // tipoFicha: 'politico' | 'fisico' | 'clima' | 'vegetacao'
+  const secPolitica = document.querySelector('.dk-sec-politica') || document.getElementById('titulo-sec-politica')?.closest('.dk-section');
+  const secCultura = document.getElementById('sec-cultura');
+  const secRelevo = document.querySelector('.dk-sec-relevo');
+  const nivelTabs = document.getElementById('nivel-tabs');
+  const celulasPoliticas = ['cell-governo', 'cell-ddi', 'cell-cidades', 'cell-area', 'cell-densidade', 'cell-moeda', 'cell-fuso'];
+
+  if (tipoFicha === 'politico') {
+    if (secPolitica) secPolitica.style.display = '';
+    if (secCultura) secCultura.style.display = '';
+    if (secRelevo) secRelevo.style.display = '';
+    if (nivelTabs) nivelTabs.style.display = 'flex';
+    celulasPoliticas.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = '';
+    });
+    document.getElementById('label-capital').textContent = 'Capital';
+    document.getElementById('label-populacao').textContent = 'População';
+  }
+
+  if (tipoFicha === 'fisico') {
+    // Modo Físico: oculta blocos políticos/culturais e adapta o cabeçalho para feição natural
+    if (secPolitica) secPolitica.style.display = '';
+    if (secCultura) secCultura.style.display = 'none';
+    if (secRelevo) secRelevo.style.display = '';
+    if (nivelTabs) nivelTabs.style.display = 'none';
+    celulasPoliticas.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    document.getElementById('titulo-sec-politica').textContent = 'Ficha Física & Geomorfológica';
+    document.getElementById('label-capital').textContent = 'Classificação Física';
+    document.getElementById('label-populacao').textContent = 'Altitude / Profundidade';
+  }
+
+  if (tipoFicha === 'clima' || tipoFicha === 'vegetacao') {
+    // Modo Temático (Clima ou Vegetação): oculta política, cultura e relevo; foca no bioma/clima + foto + climograma
+    if (secPolitica) secPolitica.style.display = 'none';
+    if (secCultura) secCultura.style.display = 'none';
+    if (secRelevo) secRelevo.style.display = 'none';
+    if (nivelTabs) nivelTabs.style.display = 'none';
+  }
+}
     // Função unificada que inspeciona qualquer coordenada (usada tanto pelo Clique no Mapa quanto pela Busca)
     async function inspecionarCoordenada(lng, lat, zoomForcado = null) {
       if (marcadorAtual) marcadorAtual.remove();
@@ -2900,7 +2947,7 @@ async function carregarClimogramaDK(lat, lng) {
         .setLngLat([lng, lat])
         .addTo(map);
 
-      painel.classList.add('aberto');
+      //painel.classList.add('aberto');
       document.getElementById('titulo-regiao').textContent = 'Identificando local...';
       document.getElementById('subtitulo-pais').textContent = '';
       document.getElementById('info-coords').textContent = `${lat.toFixed(3)}°, ${lng.toFixed(3)}°`;
@@ -2919,6 +2966,15 @@ async function carregarClimogramaDK(lat, lng) {
           const feicaoMarinha = features.find(f => (f.place_type || []).some(t => ['marine', 'water', 'sea', 'ocean', 'lake'].includes(t))) || features[0];
           const nomeRetornado = feicaoMarinha ? (feicaoMarinha.text_pt || feicaoMarinha.text || '') : '';
           const infoAgua = identificarMassaDeAgua(lat, lng, nomeRetornado);
+          const semDadosNoBanco = !feicaoMarinha && (!infoAgua || !infoAgua.nome || infoAgua.nome.includes('Não identificada') || infoAgua.nome.includes('Internacionais'));
+                if ((window.modoAtualAtlas === 'politico' || window.modoAtualAtlas === 'populacao') && semDadosNoBanco) {
+                  if (marcadorAtual) marcadorAtual.remove();
+                  painel.classList.remove('aberto');
+                  return;
+                }
+
+                configurarLayoutPainelDK('fisico');
+          
           renderizarPerfilAltimetrico(0); carregarClimogramaDK(lat, lng);
 
           document.getElementById('nivel-tabs').style.display = 'none';
@@ -2944,14 +3000,50 @@ async function carregarClimogramaDK(lat, lng) {
           document.getElementById('info-altitude').textContent = '0 m (Nível médio do mar)';
 
           carregarEnciclopedia(infoAgua.nome, '', false, true);
+          painel.classList.add('aberto');
           return;
         }
 
         analisarGeomorfologiaENatureza(lat, lng, altitudeReal);
-        analisarClimaEBioma(lat, lng, altitudeReal);
-
+        
+        await analisarClimaEBioma(lat, lng, altitudeReal);
         renderizarPerfilAltimetrico(altitudeReal);
         carregarClimogramaDK(lat, lng);
+
+        const modoAtivo = window.modoAtualAtlas || 'politico';
+
+    // 1. MODO TEMÁTICO: CLIMA OU VEGETAÇÃO
+    if (modoAtivo === 'clima' || modoAtivo === 'vegetacao') {
+      configurarLayoutPainelDK(modoAtivo);
+      const tipoClima = document.getElementById('info-clima-tipo')?.textContent || 'Zona Climática';
+      const detClima = document.getElementById('info-clima-detalhe')?.textContent || '';
+      const tipoVeg = document.getElementById('info-vegetacao-tipo')?.textContent || 'Formação Vegetal';
+      const detVeg = document.getElementById('info-vegetacao-detalhe')?.textContent || '';
+
+      const termoTematico = modoAtivo === 'clima' ? tipoClima : tipoVeg;
+      const detalheTematico = modoAtivo === 'clima'
+        ? `${detClima} • Vegetação associada: ${tipoVeg}`
+        : `${detVeg} • Regime climático local: ${tipoClima}`;
+
+      document.getElementById('titulo-regiao').textContent = termoTematico;
+      document.getElementById('subtitulo-pais').textContent =
+        `${modoAtivo === 'clima' ? 'Prancha Climática' : 'Prancha Fitogeográfica'} • ${lat.toFixed(2)}°, ${lng.toFixed(2)}°`;
+
+      // Busca foto ilustrativa e artigo enciclopédico do próprio Clima ou Bioma na Wikipédia!
+      const termoBuscaWiki = termoTematico.split('(')[0].trim();
+      carregarEnciclopedia(termoBuscaWiki, modoAtivo === 'clima' ? 'clima' : 'bioma vegetação', false, true);
+
+      // Acrescenta os detalhes técnicos locais logo abaixo do resumo
+      setTimeout(() => {
+        const wikiTxt = document.getElementById('wiki-texto');
+        if (wikiTxt && detalheTematico) {
+          wikiTxt.textContent = `${wikiTxt.textContent} — [Diagnóstico local: ${detalheTematico}]`;
+        }
+      }, 900);
+
+      painel.classList.add('aberto');
+      return;
+    }
         
         let cidade = '', county = '', subregion = '', region = '', pais = '', countryCode = '';
         for (const item of features) {
@@ -2993,7 +3085,32 @@ async function carregarClimogramaDK(lat, lng) {
         else if (estadoReal) nivelInicial = 'estado';
         else if (cidade) nivelInicial = 'cidade';
 
-        renderizarNivel(nivelInicial);
+        const feicaoFisicaLocal = features.find(f => (f.place_type || []).some(t => ['mountain', 'peak', 'volcano', 'river', 'lake', 'desert', 'valley', 'plain', 'island', 'peninsula', 'glacier'].includes(t)));
+
+    if (window.modoAtualAtlas === 'relevo' || feicaoFisicaLocal) {
+      configurarLayoutPainelDK('fisico');
+      const nomeFisico = feicaoFisicaLocal
+        ? (feicaoFisicaLocal.text_pt || feicaoFisicaLocal.text)
+        : (document.getElementById('info-relevo-unidade')?.textContent || `Relevo de ${pais || region}`);
+      document.getElementById('titulo-regiao').textContent = nomeFisico;
+      document.getElementById('subtitulo-pais').textContent = `${pais || 'Formação Geomorfológica'} • ${lat.toFixed(2)}°, ${lng.toFixed(2)}°`;
+      document.getElementById('info-hierarquia').textContent = 'Acidente Geográfico / Relevo';
+      document.getElementById('info-capital').textContent = document.getElementById('info-relevo-unidade')?.textContent || 'Unidade geomorfológica';
+      document.getElementById('info-populacao').textContent = altitudeReal !== null ? `${Math.round(altitudeReal).toLocaleString('pt-BR')} m` : '–';
+      carregarEnciclopedia(nomeFisico, pais || '', false, true);
+      painel.classList.add('aberto');
+      return;
+    }
+
+    if (!pais && !region && !cidade) {
+      if (marcadorAtual) marcadorAtual.remove();
+      painel.classList.remove('aberto');
+      return;
+    }
+
+    configurarLayoutPainelDK('politico');
+    renderizarNivel(nivelInicial);
+    painel.classList.add('aberto');
 
       } catch (erro) {
         document.getElementById('titulo-regiao').textContent = 'Erro de conexão';
