@@ -730,26 +730,6 @@
         </div>
       </div>
 
-      <!-- BLOCO 3: CLIMA & VEGETAÇÃO -->
-      <div class="dk-section dk-sec-clima">
-        <div class="dk-section-title">
-          <span>Clima & Domínio Vegetal</span>
-          <span>🌿</span>
-        </div>
-        <div class="dk-grid">
-          <div class="dk-cell full">
-            <span class="dk-label">Tipo de Clima Mundial</span>
-            <span class="dk-value" id="info-clima-tipo">Analisando...</span>
-            <span class="dk-subvalue" id="info-clima-detalhe"></span>
-          </div>
-          <div class="dk-cell full">
-            <span class="dk-label">Formação Vegetal / Bioma</span>
-            <span class="dk-value" id="info-vegetacao-tipo">Analisando...</span>
-            <span class="dk-subvalue" id="info-vegetacao-detalhe"></span>
-          </div>
-        </div>
-      </div>
-
       <!-- RESUMO ENCICLOPÉDICO -->
       <div class="wiki-box">
         <span class="wiki-tag">Síntese Enciclopédica</span>
@@ -1216,20 +1196,51 @@
       };
     }
 
-    function gerarParalelos() {
-      const paralelos = [
-        { lat: 0, cor: '#dc2626' }, { lat: 23.436, cor: '#d97706' }, { lat: -23.436, cor: '#d97706' },
-        { lat: 66.563, cor: '#0284c7' }, { lat: -66.563, cor: '#0284c7' }
-      ];
-      return {
-        type: 'FeatureCollection',
-        features: paralelos.map(p => {
-          const coords = [];
-          for (let lng = -180; lng <= 180; lng += 5) coords.push([lng, p.lat]);
-          return { type: 'Feature', properties: { cor: p.cor }, geometry: { type: 'LineString', coordinates: coords } };
-        })
-      };
-    }
+function gerarParalelos() {
+  const features = [];
+
+  // 1. Grade cartográfica leve (meridianos e paralelos a cada 15°)
+  for (let lon = -180; lon <= 180; lon += 15) {
+    const coords = [];
+    for (let lat = -85; lat <= 85; lat += 5) coords.push([lon, lat]);
+    features.push({
+      type: 'Feature',
+      properties: { tipo: 'grade', nome: '' },
+      geometry: { type: 'LineString', coordinates: coords }
+    });
+  }
+  for (let lat = -75; lat <= 75; lat += 15) {
+    if (lat === 0) continue; // Equador entra como linha principal abaixo
+    const coords = [];
+    for (let lon = -180; lon <= 180; lon += 5) coords.push([lon, lat]);
+    features.push({
+      type: 'Feature',
+      properties: { tipo: 'grade', nome: '' },
+      geometry: { type: 'LineString', coordinates: coords }
+    });
+  }
+
+  // 2. Paralelos principais (Equador, Trópicos e Círculos Polares)
+  const principais = [
+    { lat: 66.56, nome: 'CÍRCULO POLAR ÁRTICO (66°33′ N)', tipo: 'polar' },
+    { lat: 23.43, nome: 'TRÓPICO DE CÂNCER (23°26′ N)', tipo: 'tropico' },
+    { lat: 0,     nome: 'LINHA DO EQUADOR (0°)', tipo: 'equador' },
+    { lat: -23.43, nome: 'TRÓPICO DE CAPRICÓRNIO (23°26′ S)', tipo: 'tropico' },
+    { lat: -66.56, nome: 'CÍRCULO POLAR ANTÁRTICO (66°33′ S)', tipo: 'polar' }
+  ];
+
+  principais.forEach(p => {
+    const coords = [];
+    for (let lon = -180; lon <= 180; lon += 3) coords.push([lon, p.lat]);
+    features.push({
+      type: 'Feature',
+      properties: { tipo: p.tipo, nome: p.nome },
+      geometry: { type: 'LineString', coordinates: coords }
+    });
+  });
+
+  return { type: 'FeatureCollection', features };
+}
 
     async function analisarClimaEBioma(lat, lng, altitudeMetros) {
       const elClima = document.getElementById('info-clima-tipo');
@@ -1547,18 +1558,72 @@
         paint: { 'fill-color': ['get', 'corVeg'], 'fill-opacity': 0.88 }
       }, camadaAgua || firstSymbolId);
 
-      map.addLayer({
-        id: 'atlas-paralelos-linhas',
-        type: 'line',
-        source: 'atlas-paralelos-src',
-        layout: { visibility: 'none' },
-        paint: {
-          'line-color': ['get', 'cor'],
-          'line-width': 1.4,
-          'line-dasharray': [4, 3],
-          'line-opacity': 0.75
-        }
-      }, firstSymbolId);
+map.addLayer({
+  id: 'atlas-grade-cartografica',
+  type: 'line',
+  source: 'atlas-paralelos-src',
+  filter: ['==', ['get', 'tipo'], 'grade'],
+  paint: {
+    'line-color': '#1e293b',
+    'line-width': 0.6,
+    'line-opacity': 0.16
+  }
+}, firstSymbolId);
+
+map.addLayer({
+  id: 'atlas-paralelos-linhas',
+  type: 'line',
+  source: 'atlas-paralelos-src',
+  filter: ['!=', ['get', 'tipo'], 'grade'],
+  paint: {
+    'line-color': [
+      'match', ['get', 'tipo'],
+      'equador', '#b91c1c',
+      'tropico', '#b45309',
+      'polar',   '#1d4ed8',
+      '#334155'
+    ],
+    'line-width': [
+      'match', ['get', 'tipo'],
+      'equador', 1.5,
+      1.15
+    ],
+    'line-dasharray': [
+      'match', ['get', 'tipo'],
+      'equador', ['literal', [6, 3]],
+      'tropico', ['literal', [4, 4]],
+      ['literal', [2, 4]]
+    ],
+    'line-opacity': 0.72
+  }
+}, firstSymbolId);
+
+map.addLayer({
+  id: 'atlas-paralelos-rotulos',
+  type: 'symbol',
+  source: 'atlas-paralelos-src',
+  filter: ['!=', ['get', 'tipo'], 'grade'],
+  layout: {
+    'symbol-placement': 'line',
+    'symbol-spacing': 650,
+    'text-field': ['get', 'nome'],
+    'text-font': ['Noto Sans Bold'],
+    'text-size': 10,
+    'text-letter-spacing': 0.14,
+    'text-offset': [0, -0.7]
+  },
+  paint: {
+    'text-color': [
+      'match', ['get', 'tipo'],
+      'equador', '#991b1b',
+      'tropico', '#92400e',
+      'polar',   '#1e40af',
+      '#334155'
+    ],
+    'text-halo-color': 'rgba(255, 255, 255, 0.88)',
+    'text-halo-width': 1.5
+  }
+}, firstSymbolId);
 
       const fonteVetorial = layers.find(l => l['source-layer'] === 'boundary' || l['source-layer'] === 'water')?.source;
       if (fonteVetorial) {
@@ -2086,7 +2151,6 @@ map.getCanvas().addEventListener('mouseleave', () => {
         }
         if (map.getLayer('atlas-camada-clima')) {
           map.setLayoutProperty('atlas-camada-clima', 'visibility', modo === 'clima' ? 'visible' : 'none');
-          map.setLayoutProperty('atlas-paralelos-linhas', 'visibility', modo === 'clima' ? 'visible' : 'none');
         }
         if (map.getLayer('atlas-camada-vegetacao')) {
           map.setLayoutProperty('atlas-camada-vegetacao', 'visibility', modo === 'vegetacao' ? 'visible' : 'none');
