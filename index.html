@@ -1498,73 +1498,45 @@
     });
 
 // === DESTAQUE VISUAL AO CLICAR NO NOME DA REGIÃO ===
-map.on('style.load', () => {
+function garantirFonteDestaque() {
   if (!map.getSource('regiao-destaque')) {
     map.addSource('regiao-destaque', {
       type: 'geojson',
+      buffer: 512, // Evita linhas retas de corte ao dar zoom
       data: { type: 'FeatureCollection', features: [] }
     });
+
+    // Coloca o preenchimento abaixo dos rótulos e divisas do mapa
+    const primeiraCamadaTexto = map.getStyle().layers.find(l => l.type === 'symbol')?.id;
 
     map.addLayer({
       id: 'regiao-destaque-fill',
       type: 'fill',
       source: 'regiao-destaque',
-      paint: { 'fill-color': '#0284c7', 'fill-opacity': 0.22 }
-    });
-
-    map.addLayer({
-      id: 'regiao-destaque-borda',
-      type: 'line',
-      source: 'regiao-destaque',
-      paint: { 'line-color': '#0369a1', 'line-width': 2.5 }
-    });
+      paint: {
+        'fill-color': '#0284c7',
+        'fill-opacity': 0.24
+      }
+    }, primeiraCamadaTexto);
   }
-});
-
-// Garante a criação mesmo se o mapa já tiver carregado
-if (map.isStyleLoaded() && !map.getSource('regiao-destaque')) {
-  map.addSource('regiao-destaque', {
-    type: 'geojson',
-    data: { type: 'FeatureCollection', features: [] }
-  });
-  map.addLayer({
-    id: 'regiao-destaque-fill',
-    type: 'fill',
-    source: 'regiao-destaque',
-    paint: { 'fill-color': '#0284c7', 'fill-opacity': 0.22 }
-  });
-  map.addLayer({
-    id: 'regiao-destaque-borda',
-    type: 'line',
-    source: 'regiao-destaque',
-    paint: { 'line-color': '#0369a1', 'line-width': 2.5 }
-  });
 }
 
-// Função que busca o desenho da região e pinta no mapa
-async function destacarRegiaoPorNome(nomeRegiao) {
-  if (!map.getSource('regiao-destaque')) {
-    map.addSource('regiao-destaque', {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: [] }
-    });
-    map.addLayer({
-      id: 'regiao-destaque-fill',
-      type: 'fill',
-      source: 'regiao-destaque',
-      paint: { 'fill-color': '#0284c7', 'fill-opacity': 0.22 }
-    });
-    map.addLayer({
-      id: 'regiao-destaque-borda',
-      type: 'line',
-      source: 'regiao-destaque',
-      paint: { 'line-color': '#0369a1', 'line-width': 2.5 }
-    });
-  }
+map.on('style.load', garantirFonteDestaque);
+if (map.isStyleLoaded()) garantirFonteDestaque();
 
+function limparDestaqueRegiao() {
   const source = map.getSource('regiao-destaque');
-  if (!nomeRegiao) {
+  if (source) {
     source.setData({ type: 'FeatureCollection', features: [] });
+  }
+}
+
+async function destacarRegiaoPorNome(nomeRegiao) {
+  garantirFonteDestaque();
+  const source = map.getSource('regiao-destaque');
+
+  if (!nomeRegiao) {
+    limparDestaqueRegiao();
     return;
   }
 
@@ -1576,14 +1548,14 @@ async function destacarRegiaoPorNome(nomeRegiao) {
     if (dados.features && dados.features[0] && dados.features[0].geometry.type.includes('Polygon')) {
       source.setData(dados.features[0]);
     } else {
-      source.setData({ type: 'FeatureCollection', features: [] });
+      limparDestaqueRegiao();
     }
   } catch (e) {
     console.warn('Erro ao destacar:', e);
   }
 }
 
-// Detecta quando você clica em cima de um nome (país, estado, região)
+// Detecta clique em cima de um nome OU limpa se clicar fora (oceano/vazio)
 map.on('click', (e) => {
   const camadasTexto = map.getStyle().layers
     .filter(l => l.type === 'symbol' && l.layout && l.layout['text-field'])
@@ -1594,7 +1566,14 @@ map.on('click', (e) => {
   if (clicados.length > 0) {
     const props = clicados[0].properties || {};
     const nome = props['name:pt'] || props['name:latin'] || props['name:en'] || props['name'];
-    if (nome) destacarRegiaoPorNome(nome);
+    if (nome) {
+      destacarRegiaoPorNome(nome);
+    } else {
+      limparDestaqueRegiao();
+    }
+  } else {
+    // Clicou fora de qualquer nome (no oceano ou espaço livre): remove o destaque
+    limparDestaqueRegiao();
   }
 });
     
