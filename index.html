@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Atlas Enciclopédico Mundial — Estilo DK</title>
+  <title>Atlas Mundial Para o Século XXI — Estilo DK</title>
   <script src="https://cdn.maptiler.com/maptiler-sdk-js/v3.0.1/maptiler-sdk.umd.min.js"></script>
   <link href="https://cdn.maptiler.com/maptiler-sdk-js/v3.0.1/maptiler-sdk.css" rel="stylesheet" />
   <style>
@@ -3614,6 +3614,75 @@ limparDestaqueRegiao();
   inspecionarCoordenada(lng, lat);
     });
 
+    function enquadrarResultadoBusca(feat) {
+  if (!feat) return;
+
+  // Calcula padding direito para compensar o painel enciclopédico aberto
+  const larguraPainel = window.innerWidth > 768 ? 440 : 40;
+  const paddingAtlas = { top: 90, bottom: 70, left: 60, right: larguraPainel };
+
+  const nome = (feat.text_pt || feat.text || feat.place_name || '').toLowerCase();
+  const tipos = feat.place_type || [];
+
+  // 1. Casos especiais que cruzam o antimeridiano (180°) ou cobrem hemisférios inteiros
+  if (nome.includes('pacífico') || nome.includes('pacific')) {
+    map.flyTo({ center: [-155, 0], zoom: 1.45, pitch: 0, essential: true });
+    return;
+  }
+  if (nome.includes('atlântico') || nome.includes('atlantic')) {
+    map.flyTo({ center: [-30, 5], zoom: 1.7, pitch: 0, essential: true });
+    return;
+  }
+  if (nome.includes('índico') || nome.includes('indian ocean')) {
+    map.flyTo({ center: [78, -15], zoom: 2.0, pitch: 0, essential: true });
+    return;
+  }
+  if (nome.includes('ártico') || nome.includes('arctic')) {
+    map.flyTo({ center: [0, 76], zoom: 2.1, pitch: 0, essential: true });
+    return;
+  }
+  if (nome.includes('antártica') || nome.includes('antártida') || nome.includes('antarctica')) {
+    map.flyTo({ center: [0, -78], zoom: 2.1, pitch: 0, essential: true });
+    return;
+  }
+
+  // 2. Se a API de geocodificação retornou bbox (caixa delimitadora real da região/país/estado/mar)
+  if (Array.isArray(feat.bbox) && feat.bbox.length === 4) {
+    const [minLng, minLat, maxLng, maxLat] = feat.bbox;
+    // Evita distorção quando um país cruza a linha de 180° (ex: Rússia, Fiji, EUA/Alasca)
+    if (Math.abs(maxLng - minLng) > 180) {
+      map.flyTo({
+        center: feat.center,
+        zoom: tipos.includes('country') ? 2.4 : 4.5,
+        pitch: 0,
+        essential: true
+      });
+    } else {
+      map.fitBounds(
+        [[minLng, minLat], [maxLng, maxLat]],
+        { padding: paddingAtlas, maxZoom: 12, duration: 1800, essential: true }
+      );
+    }
+    return;
+  }
+
+  // 3. Fallback proporcional por categoria geográfica caso o item não traga bbox
+  let zoomPorTipo = 6;
+  if (tipos.includes('continent') || tipos.includes('ocean')) zoomPorTipo = 2.0;
+  else if (tipos.includes('sea')) zoomPorTipo = 3.6;
+  else if (tipos.includes('country')) zoomPorTipo = 4.2;
+  else if (tipos.includes('region')) zoomPorTipo = 6.2;
+  else if (tipos.includes('place') || tipos.includes('locality')) zoomPorTipo = 10.5;
+  else if (tipos.includes('poi') || tipos.includes('address')) zoomPorTipo = 12.0;
+
+  map.flyTo({
+    center: feat.center,
+    zoom: zoomPorTipo,
+    pitch: 0,
+    essential: true
+  });
+}
+    
     // --- LÓGICA DO CAMPO DE BUSCA GEOGRÁFICA ---
     const inputBusca = document.getElementById('input-busca');
     const btnLimparBusca = document.getElementById('btn-limpar-busca');
@@ -3692,12 +3761,7 @@ limparDestaqueRegiao();
       inputBusca.value = nome;
       listaResultados.style.display = 'none';
 
-      map.flyTo({
-        center: [lng, lat],
-        zoom: zoomAlvo,
-        speed: 1.4,
-        curve: 1.3
-      });
+      enquadrarResultadoBusca(feat);
 
       destacarRegiaoPorNome(nome, { lng: lng, lat: lat });
 
