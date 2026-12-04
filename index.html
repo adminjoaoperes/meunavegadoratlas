@@ -1060,8 +1060,68 @@
       tropical: '#3b9448', estepe: '#fcd277', savana: '#78b57d', temperada: '#b6d1b8', deserto: '#fdf29c'
     };
 
-    function gerarPoligonosTematicos() {
-    const regioes = [
+      function gerarPoligonosTematicos() {
+  // Interpolação de Chaikin para arredondar qualquer polígono com curvas naturais de atlas
+  function suavizarCurva(anel, iteracoes = 2) {
+    let pts = anel.slice(0, -1);
+    for (let it = 0; it < iteracoes; it++) {
+      const novo = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p0 = pts[i];
+        const p1 = pts[(i + 1) % pts.length];
+        novo.push([0.75 * p0[0] + 0.25 * p1[0], 0.75 * p0[1] + 0.25 * p1[1]]);
+        novo.push([0.25 * p0[0] + 0.75 * p1[0], 0.25 * p0[1] + 0.75 * p1[1]]);
+      }
+      pts = novo;
+    }
+    pts.push(pts[0]);
+    return [pts];
+  }
+
+  // Converte caixas regionais do restante do globo em faixas orgânicas
+  function suavizarRetangulo(coords) {
+    if (coords.length > 5) return suavizarCurva(coords, 2);
+    const lons = coords.map(c => c[0]);
+    const lats = coords.map(c => c[1]);
+    const lonMin = Math.min(...lons), lonMax = Math.max(...lons);
+    const latSul = Math.min(...lats), latNorte = Math.max(...lats);
+
+    const ehFaixaGlobal = (lonMax - lonMin) >= 350;
+    const ampLat = ehFaixaGlobal ? 1.6 : Math.min(2.0, (latNorte - latSul) * 0.12);
+    const ampLon = ehFaixaGlobal ? 0 : Math.min(1.5, (lonMax - lonMin) * 0.10);
+    const seed = (lonMin * 0.13) + (latSul * 0.17);
+
+    const anel = [];
+    const passos = 18;
+    for (let i = 0; i <= passos; i++) {
+      const t = i / passos;
+      const lon = lonMin + (lonMax - lonMin) * t;
+      const onda = latSul <= -82 ? 0 : (Math.sin(t * Math.PI * 3 + seed) * 0.65 + Math.cos(t * Math.PI * 5 - seed) * 0.35) * ampLat;
+      anel.push([lon, Math.max(-85, Math.min(85, latSul + onda))]);
+    }
+    for (let i = 1; i <= passos; i++) {
+      const t = i / passos;
+      const lat = latSul + (latNorte - latSul) * t;
+      const onda = ehFaixaGlobal ? 0 : (Math.sin(t * Math.PI * 2.5 + seed) * 0.7 + Math.cos(t * Math.PI * 4) * 0.3) * ampLon;
+      anel.push([Math.max(-180, Math.min(180, lonMax + onda)), lat]);
+    }
+    for (let i = 1; i <= passos; i++) {
+      const t = i / passos;
+      const lon = lonMax - (lonMax - lonMin) * t;
+      const onda = latNorte >= 82 ? 0 : (Math.sin(t * Math.PI * 3 + seed + 1.2) * 0.65 + Math.cos(t * Math.PI * 5) * 0.35) * ampLat;
+      anel.push([lon, Math.max(-85, Math.min(85, latNorte + onda))]);
+    }
+    for (let i = 1; i < passos; i++) {
+      const t = i / passos;
+      const lat = latNorte - (latNorte - latSul) * t;
+      const onda = ehFaixaGlobal ? 0 : (Math.sin(t * Math.PI * 2.5 + seed + 2.1) * 0.7 + Math.cos(t * Math.PI * 4) * 0.3) * ampLon;
+      anel.push([Math.max(-180, Math.min(180, lonMin + onda)), lat]);
+    }
+    anel.push(anel[0]);
+    return [anel];
+  }
+
+  const regioes = [
     // === 1. BASE GLOBAL CONTÍNUA (0% DE ÁREAS CINZAS) ===
     { clima: 'polar', veg: 'tundra', coords: [[-180, 67], [180, 67], [180, 85], [-180, 85], [-180, 67]] },
     { clima: 'continental', veg: 'coniferas', coords: [[-180, 52], [180, 52], [180, 68], [-180, 68], [-180, 52]] },
@@ -1074,142 +1134,132 @@
     { clima: 'oceanico', veg: 'temperada', coords: [[-180, -58], [180, -58], [180, -37], [-180, -37], [-180, -58]] },
     { clima: 'polar', veg: 'tundra', coords: [[-180, -85], [180, -85], [180, -57], [-180, -57], [-180, -85]] },
 
-    // === 2. AMÉRICA DO NORTE & CENTRAL ===
-    { clima: 'polar', veg: 'tundra', coords: [[-168, 60], [-52, 60], [-52, 84], [-168, 84], [-168, 60]] }, // Alasca Norte, Arquipélago Ártico & Groenlândia
-    { clima: 'polar', veg: 'tundra', coords: [[-52, 59], [-12, 59], [-12, 84], [-52, 84], [-52, 59]] }, // Groenlândia
-    { clima: 'continental', veg: 'coniferas', coords: [[-164, 43], [-52, 43], [-52, 62], [-164, 62], [-164, 43]] }, // Canadá & Nordeste dos EUA
-    { clima: 'oceanico', veg: 'temperada', coords: [[-136, 40], [-121, 40], [-121, 61], [-136, 61], [-136, 40]] }, // Costa Noroeste do Pacífico (Alasca Sul a Oregon)
-    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-124, 32], [-117, 32], [-117, 41], [-124, 41], [-124, 32]] }, // Califórnia
-    { clima: 'desertico', veg: 'deserto', coords: [[-118, 22], [-102, 22], [-102, 41], [-118, 41], [-118, 22]] }, // Grande Bacia, Sonora & Chihuahua
-    { clima: 'trop_seco', veg: 'estepe', coords: [[-105, 25], [-96, 25], [-96, 49], [-105, 49], [-105, 25]] }, // Grandes Planícies Semiáridas
-    { clima: 'subtropical', veg: 'temperada', coords: [[-98, 25], [-75, 25], [-75, 40], [-98, 40], [-98, 25]] }, // Sudeste dos EUA
-    { clima: 'trop_seco', veg: 'savana', coords: [[-106, 15], [-92, 15], [-92, 24], [-106, 24], [-106, 15]] }, // Planalto Central e Costa Oeste do México
-    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-95, 11], [-77, 11], [-77, 22], [-95, 22], [-95, 11]] }, // Yucatán & Vertente Atlântica da América Central
-    { clima: 'equatorial', veg: 'tropical', coords: [[-86, 7], [-77, 7], [-77, 12], [-86, 12], [-86, 7]] }, // Costa Rica e Panamá
-    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-85, 18], [-60, 18], [-60, 27], [-85, 27], [-85, 18]] }, // Cuba, Hispaniola & Caribe
+    // === 2. AMÉRICA DO SUL (POLÍGONOS FIÉIS AO MAPA DE REFERÊNCIA) ===
+    // Fundo Tropical Chuvoso (Planalto Central, Llanos, Litoral Leste)
+    { clima: 'trop_chuvoso', veg: 'savana', coords: [
+      [-76, 12], [-50, 10], [-34, -5], [-38, -22], [-48, -25], [-56, -24],
+      [-64, -22], [-68, -14], [-74, -4], [-77, 5], [-76, 12]
+    ]},
+    // Amazônia & Vertente do Pacífico Norte (Equatorial)
+    { clima: 'equatorial', veg: 'tropical', coords: [
+      [-78, 8], [-74, 4], [-68, 4], [-61, 7], [-51, 5], [-47, -2],
+      [-40, -3], [-42, -6], [-52, -5], [-58, -9], [-65, -13], [-71, -12],
+      [-75, -5], [-79, -1], [-80, 4], [-78, 8]
+    ]},
+    // Mancha Equatorial Litorânea (Sul da Bahia / Espírito Santo)
+    { clima: 'equatorial', veg: 'tropical', coords: [
+      [-41, -13], [-38, -13], [-38.5, -19], [-41.5, -18], [-41, -13]
+    ]},
+    // Semiárido Nordestino / Caatinga & Norte da Venezuela (Tropical Seco)
+    { clima: 'trop_seco', veg: 'estepe', coords: [
+      [-43, -4], [-35, -5], [-36, -11], [-41, -15], [-44, -13], [-44, -7], [-43, -4]
+    ]},
+    { clima: 'trop_seco', veg: 'estepe', coords: [
+      [-72, 10], [-61, 9], [-61, 12], [-72, 13], [-72, 10]
+    ]},
+    // Chaco & Interior Argentino (Tropical Seco)
+    { clima: 'trop_seco', veg: 'estepe', coords: [
+      [-66, -19], [-58, -21], [-57, -28], [-61, -39], [-64, -49], [-68, -48],
+      [-68, -34], [-67, -25], [-66, -19]
+    ]},
+    // Sul do Brasil, Uruguai & Pampas (Subtropical Úmido)
+    { clima: 'subtropical', veg: 'temperada', coords: [
+      [-55, -20], [-42, -20], [-47, -27], [-52, -34], [-58, -39], [-62, -38],
+      [-60, -29], [-57, -23], [-55, -20]
+    ]},
+    // Deserto do Atacama & Costa Peruana (Desértico)
+    { clima: 'desertico', veg: 'deserto', coords: [
+      [-81, -4], [-78, -5], [-74, -14], [-70, -20], [-70, -30], [-72, -30],
+      [-72, -19], [-77, -12], [-81, -4]
+    ]},
+    // Patagônia Árida (Desértico)
+    { clima: 'desertico', veg: 'deserto', coords: [
+      [-68, -36], [-65, -39], [-65, -47], [-68, -47], [-69, -41], [-68, -36]
+    ]},
+    // Chile Central (Mediterrâneo)
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [
+      [-72.5, -30], [-70.5, -30], [-71, -37.5], [-73.5, -37.5], [-72.5, -30]
+    ]},
+    // Sul do Chile & Terra do Fogo (Oceânico)
+    { clima: 'oceanico', veg: 'temperada', coords: [
+      [-74, -37.5], [-71.5, -37.5], [-70, -52], [-66, -55], [-73, -55], [-76, -46], [-74, -37.5]
+    ]},
+    // Cordilheira dos Andes (Alta Montanha — faixa fina seguindo a crista real)
+    { clima: 'montanha', veg: 'montanha', coords: [
+      [-73, 10], [-71, 9], [-74, 2], [-77, -3], [-75, -10], [-69, -16],
+      [-67, -22], [-68.5, -32], [-70.5, -44], [-68.5, -52], [-70.5, -52],
+      [-72.5, -44], [-70.8, -32], [-69.5, -22], [-71.5, -16], [-77.5, -10],
+      [-79.2, -3], [-76.5, 3], [-73, 10]
+    ]},
 
-    // === 3. AMÉRICA DO SUL ===
-    { clima: 'equatorial', veg: 'tropical', coords: [[-78, -11], [-47, -11], [-47, 7], [-78, 7], [-78, -11]] }, // Bacia Amazônica & Norte Sul-Americano
-    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-73, 4], [-51, 4], [-51, 11], [-73, 11], [-73, 4]] }, // Llanos da Venezuela & Guianas
-    { clima: 'trop_seco', veg: 'savana', coords: [[-62, -23], [-36, -23], [-36, -4], [-62, -4], [-62, -23]] }, // Cerrado, Caatinga & Chaco
-    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-48, -24], [-35, -24], [-35, -7], [-48, -7], [-48, -24]] }, // Faixa Litorânea Úmida (Mata Atlântica)
-    { clima: 'subtropical', veg: 'temperada', coords: [[-65, -39], [-48, -39], [-48, -23], [-65, -23], [-65, -39]] }, // Sul do Brasil, Uruguai & Pampas Argentinos
-    { clima: 'desertico', veg: 'deserto', coords: [[-81, -28], [-70, -28], [-70, -4], [-81, -4], [-81, -28]] }, // Deserto Costeiro do Peru & Atacama
-    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-73, -38], [-70, -38], [-70, -29], [-73, -29], [-73, -38]] }, // Chile Central
-    { clima: 'desertico', veg: 'estepe', coords: [[-70, -52], [-63, -52], [-63, -37], [-70, -37], [-70, -52]] }, // Patagônia Árida
-    { clima: 'oceanico', veg: 'temperada', coords: [[-76, -55], [-70, -55], [-70, -38], [-76, -38], [-76, -55]] }, // Sul do Chile
+    // === 3. AMÉRICA DO NORTE & CENTRAL ===
+    { clima: 'polar', veg: 'tundra', coords: [[-168, 60], [-52, 60], [-52, 84], [-168, 84], [-168, 60]] },
+    { clima: 'polar', veg: 'tundra', coords: [[-52, 59], [-12, 59], [-12, 84], [-52, 84], [-52, 59]] },
+    { clima: 'continental', veg: 'coniferas', coords: [[-164, 43], [-52, 43], [-52, 62], [-164, 62], [-164, 43]] },
+    { clima: 'oceanico', veg: 'temperada', coords: [[-136, 40], [-121, 40], [-121, 61], [-136, 61], [-136, 40]] },
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-124, 32], [-117, 32], [-117, 41], [-124, 41], [-124, 32]] },
+    { clima: 'desertico', veg: 'deserto', coords: [[-118, 22], [-102, 22], [-102, 41], [-118, 41], [-118, 22]] },
+    { clima: 'trop_seco', veg: 'estepe', coords: [[-105, 25], [-96, 25], [-96, 49], [-105, 49], [-105, 25]] },
+    { clima: 'subtropical', veg: 'temperada', coords: [[-98, 25], [-75, 25], [-75, 40], [-98, 40], [-98, 25]] },
+    { clima: 'trop_seco', veg: 'savana', coords: [[-106, 15], [-92, 15], [-92, 24], [-106, 24], [-106, 15]] },
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-95, 11], [-77, 11], [-77, 22], [-95, 22], [-95, 11]] },
+    { clima: 'equatorial', veg: 'tropical', coords: [[-86, 7], [-77, 7], [-77, 12], [-86, 12], [-86, 7]] },
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-85, 18], [-60, 18], [-60, 27], [-85, 27], [-85, 18]] },
+    { clima: 'montanha', veg: 'montanha', coords: [[-122, 48], [-113, 48], [-113, 60], [-122, 60], [-122, 48]] },
+    { clima: 'montanha', veg: 'montanha', coords: [[-113, 35], [-105.5, 35], [-105.5, 48], [-113, 48], [-113, 35]] },
 
-    // === 4. EUROPA ===
-    { clima: 'polar', veg: 'tundra', coords: [[-25, 63], [58, 63], [58, 72], [-25, 72], [-25, 63]] }, // Islândia & Extremo Norte Escandinavo/Russo
-    { clima: 'oceanico', veg: 'temperada', coords: [[-11, 43], [16, 43], [16, 63], [-11, 63], [-11, 43]] }, // Europa Atlântica e Ocidental (Reino Unido, França, Alemanha, Costa Norueguesa)
-    { clima: 'continental', veg: 'coniferas', coords: [[13, 45], [60, 45], [60, 67], [13, 67], [13, 45]] }, // Europa Central, Oriental, Escandinávia Interior & Rússia Europeia
-    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-10, 35], [37, 35], [37, 44], [-10, 44], [-10, 35]] }, // Península Ibérica, Itália, Grécia & Costa da Turquia
+    // === 4. EUROPA & ÁFRICA ===
+    { clima: 'polar', veg: 'tundra', coords: [[-25, 63], [58, 63], [58, 72], [-25, 72], [-25, 63]] },
+    { clima: 'oceanico', veg: 'temperada', coords: [[-11, 43], [16, 43], [16, 63], [-11, 63], [-11, 43]] },
+    { clima: 'continental', veg: 'coniferas', coords: [[13, 45], [60, 45], [60, 67], [13, 67], [13, 45]] },
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-10, 35], [37, 35], [37, 44], [-10, 44], [-10, 35]] },
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-9, 31], [12, 31], [12, 37], [-9, 37], [-9, 31]] },
+    { clima: 'desertico', veg: 'deserto', coords: [[-17, 15], [38, 15], [38, 32], [-17, 32], [-17, 15]] },
+    { clima: 'trop_seco', veg: 'savana', coords: [[-17, 6], [49, 6], [49, 16], [-17, 16], [-17, 6]] },
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-16, 4], [12, 4], [12, 11], [-16, 11], [-16, 4]] },
+    { clima: 'equatorial', veg: 'tropical', coords: [[8, -5], [31, -5], [31, 5], [8, 5], [8, -5]] },
+    { clima: 'trop_seco', veg: 'savana', coords: [[12, -21], [41, -21], [41, -5], [12, -5], [12, -21]] },
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[43, -25], [51, -25], [51, -12], [43, -12], [43, -25]] },
+    { clima: 'desertico', veg: 'deserto', coords: [[14, -31], [25, -31], [25, -20], [14, -20], [14, -31]] },
+    { clima: 'subtropical', veg: 'temperada', coords: [[22, -35], [33, -35], [33, -25], [22, -25], [22, -35]] },
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[17, -35], [22, -35], [22, -31], [17, -31], [17, -35]] },
+    { clima: 'montanha', veg: 'montanha', coords: [[13, 59], [20, 59], [20, 68], [13, 68], [13, 59]] },
+    { clima: 'montanha', veg: 'montanha', coords: [[6, 44.5], [14, 44.5], [14, 47.5], [6, 47.5], [6, 44.5]] },
+    { clima: 'montanha', veg: 'montanha', coords: [[36, 6], [41, 6], [41, 13], [36, 13], [36, 6]] },
 
-    // === 5. ÁFRICA ===
-    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[-9, 31], [12, 31], [12, 37], [-9, 37], [-9, 31]] }, // Norte do Marrocos, Argélia & Tunísia
-    { clima: 'desertico', veg: 'deserto', coords: [[-17, 15], [38, 15], [38, 32], [-17, 32], [-17, 15]] }, // Deserto do Saara & Egito
-    { clima: 'trop_seco', veg: 'savana', coords: [[-17, 6], [49, 6], [49, 16], [-17, 16], [-17, 6]] }, // Faixa do Sahel & Chifre da África
-    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[-16, 4], [12, 4], [12, 11], [-16, 11], [-16, 4]] }, // Costa da Guiné & África Ocidental Úmida
-    { clima: 'equatorial', veg: 'tropical', coords: [[8, -5], [31, -5], [31, 5], [8, 5], [8, -5]] }, // Bacia do Congo
-    { clima: 'trop_seco', veg: 'savana', coords: [[12, -21], [41, -21], [41, -5], [12, -5], [12, -21]] }, // Savanas da África Centro-Austral
-    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[43, -25], [51, -25], [51, -12], [43, -12], [43, -25]] }, // Madagascar Oriental
-    { clima: 'desertico', veg: 'deserto', coords: [[14, -31], [25, -31], [25, -20], [14, -20], [14, -31]] }, // Desertos do Namibe e Calaári
-    { clima: 'subtropical', veg: 'temperada', coords: [[22, -35], [33, -35], [33, -25], [22, -25], [22, -35]] }, // Costa Leste da África do Sul
-    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[17, -35], [22, -35], [22, -31], [17, -31], [17, -35]] }, // Região do Cabo (África do Sul)
-
-    // === 6. ORIENTE MÉDIO, ÁSIA & OCEANIA ===
-    { clima: 'desertico', veg: 'deserto', coords: [[34, 12], [65, 12], [65, 36], [34, 36], [34, 12]] }, // Península Arábica, Iraque, Síria & Irã
-    { clima: 'desertico', veg: 'estepe', coords: [[51, 36], [76, 36], [76, 46], [51, 46], [51, 36]] }, // Turcomenistão & Uzbequistão
-    { clima: 'trop_seco', veg: 'estepe', coords: [[48, 44], [86, 44], [86, 52], [48, 52], [48, 44]] }, // Estepes Semiáridas do Cazaquistão
-    { clima: 'continental', veg: 'coniferas', coords: [[58, 50], [178, 50], [178, 68], [58, 68], [58, 50]] }, // Sibéria & Extremo Oriente Russo
-    { clima: 'polar', veg: 'tundra', coords: [[58, 66], [180, 66], [180, 78], [58, 78], [58, 66]] }, // Costa Ártica Siberiana
-    { clima: 'desertico', veg: 'deserto', coords: [[76, 37], [112, 37], [112, 45], [76, 45], [76, 37]] }, // Desertos de Taklamakan e Góbi
-    { clima: 'trop_seco', veg: 'estepe', coords: [[85, 43], [118, 43], [118, 49], [85, 49], [85, 43]] }, // Mongólia Semiárida
-    { clima: 'desertico', veg: 'deserto', coords: [[62, 23], [75, 23], [75, 32], [62, 32], [62, 23]] }, // Vale do Indo / Deserto de Thar
-    { clima: 'trop_seco', veg: 'savana', coords: [[74, 10], [83, 10], [83, 24], [74, 24], [74, 10]] }, // Planalto do Decã (Interior da Índia)
-    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[72, 7], [108, 7], [108, 26], [72, 26], [72, 7]] }, // Costa Ocidental da Índia, Bengala & Indochina
-    { clima: 'subtropical', veg: 'temperada', coords: [[103, 21], [136, 21], [136, 36], [103, 36], [103, 21]] }, // Sul/Leste da China & Sul do Japão
-    { clima: 'continental', veg: 'temperada', coords: [[113, 35], [146, 35], [146, 52], [113, 52], [113, 35]] }, // Nordeste da China, Coreias & Norte do Japão
-    { clima: 'equatorial', veg: 'tropical', coords: [[94, -10], [148, -10], [148, 16], [94, 16], [94, -10]] }, // Malásia, Indonésia, Filipinas & Nova Guiné
-    { clima: 'desertico', veg: 'deserto', coords: [[114, -32], [142, -32], [142, -19], [114, -19], [114, -32]] }, // Interior Árido da Austrália
-    { clima: 'trop_seco', veg: 'savana', coords: [[121, -20], [149, -20], [149, -11], [121, -11], [121, -20]] }, // Norte Tropical da Austrália
-    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[114, -36], [141, -36], [141, -31], [114, -31], [114, -36]] }, // Sudoeste e Sul da Austrália
-    { clima: 'subtropical', veg: 'temperada', coords: [[141, -38], [154, -38], [154, -24], [141, -24], [141, -38]] }, // Costa Leste da Austrália
-    { clima: 'oceanico', veg: 'temperada', coords: [[144, -44], [179, -44], [179, -34], [144, -34], [144, -44]] }, // Tasmânia & Nova Zelândia
-
-    // === 7. ALTA MONTANHA (RESTRITA ÀS CORDILHEIRAS E PLANALTOS ELEVADOS COMO NO MAPA) ===
-    { clima: 'montanha', veg: 'montanha', coords: [[-77.5, -3], [-73.5, -3], [-73.5, 8], [-77.5, 8], [-77.5, -3]] },     // Andes do Norte
-    { clima: 'montanha', veg: 'montanha', coords: [[-78.5, -15], [-74.0, -15], [-74.0, -3], [-78.5, -3], [-78.5, -15]] }, // Andes Centrais (Peru)
-    { clima: 'montanha', veg: 'montanha', coords: [[-71.5, -24], [-66.5, -24], [-66.5, -14], [-71.5, -14], [-71.5, -24]] }, // Altiplano Boliviano
-    { clima: 'montanha', veg: 'montanha', coords: [[-71.5, -46], [-68.8, -46], [-68.8, -24], [-71.5, -24], [-71.5, -46]] }, // Andes Meridionais
-    { clima: 'montanha', veg: 'montanha', coords: [[-122, 48], [-113, 48], [-113, 60], [-122, 60], [-122, 48]] }, // Rochosas Canadenses
-    { clima: 'montanha', veg: 'montanha', coords: [[-113, 35], [-105.5, 35], [-105.5, 48], [-113, 48], [-113, 35]] }, // Rochosas dos EUA
-    { clima: 'montanha', veg: 'montanha', coords: [[13, 59], [20, 59], [20, 68], [13, 68], [13, 59]] }, // Alpes Escandinavos
-    { clima: 'montanha', veg: 'montanha', coords: [[6, 44.5], [14, 44.5], [14, 47.5], [6, 47.5], [6, 44.5]] }, // Alpes
-    { clima: 'montanha', veg: 'montanha', coords: [[41, 38], [50, 38], [50, 43], [41, 43], [41, 38]] }, // Cáucaso & Planalto Armênio
-    { clima: 'montanha', veg: 'montanha', coords: [[36, 6], [41, 6], [41, 13], [36, 13], [36, 6]] }, // Planalto da Etiópia
-    { clima: 'montanha', veg: 'montanha', coords: [[72, 28], [101, 28], [101, 37], [72, 37], [72, 28]] }, // Himalaia, Pamir & Planalto do Tibete
-    { clima: 'montanha', veg: 'montanha', coords: [[84, 46], [102, 46], [102, 52], [84, 52], [84, 46]] } // Montes Altai & Sayan
+    // === 5. ORIENTE MÉDIO, ÁSIA & OCEANIA ===
+    { clima: 'desertico', veg: 'deserto', coords: [[34, 12], [65, 12], [65, 36], [34, 36], [34, 12]] },
+    { clima: 'desertico', veg: 'estepe', coords: [[51, 36], [76, 36], [76, 46], [51, 46], [51, 36]] },
+    { clima: 'trop_seco', veg: 'estepe', coords: [[48, 44], [86, 44], [86, 52], [48, 52], [48, 44]] },
+    { clima: 'continental', veg: 'coniferas', coords: [[58, 50], [178, 50], [178, 68], [58, 68], [58, 50]] },
+    { clima: 'polar', veg: 'tundra', coords: [[58, 66], [180, 66], [180, 78], [58, 78], [58, 66]] },
+    { clima: 'desertico', veg: 'deserto', coords: [[76, 37], [112, 37], [112, 45], [76, 45], [76, 37]] },
+    { clima: 'trop_seco', veg: 'estepe', coords: [[85, 43], [118, 43], [118, 49], [85, 49], [85, 43]] },
+    { clima: 'desertico', veg: 'deserto', coords: [[62, 23], [75, 23], [75, 32], [62, 32], [62, 23]] },
+    { clima: 'trop_seco', veg: 'savana', coords: [[74, 10], [83, 10], [83, 24], [74, 24], [74, 10]] },
+    { clima: 'trop_chuvoso', veg: 'tropical', coords: [[72, 7], [108, 7], [108, 26], [72, 26], [72, 7]] },
+    { clima: 'subtropical', veg: 'temperada', coords: [[103, 21], [136, 21], [136, 36], [103, 36], [103, 21]] },
+    { clima: 'continental', veg: 'temperada', coords: [[113, 35], [146, 35], [146, 52], [113, 52], [113, 35]] },
+    { clima: 'equatorial', veg: 'tropical', coords: [[94, -10], [148, -10], [148, 16], [94, 16], [94, -10]] },
+    { clima: 'desertico', veg: 'deserto', coords: [[114, -32], [142, -32], [142, -19], [114, -19], [114, -32]] },
+    { clima: 'trop_seco', veg: 'savana', coords: [[121, -20], [149, -20], [149, -11], [121, -11], [121, -20]] },
+    { clima: 'mediterraneo', veg: 'mediterranea', coords: [[114, -36], [141, -36], [141, -31], [114, -31], [114, -36]] },
+    { clima: 'subtropical', veg: 'temperada', coords: [[141, -38], [154, -38], [154, -24], [141, -24], [141, -38]] },
+    { clima: 'oceanico', veg: 'temperada', coords: [[144, -44], [179, -44], [179, -34], [144, -34], [144, -44]] },
+    { clima: 'montanha', veg: 'montanha', coords: [[41, 38], [50, 38], [50, 43], [41, 43], [41, 38]] },
+    { clima: 'montanha', veg: 'montanha', coords: [[72, 28], [101, 28], [101, 37], [72, 37], [72, 28]] },
+    { clima: 'montanha', veg: 'montanha', coords: [[84, 46], [102, 46], [102, 52], [84, 52], [84, 46]] }
   ];
 
-      // Converte automaticamente cada retângulo de 'regioes' em uma faixa orgânica com bordas naturais
-  function suavizarRetangulo(coords) {    
-    const lons = coords.map(c => c[0]);
-    const lats = coords.map(c => c[1]);
-    const lonMin = Math.min(...lons), lonMax = Math.max(...lons);
-    const latSul = Math.min(...lats), latNorte = Math.max(...lats);
-
-    // Mantém polos extremos intactos nas bordas globais (-180/180 e -85/85)
-    const ehFaixaGlobal = (lonMax - lonMin) >= 350;
-    const ampLat = ehFaixaGlobal ? 1.8 : Math.min(2.2, (latNorte - latSul) * 0.13);
-    const ampLon = ehFaixaGlobal ? 0 : Math.min(1.6, (lonMax - lonMin) * 0.11);
-    const seed = (lonMin * 0.13) + (latSul * 0.17);
-
-    const anel = [];
-    const passos = 18;
-
-    // Borda Sul (esquerda -> direita)
-    for (let i = 0; i <= passos; i++) {
-      const t = i / passos;
-      const lon = lonMin + (lonMax - lonMin) * t;
-      const onda = latSul <= -82 ? 0 : (Math.sin(t * Math.PI * 3 + seed) * 0.65 + Math.cos(t * Math.PI * 5 - seed) * 0.35) * ampLat;
-      anel.push([lon, Math.max(-85, Math.min(85, latSul + onda))]);
-    }
-    // Borda Leste (baixo -> cima)
-    for (let i = 1; i <= passos; i++) {
-      const t = i / passos;
-      const lat = latSul + (latNorte - latSul) * t;
-      const onda = ehFaixaGlobal ? 0 : (Math.sin(t * Math.PI * 2.5 + seed) * 0.7 + Math.cos(t * Math.PI * 4) * 0.3) * ampLon;
-      anel.push([Math.max(-180, Math.min(180, lonMax + onda)), lat]);
-    }
-    // Borda Norte (direita -> esquerda)
-    for (let i = 1; i <= passos; i++) {
-      const t = i / passos;
-      const lon = lonMax - (lonMax - lonMin) * t;
-      const onda = latNorte >= 82 ? 0 : (Math.sin(t * Math.PI * 3 + seed + 1.2) * 0.65 + Math.cos(t * Math.PI * 5) * 0.35) * ampLat;
-      anel.push([lon, Math.max(-85, Math.min(85, latNorte + onda))]);
-    }
-    // Borda Oeste (cima -> baixo)
-    for (let i = 1; i < passos; i++) {
-      const t = i / passos;
-      const lat = latNorte - (latNorte - latSul) * t;
-      const onda = ehFaixaGlobal ? 0 : (Math.sin(t * Math.PI * 2.5 + seed + 2.1) * 0.7 + Math.cos(t * Math.PI * 4) * 0.3) * ampLon;
-      anel.push([Math.max(-180, Math.min(180, lonMin + onda)), lat]);
-    }
-
-    anel.push(anel[0]);
-    return [anel];
-  }
-                                                        
-      return {
-        type: 'FeatureCollection',
-        features: regioes.map(r => ({
-          type: 'Feature',
-          properties: { corClima: coresClima[r.clima], corVeg: coresVegetacao[r.veg] },
-          geometry: { type: 'Polygon', coordinates: suavizarRetangulo(r.coords) }
-        }))
-      };
-    }
+  return {
+    type: 'FeatureCollection',
+    features: regioes.map(r => ({
+      type: 'Feature',
+      properties: { corClima: coresClima[r.clima], corVeg: coresVegetacao[r.veg] },
+      geometry: { type: 'Polygon', coordinates: suavizarRetangulo(r.coords) }
+    }))
+  };
+}
 
 function gerarParalelos() {
   const features = [];
