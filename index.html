@@ -2897,12 +2897,16 @@ async function carregarClimogramaDK(lat, lng) {
   }
 }
 function configurarLayoutPainelDK(tipoFicha) {
-  // tipoFicha: 'politico' | 'fisico' | 'clima' | 'vegetacao'
   const secPolitica = document.querySelector('.dk-sec-politica') || document.getElementById('titulo-sec-politica')?.closest('.dk-section');
   const secCultura = document.getElementById('sec-cultura');
   const secRelevo = document.querySelector('.dk-sec-relevo');
   const nivelTabs = document.getElementById('nivel-tabs');
   const celulasPoliticas = ['cell-governo', 'cell-ddi', 'cell-cidades', 'cell-area', 'cell-densidade', 'cell-moeda', 'cell-fuso'];
+
+  const setTextoSeguro = (id, txt) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = txt;
+  };
 
   if (tipoFicha === 'politico') {
     if (secPolitica) secPolitica.style.display = '';
@@ -2913,12 +2917,12 @@ function configurarLayoutPainelDK(tipoFicha) {
       const el = document.getElementById(id);
       if (el) el.style.display = '';
     });
-    document.getElementById('label-capital').textContent = 'Capital';
-    document.getElementById('label-populacao').textContent = 'População';
+    setTextoSeguro('titulo-sec-politica', 'Ficha Política & Administrativa');
+    setTextoSeguro('label-capital', 'Capital');
+    setTextoSeguro('label-populacao', 'População');
   }
 
   if (tipoFicha === 'fisico') {
-    // Modo Físico: oculta blocos políticos/culturais e adapta o cabeçalho para feição natural
     if (secPolitica) secPolitica.style.display = '';
     if (secCultura) secCultura.style.display = 'none';
     if (secRelevo) secRelevo.style.display = '';
@@ -2927,13 +2931,12 @@ function configurarLayoutPainelDK(tipoFicha) {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
     });
-    document.getElementById('titulo-sec-politica').textContent = 'Ficha Física & Geomorfológica';
-    document.getElementById('label-capital').textContent = 'Classificação Física';
-    document.getElementById('label-populacao').textContent = 'Altitude / Profundidade';
+    setTextoSeguro('titulo-sec-politica', 'Ficha Física & Geomorfológica');
+    setTextoSeguro('label-capital', 'Classificação Física');
+    setTextoSeguro('label-populacao', 'Altitude / Profundidade');
   }
 
   if (tipoFicha === 'clima' || tipoFicha === 'vegetacao') {
-    // Modo Temático (Clima ou Vegetação): oculta política, cultura e relevo; foca no bioma/clima + foto + climograma
     if (secPolitica) secPolitica.style.display = 'none';
     if (secCultura) secCultura.style.display = 'none';
     if (secRelevo) secRelevo.style.display = 'none';
@@ -3112,7 +3115,8 @@ function configurarLayoutPainelDK(tipoFicha) {
     renderizarNivel(nivelInicial);
     painel.classList.add('aberto');
 
-      } catch (erro) {
+} catch (erro) {
+        console.error('Erro ao inspecionar coordenada:', erro);
         document.getElementById('titulo-regiao').textContent = 'Erro de conexão';
         document.getElementById('subtitulo-pais').textContent = 'Não foi possível consultar os dados.';
       }
