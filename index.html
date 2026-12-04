@@ -176,26 +176,67 @@
       margin-top: 1px;
     }
 
-    /* Legenda Editorial DK (Canto Inferior Esquerdo) */
-    #atlas-legenda {
-      position: absolute;
-      bottom: 18px;
-      left: 16px;
-      background: #ffffff;
-      color: #1e293b;
-      padding: 12px 15px;
-      border-radius: 8px;
-      font-size: 11.5px;
-      box-shadow: 0 6px 22px rgba(15, 23, 42, 0.18);
-      border-top: 4px solid #0284c7;
-      border-left: 1px solid #cbd5e1;
-      border-right: 1px solid #cbd5e1;
-      border-bottom: 1px solid #cbd5e1;
-      z-index: 10;
-      max-width: 340px;
-      max-height: 55vh;
-      overflow-y: auto;
-    }
+/* Contêiner Inferior Esquerdo — Botão + Quadro Recolhível */
+#legenda-container {
+  position: absolute;
+  bottom: 18px;
+  left: 16px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+#btn-toggle-legenda {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-left: 5px solid #0284c7;
+  padding: 8px 14px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+  transition: all 0.15s ease;
+}
+
+#btn-toggle-legenda:hover {
+  background: #f8fafc;
+}
+
+#btn-toggle-legenda.aberto {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+}
+
+#atlas-legenda {
+  display: none; /* Começa recolhido para não ocupar espaço */
+  background: #ffffff;
+  color: #1e293b;
+  padding: 12px 15px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  box-shadow: 0 8px 26px rgba(15, 23, 42, 0.22);
+  border-top: 4px solid #0284c7;
+  border-left: 1px solid #cbd5e1;
+  border-right: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+  max-width: 340px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+#atlas-legenda.visivel {
+  display: block;
+}
 
     .legenda-titulo {
       font-size: 11px;
@@ -563,13 +604,44 @@
     </div>
   </div>
 
-  <!-- Legenda Estilo DK -->
+<!-- Legenda Estilo DK (Recolhível) -->
+<div id="legenda-container">
+  <button id="btn-toggle-legenda" title="Mostrar ou ocultar legendas">
+    <span>📖 Legendas</span>
+    <span id="seta-legenda">▲</span>
+  </button>
+
   <div id="atlas-legenda">
-    <span class="legenda-titulo" id="legenda-titulo">Divisão Política & Administrativa</span>
-    <div class="legenda-itens texto-simples" id="legenda-conteudo">
-      Clique em qualquer país, estado, rio, lago ou oceano — ou use a busca acima — para abrir a ficha enciclopédica.
+    <span class="legenda-titulo" id="legenda-titulo">Convenções Políticas & Capitais</span>
+    <div class="legenda-itens" id="legenda-conteudo">
+    <div class="legenda-grupo">Divisas & Limites</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 2px solid #0003B3;"></i>Divisa Internacional</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 2px dashed #0003B3;"></i>Território em Disputa</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #FF001E;"></i>Divisa Estadual / Provincial / nível 1</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #9F0909;"></i>Divisa Regional</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #FF9D00;"></i>Divisa de região Administrativa nível 2</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #DFCC26;"></i>Divisa de região Administrativa nível 3</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #FF24ED;"></i>Subdivisa de região nível 3</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px dashed #000000;"></i>Divisa de município</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.0px dashed #C6C3C3;"></i>Divisa de vilas / bairros</div>
+
+      <div class="legenda-grupo">Capitais</div>
+      <div class="legenda-item-row"><i class="legenda-ponto" style="background:#004AB3; border: 2px solid #0f172a;"></i>Capital Nacional</div>
+      <div class="legenda-item-row"><i class="legenda-ponto" style="background:#FF0004; border: 1.5px solid #0f172a;"></i>Capital de Estado / Província / Região de nível 1</div>
+      <div class="legenda-item-row"><i class="legenda-ponto" style="background:#E07A06; border: 1px solid #0f172a;"></i>Capital Regional de nível 2</div>
+      <div class="legenda-item-row"><i class="legenda-ponto" style="background:#FFF705; border: 1px solid #0f172a;"></i>Capital Regional de nível 3</div>
+
+      <div class="legenda-grupo">Rótulos</div>
+      <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:900; color:#0003B3;">PAÍS</span>País Soberano</div>
+      <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#BD0016;">REGIÃO</span>Agrupamento regional</div>
+      <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#FF001E;">ESTADO</span>Estado / Província / região de nível 1</div>
+      <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#FF8A05;">REGIÃO</span>Região Administrativa nível 2</div>
+      <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#FAF200;">REGIÃO</span>Região Administrativa nível 3</div>
+      <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:600; color:#000000;">Cidade</span>Cidade / Município</div>
+      <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:600; color:#787373;">Bairro</span>Bairros, Vilas, Subprefeituras</div>
     </div>
   </div>
+</div>
 
   <!-- Ficha Lateral Enciclopédica Estilo Dorling Kindersley -->
   <aside id="painel-info">
@@ -1417,34 +1489,6 @@
     });
 
     const legendasConfig = {
-politico: {
-  titulo: 'Convenções Políticas & Rótulos',
-  simples: false,
-  html: `
-    <div class="legenda-grupo">Divisas & Limites</div>
-    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 2px solid #0003B3;"></i>Divisa Internacional</div>
-    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 2px dashed #0003B3;"></i>Território em Disputa</div>
-    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #FF001E;"></i>Divisa Estadual / Provincial / nível 1</div>
-    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #9F0909;"></i>Divisa Regional</div>
-    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #FF9D00;"></i>Divisa de região Administrativa nível 2</div>
-    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #DFCC26;"></i>Divisa de região Administrativa nível 3</div>
-    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #FF24ED;"></i>Subdivisa de região nível 3</div>
-    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px dashed #000000;"></i>Divisa de município</div>
-    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.0px dashed #C6C3C3;"></i>Divisa de vilas / bairros</div>
-
-    <div class="legenda-grupo">Rótulos</div>
-    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:900; color:#0003B3;">PAÍS</span>País Soberano</div>
-    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#BD0016;">REGIÃO</span>Agrupamento regional</div>
-    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#FF001E;">ESTADO</span>Estado / Província / região de nível 1</div>
-    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#FF8A05;">REGIÃO</span>Região Administrativa nível 2</div>
-    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#FAF200;">REGIÃO</span>Região Administrativa nível 3</div>
-    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:700; color:#004AB3;">● Capital</span>Capital Nacional</div>
-    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:700; color:#FF0004;">● Capital</span>Capital Estadual / Provincial</div>
-    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:700; color:#E07A06;">● Capital</span>Capital Região Administrativa nível 2</div>
-    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:700; color:#FFF705;">● Capital</span>Capital Região Administrativa nível 3</div>
-    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:600; color:#000000;">Cidade</span>Cidade / Município</div>
-    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:600; color:#787373;">Bairro</span>Bairros, Vilas, Subprefeituras</div>  `
-},
       relevo: {
         titulo: 'Relevo Físico 3D & Geomorfologia',
         simples: false,
@@ -1498,7 +1542,17 @@ politico: {
         html: '<div class="legenda-item-row"><i class="legenda-cor" style="background:#e11d48"></i>Manchas Urbanas / Áreas Densamente Povoadas</div>'
       }
     };
+    
+// Abrir / Recolher quadro de Legendas
+const btnToggleLegenda = document.getElementById('btn-toggle-legenda');
+const painelLegenda = document.getElementById('atlas-legenda');
+const setaLegenda = document.getElementById('seta-legenda');
 
+btnToggleLegenda.addEventListener('click', () => {
+  const estaAberto = painelLegenda.classList.toggle('visivel');
+  btnToggleLegenda.classList.toggle('aberto', estaAberto);
+  setaLegenda.textContent = estaAberto ? '▼' : '▲';
+});
     document.querySelectorAll('.btn-camada').forEach(btn => {
       btn.addEventListener('click', () => {
         const modo = btn.dataset.modo;
