@@ -1648,6 +1648,8 @@ function gerarParalelos() {
         }
         if (!ignorarWikidata) buscarCapitalEPopulacaoDaEntidade(summary.wikibase_item);
 
+        buscarCulturaLinguasEtnia(summary.wikibase_item);
+        
       } catch (e) {
         wikiTexto.textContent = 'Erro ao carregar informações enciclopédicas.';
         if (!ignorarWikidata) buscarCapitalEPopulacaoDaEntidade(null);
