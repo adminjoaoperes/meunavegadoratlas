@@ -2875,6 +2875,57 @@ map.getCanvas().addEventListener('mouseleave', () => {
           }
         });
 
+        // Oculta rótulos políticos (países, estados, cidades) nas pranchas Físico, Clima e Vegetação, mantendo fronteiras e rótulos físicos
+        const ocultarRotulosPoliticos = ['fisico', 'clima', 'vegetacao'].includes(modo);
+        const camadasAtuais = map.getStyle()?.layers || [];
+
+        camadasAtuais.forEach(layer => {
+          if (layer.type !== 'symbol') return;
+
+          // Preserva todas as camadas customizadas do Atlas (relevo físico, hidrografia, grade geográfica, polos)
+          if (layer.id.startsWith('atlas-')) return;
+
+          const idLower = layer.id.toLowerCase();
+          const srcLayerLower = (layer['source-layer'] || '').toLowerCase();
+
+          // Preserva rótulos marinhos/hidrográficos do estilo base (oceanos, mares, rios, lagos)
+          const ehAguaOuFisico =
+            srcLayerLower.includes('water') ||
+            srcLayerLower.includes('mountain') ||
+            idLower.includes('water') ||
+            idLower.includes('ocean') ||
+            idLower.includes('sea') ||
+            idLower.includes('river') ||
+            idLower.includes('lake') ||
+            idLower.includes('peak');
+
+          if (ehAguaOuFisico) return;
+
+          // Identifica rótulos políticos/administrativos/urbanos (países, estados, províncias, cidades)
+          const ehRotuloPolitico =
+            srcLayerLower.includes('place') ||
+            srcLayerLower.includes('admin') ||
+            srcLayerLower.includes('boundary') ||
+            idLower.includes('place') ||
+            idLower.includes('country') ||
+            idLower.includes('state') ||
+            idLower.includes('province') ||
+            idLower.includes('city') ||
+            idLower.includes('town') ||
+            idLower.includes('village') ||
+            idLower.includes('capital') ||
+            idLower.includes('settlement') ||
+            idLower.includes('label');
+
+          if (ehRotuloPolitico) {
+            map.setLayoutProperty(
+              layer.id,
+              'visibility',
+              ocultarRotulosPoliticos ? 'none' : 'visible'
+            );
+          }
+        });
+        
         if (modo === 'relevo') {
           map.setTerrain({ source: 'maptiler-terrain', exaggeration: 1.8 });
           map.setPaintProperty('atlas-relevo-sombra', 'hillshade-exaggeration', 0.85);
