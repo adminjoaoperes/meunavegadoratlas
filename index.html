@@ -1684,6 +1684,107 @@
     }))
   };
 }
+
+// === PRANCHA DEMOGRÁFICA DK: DENSIDADE HUMANA & MEGACIDADES ===
+function gerarDadosDemograficosDK() {
+  const coresDensidade = {
+    'vazio': '#fef3c7',       // < 10 hab/km² (Vazio demográfico)
+    'baixa': '#fde68a',       // 10 a 50 hab/km²
+    'media': '#fb923c',       // 50 a 150 hab/km²
+    'alta': '#e11d48',        // 150 a 300 hab/km²
+    'muito_alta': '#881337'   // > 300 hab/km² (Formigueiro humano)
+  };
+
+  function suavizar(anel) {
+    let pts = anel.slice(0, -1);
+    for (let it = 0; it < 2; it++) {
+      const novo = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p0 = pts[i], p1 = pts[(i + 1) % pts.length];
+        novo.push([0.75 * p0[0] + 0.25 * p1[0], 0.75 * p0[1] + 0.25 * p1[1]]);
+        novo.push([0.25 * p0[0] + 0.75 * p1[0], 0.25 * p0[1] + 0.75 * p1[1]]);
+      }
+      pts = novo;
+    }
+    pts.push(pts[0]);
+    return [pts];
+  }
+
+  const zonas = [
+    // Base continental de baixa densidade (10–50 hab/km²)
+    { faixa: 'baixa', label: '10 a 50 hab/km² (Povoamento disperso)', coords: [[-170, -56], [178, -56], [178, 72], [-170, 72], [-170, -56]] },
+
+    // Vazios Demográficos (< 10 hab/km²)
+    { faixa: 'vazio', label: '< 10 hab/km² (Vazio demográfico)', coords: [[-168, 55], [-52, 55], [-12, 83], [-168, 83], [-168, 55]] }, // Canadá Norte, Alasca & Groenlândia
+    { faixa: 'vazio', label: '< 10 hab/km² (Vazio demográfico)', coords: [[58, 56], [178, 56], [178, 77], [58, 77], [58, 56]] }, // Sibéria
+    { faixa: 'vazio', label: '< 10 hab/km² (Vazio demográfico)', coords: [[-17, 15], [54, 15], [64, 34], [-10, 32], [-17, 15]] }, // Saara & Arábia
+    { faixa: 'vazio', label: '< 10 hab/km² (Vazio demográfico)', coords: [[74, 31], [104, 31], [108, 46], [74, 46], [74, 31]] }, // Tibete, Taklamakan & Góbi
+    { faixa: 'vazio', label: '< 10 hab/km² (Vazio demográfico)', coords: [[-74, -14], [-48, -14], [-48, 4], [-74, 4], [-74, -14]] }, // Amazônia
+    { faixa: 'vazio', label: '< 10 hab/km² (Vazio demográfico)', coords: [[-72, -55], [-63, -55], [-63, -38], [-72, -38], [-72, -55]] }, // Patagônia
+    { faixa: 'vazio', label: '< 10 hab/km² (Vazio demográfico)', coords: [[113, -33], [142, -33], [142, -18], [113, -18], [113, -33]] }, // Outback Australiano
+
+    // Densidade Média (50–150 hab/km²)
+    { faixa: 'media', label: '50 a 150 hab/km² (Povoamento moderado)', coords: [[-102, 26], [-70, 26], [-70, 46], [-102, 46], [-102, 26]] }, // Metade Leste EUA
+    { faixa: 'media', label: '50 a 150 hab/km² (Povoamento moderado)', coords: [[-10, 36], [45, 36], [45, 60], [-10, 60], [-10, 36]] }, // Europa Geral
+    { faixa: 'media', label: '50 a 150 hab/km² (Povoamento moderado)', coords: [[-54, -34], [-35, -34], [-35, -5], [-54, -5], [-54, -34]] }, // Faixa Atlântica Brasil / Prata
+    { faixa: 'media', label: '50 a 150 hab/km² (Povoamento moderado)', coords: [[28, -15], [40, -15], [40, 12], [28, 12], [28, -15]] }, // Grandes Lagos Africanos & Etiópia
+
+    // Alta Densidade (150–300 hab/km²)
+    { faixa: 'alta', label: '150 a 300 hab/km² (Alta concentração)', coords: [[-82, 36], [-71, 36], [-71, 43], [-82, 43], [-82, 36]] }, // Megalópole BosWash / Grandes Lagos
+    { faixa: 'alta', label: '150 a 300 hab/km² (Alta concentração)', coords: [[-103, 18], [-96, 18], [-96, 22], [-103, 22], [-103, 18]] }, // Vale do México
+    { faixa: 'alta', label: '150 a 300 hab/km² (Alta concentração)', coords: [[-48, -24.5], [-42, -24.5], [-42, -21], [-48, -21], [-48, -24.5]] }, // Eixo Rio–São Paulo
+    { faixa: 'alta', label: '150 a 300 hab/km² (Alta concentração)', coords: [[-3, 44], [18, 44], [18, 54], [-3, 54], [-3, 44]] }, // Dorsal Europeia (Benelux, Reno, Norte da Itália)
+    { faixa: 'alta', label: '150 a 300 hab/km² (Alta concentração)', coords: [[2, 4.5], [10, 4.5], [10, 12], [2, 12], [2, 4.5]] }, // Nigéria & Golfo da Guiné
+    { faixa: 'alta', label: '150 a 300 hab/km² (Alta concentração)', coords: [[68, 8], [92, 8], [92, 31], [68, 31], [68, 8]] }, // Subcontinente Indiano Geral
+    { faixa: 'alta', label: '150 a 300 hab/km² (Alta concentração)', coords: [[103, 22], [123, 22], [123, 41], [103, 41], [103, 22]] }, // China Oriental
+
+    // Muito Alta Densidade (> 300 hab/km² — Formigueiros Humanos)
+    { faixa: 'muito_alta', label: '> 300 hab/km² (Formigueiro humano / Megalópole)', coords: [[73, 24], [91, 22], [91, 29], [73, 31], [73, 24]] }, // Planície Indo-Gangética & Bengala
+    { faixa: 'muito_alta', label: '> 300 hab/km² (Formigueiro humano / Megalópole)', coords: [[113, 22], [122, 29], [120, 39], [112, 38], [113, 22]] }, // Planície do Norte da China & Delta do Yangtzé
+    { faixa: 'muito_alta', label: '> 300 hab/km² (Formigueiro humano / Megalópole)', coords: [[126, 34], [141, 34], [141, 38], [126, 38], [126, 34]] }, // Coreia do Sul & Megalópole Tokaido (Japão)
+    { faixa: 'muito_alta', label: '> 300 hab/km² (Formigueiro humano / Megalópole)', coords: [[105, -8.5], [114.5, -8.5], [114.5, -6], [105, -6], [105, -8.5]] }, // Ilha de Java
+    { faixa: 'muito_alta', label: '> 300 hab/km² (Formigueiro humano / Megalópole)', coords: [[29.5, 29], [32.5, 29], [32.5, 31.6], [29.5, 31.6], [29.5, 29]] }, // Vale e Delta do Nilo
+    { faixa: 'muito_alta', label: '> 300 hab/km² (Formigueiro humano / Megalópole)', coords: [[2, 49.5], [8.5, 49.5], [8.5, 53.5], [2, 53.5], [2, 49.5]] } // Megalópole Benelux / Vale do Reno
+  ];
+
+  const megacidades = [
+    { nome: 'Tóquio', pop: '37,4 mi', coords: [139.69, 35.68] },
+    { nome: 'Nova Déli', pop: '32,9 mi', coords: [77.21, 28.61] },
+    { nome: 'Xangai', pop: '29,2 mi', coords: [121.47, 31.23] },
+    { nome: 'Daca', pop: '23,2 mi', coords: [90.41, 23.81] },
+    { nome: 'São Paulo', pop: '22,6 mi', coords: [-46.63, -23.55] },
+    { nome: 'Cidade do México', pop: '22,3 mi', coords: [-99.13, 19.43] },
+    { nome: 'Cairo', pop: '22,2 mi', coords: [31.23, 30.04] },
+    { nome: 'Pequim', pop: '21,8 mi', coords: [116.40, 39.90] },
+    { nome: 'Mumbai', pop: '21,3 mi', coords: [72.87, 19.07] },
+    { nome: 'Osaka', pop: '19,0 mi', coords: [135.50, 34.69] },
+    { nome: 'Nova York', pop: '18,9 mi', coords: [-74.00, 40.71] },
+    { nome: 'Lagos', pop: '15,9 mi', coords: [3.38, 6.52] },
+    { nome: 'Buenos Aires', pop: '15,5 mi', coords: [-58.38, -34.60] },
+    { nome: 'Istambul', pop: '15,8 mi', coords: [28.97, 41.01] },
+    { nome: 'Londres', pop: '9,7 mi', coords: [-0.12, 51.50] },
+    { nome: 'Paris', pop: '11,2 mi', coords: [2.35, 48.85] }
+  ];
+
+  return {
+    poligonos: {
+      type: 'FeatureCollection',
+      features: zonas.map(z => ({
+        type: 'Feature',
+        properties: { faixa: z.faixa, label: z.label, corDensidade: coresDensidade[z.faixa] },
+        geometry: { type: 'Polygon', coordinates: suavizar(z.coords) }
+      }))
+    },
+    cidades: {
+      type: 'FeatureCollection',
+      features: megacidades.map(c => ({
+        type: 'Feature',
+        properties: { nome: c.nome, pop: c.pop },
+        geometry: { type: 'Point', coordinates: c.coords }
+      }))
+    }
+  };
+}
     
 function gerarParalelos() {
   const features = [];
@@ -2170,7 +2271,6 @@ map.addLayer({
     'text-halo-width': 1.3
   }
 }, firstSymbolId);
-
       const fonteVetorial = layers.find(l => l['source-layer'] === 'boundary' || l['source-layer'] === 'water')?.source;
       if (fonteVetorial) {
         map.addLayer({
@@ -2183,6 +2283,32 @@ map.addLayer({
           paint: { 'fill-color': '#e11d48', 'fill-opacity': 0.8 }
         }, firstSymbolId);
       }
+        const dadosDemoDK = gerarDadosDemograficosDK();
+        window._geoJsonDensidadeDK = dadosDemoDK.poligonos;
+
+        map.addSource('atlas-densidade-src', { type: 'geojson', data: dadosDemoDK.poligonos });
+        map.addSource('atlas-megacidades-src', { type: 'geojson', data: dadosDemoDK.cidades });
+
+        map.addLayer({
+          id: 'atlas-camada-densidade',
+          type: 'fill',
+          source: 'atlas-densidade-src',
+          layout: { visibility: 'none' },
+          paint: { 'fill-color': ['get', 'corDensidade'], 'fill-opacity': 0.84 }
+        }, camadaAgua || firstSymbolId);
+
+        map.addLayer({
+          id: 'atlas-megacidades-pontos',
+          type: 'circle',
+          source: 'atlas-megacidades-src',
+          layout: { visibility: 'none' },
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 4, 5, 8],
+            'circle-color': '#ffffff',
+            'circle-stroke-color': '#881337',
+            'circle-stroke-width': 2.5
+          }
+        });
     });
 
 // === DESTAQUE NA BUSCA E ETIQUETA INFORMATIVA OTIMIZADA ===
@@ -2650,8 +2776,16 @@ map.getCanvas().addEventListener('mouseleave', () => {
       populacao: {
         titulo: 'Concentração Urbana & Demografia',
         simples: true,
-        html: '<div class="legenda-item-row"><i class="legenda-cor" style="background:#e11d48"></i>Manchas Urbanas / Áreas Densamente Povoadas</div>'
-      }
+        html: `
+          <div class="legenda-grupo-titulo">DENSIDADE DEMOGRÁFICA (HAB/KM²)</div>
+          <div class="legenda-grid-2col">
+            <div class="legenda-item-row"><i class="legenda-cor" style="background:#fef3c7"></i>< 10 (Vazio demográfico)</div>
+            <div class="legenda-item-row"><i class="legenda-cor" style="background:#fde68a"></i>10 – 50 (Disperso)</div>
+            <div class="legenda-item-row"><i class="legenda-cor" style="background:#fb923c"></i>50 – 150 (Moderado)</div>
+            <div class="legenda-item-row"><i class="legenda-cor" style="background:#e11d48"></i>150 – 300 (Alta)</div>
+            <div class="legenda-item-row"><i class="legenda-cor" style="background:#881337"></i>> 300 (Formigueiro)</div>
+            <div class="legenda-item-row"><i class="legenda-cor" style="background:#ffffff; border:2px solid #881337; border-radius:50%"></i>Megacidade (> 10 mi)</div>
+          </div>`      }
     };
 
     const btnToggleLegenda = document.getElementById('btn-toggle-legenda');
@@ -2735,9 +2869,11 @@ map.getCanvas().addEventListener('mouseleave', () => {
         if (map.getLayer('atlas-rotulos-polares')) {
           map.setLayoutProperty('atlas-rotulos-polares', 'visibility', (modo === 'clima' || modo === 'vegetacao') ? 'visible' : 'none');
         }
-        if (map.getLayer('atlas-populacao-urbana')) {
-          map.setLayoutProperty('atlas-populacao-urbana', 'visibility', modo === 'populacao' ? 'visible' : 'none');
-        }
+        ['atlas-populacao-urbana', 'atlas-camada-densidade', 'atlas-megacidades-pontos'].forEach(idCamada => {
+          if (map.getLayer(idCamada)) {
+            map.setLayoutProperty(idCamada, 'visibility', modo === 'populacao' ? 'visible' : 'none');
+          }
+        });
 
         if (modo === 'relevo') {
           map.setTerrain({ source: 'maptiler-terrain', exaggeration: 1.8 });
@@ -3128,19 +3264,19 @@ function configurarLayoutPainelDK(tipoFicha) {
     if (el) el.textContent = txt;
   };
 
-  if (tipoFicha === 'politico') {
-    if (secPolitica) secPolitica.style.display = '';
-    if (secCultura) secCultura.style.display = '';
-    if (secRelevo) secRelevo.style.display = '';
-    if (nivelTabs) nivelTabs.style.display = 'flex';
-    celulasPoliticas.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.style.display = '';
-    });
-    setTextoSeguro('titulo-sec-politica', 'Ficha Política & Administrativa');
-    setTextoSeguro('label-capital', 'Capital');
-    setTextoSeguro('label-populacao', 'População');
-  }
+if (tipoFicha === 'populacao') {
+  if (secPolitica) secPolitica.style.display = '';
+  if (secCultura) secCultura.style.display = 'none';
+  if (secRelevo) secRelevo.style.display = 'none';
+  if (nivelTabs) nivelTabs.style.display = 'flex';
+  celulasPoliticas.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = ['cell-area', 'cell-densidade'].includes(id) ? '' : 'none';
+  });
+  setTextoSeguro('titulo-sec-politica', 'Indicadores Demográficos & Povoamento');
+  setTextoSeguro('label-capital', 'Metrópole Principal');
+  setTextoSeguro('label-populacao', 'População Total');
+}
 
   if (tipoFicha === 'fisico') {
     if (secPolitica) secPolitica.style.display = '';
@@ -3322,6 +3458,13 @@ function configurarLayoutPainelDK(tipoFicha) {
       return;
     }
 
+    if (window.modoAtualAtlas === 'populacao') {
+  configurarLayoutPainelDK('populacao');
+  renderizarNivel(nivelInicial);
+  painel.classList.add('aberto');
+  return;
+}
+  
     configurarLayoutPainelDK('politico');
     renderizarNivel(nivelInicial);
     painel.classList.add('aberto');
