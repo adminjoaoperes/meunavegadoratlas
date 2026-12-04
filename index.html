@@ -1497,22 +1497,22 @@
       }
     });
 
-// === DESTAQUE NA BUSCA E ETIQUETA INFORMATIVA NOS RÓTULOS ===
+// === DESTAQUE NA BUSCA E ETIQUETA INFORMATIVA VIA WIKIDATA ===
 const dicaRotulo = document.createElement('div');
 dicaRotulo.style.cssText = `
   position: fixed;
   pointer-events: none;
-  background: rgba(15, 23, 42, 0.94);
+  background: rgba(15, 23, 42, 0.95);
   color: #f8fafc;
-  padding: 7px 11px;
-  border-radius: 6px;
+  padding: 8px 12px;
+  border-radius: 7px;
   font-size: 12px;
   line-height: 1.45;
   z-index: 9999;
   display: none;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.35);
   border: 1px solid rgba(255,255,255,0.18);
-  max-width: 240px;
+  max-width: 260px;
 `;
 document.body.appendChild(dicaRotulo);
 
@@ -1548,7 +1548,6 @@ function limparDestaqueRegiao() {
   }
 }
 
-// Função usada EXCLUSIVAMENTE pela barra de pesquisa para destacar o território buscado
 async function destacarRegiaoPorNome(nomeRegiao, lngLat = null) {
   garantirFonteDestaque();
   const source = map.getSource('regiao-destaque');
@@ -1584,44 +1583,91 @@ async function destacarRegiaoPorNome(nomeRegiao, lngLat = null) {
   }
 }
 
-// Dicionário rápido de capitais para exibição instantânea na etiqueta ao passar o mouse
-const cacheCapitais = {};
-async function buscarCapitalDica(nomeRegiao, elementId) {
-  if (cacheCapitais[nomeRegiao] !== undefined) {
-    const el = document.getElementById(elementId);
-    if (el && cacheCapitais[nomeRegiao]) el.innerHTML = `<br><span style="color:#93c5fd">★ Capital:</span> ${cacheCapitais[nomeRegiao]}`;
-    return;
+// Consulta o Wikidata na web para obter Nome em PT, Tipo exato e Capital oficial (propriedade P36)
+const cacheWikidata = {};
+
+async function consultarDadosWebRegiao(nomeBruto, tipoInicial) {
+  if (cacheWikidata[nomeBruto]) {
+    return cacheWikidata[nomeBruto];
   }
-  cacheCapitais[nomeRegiao] = ''; // evita requisições repetidas enquanto busca
+
+  const resultadoPadrao = { nomePt: nomeBruto, tipo: tipoInicial, capital: '' };
+
   try {
-    const resp = await fetch(`https://pt.wikipedia.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&titles=${encodeURIComponent(nomeRegiao)}&redirects=1&format=json&origin=*`);
-    const json = await resp.json();
-    const pages = json.query?.pages || {};
-    const page = Object.values(pages)[0];
-    const texto = page?.revisions?.[0]?.slots?.main?.['*'] || '';
-    const match = texto.match(/\|\s*capital\s*=\s*\[\[([^\]|]+)/i);
-    if (match && match[1]) {
-      cacheCapitais[nomeRegiao] = match[1].trim();
-      const el = document.getElementById(elementId);
-      if (el) el.innerHTML = `<br><span style="color:#93c5fd">★ Capital:</span> ${cacheCapitais[nomeRegiao]}`;
+    // 1. Busca a entidade no Wikidata (aceita nome em inglês como "Beni Department" ou português)
+    const searchUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(nomeBruto)}&language=pt&uselang=pt&format=json&origin=*&limit=3`;
+    let sResp = await fetch(searchUrl);
+    let sData = await sResp.json();
+
+    // Se não achar buscando em PT, busca em EN (caso o rótulo interno esteja em inglês)
+    if (!sData.search || sData.search.length === 0) {
+      const searchEn = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(nomeBruto)}&language=en&uselang=pt&format=json&origin=*&limit=3`;
+      sResp = await fetch(searchEn);
+      sData = await sResp.json();
     }
-  } catch (_) {}
+
+    const candidato = sData.search?.[0];
+    if (!candidato) {
+      cacheWikidata[nomeBruto] = resultadoPadrao;
+      return resultadoPadrao;
+    }
+
+    const qid = candidato.id;
+    const nomeTraduzido = candidato.label || nomeBruto;
+    const desc = (candidato.description || '').toLowerCase();
+
+    // Classifica o tipo real com base na descrição oficial do Wikidata
+    let tipoReal = tipoInicial;
+    if (desc.includes('país') || desc.includes('estado soberano')) tipoReal = 'País / Território Soberano';
+    else if (desc.includes('departamento')) tipoReal = 'Departamento (Divisão Administrativa)';
+    else if (desc.includes('estado d') || desc.includes('unidade federativa')) tipoReal = 'Estado / Unidade Federativa';
+    else if (desc.includes('província')) tipoReal = 'Província';
+    else if (desc.includes('região')) tipoReal = 'Região Administrativa';
+    else if (desc.includes('município') || desc.includes('cidade') || desc.includes('capital')) tipoReal = 'Cidade / Município';
+    else if (desc.includes('oceano') || desc.includes('mar ') || desc.includes('rio ')) tipoReal = 'Corpo d\'Água';
+
+    // 2. Puxa a propriedade P36 (Capital) da entidade no Wikidata
+    const entUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qid}&props=claims&format=json&origin=*`;
+    const entResp = await fetch(entUrl);
+    const entData = await entResp.json();
+    const claims = entData.entities?.[qid]?.claims;
+
+    let capitalNome = '';
+    const capId = claims?.P36?.[0]?.mainsnak?.datavalue?.value?.id;
+
+    if (capId) {
+      const capUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${capId}&props=labels&languages=pt|en&format=json&origin=*`;
+      const capResp = await fetch(capUrl);
+      const capData = await capResp.json();
+      const labels = capData.entities?.[capId]?.labels;
+      capitalNome = labels?.pt?.value || labels?.en?.value || '';
+    }
+
+    const finalObj = { nomePt: nomeTraduzido, tipo: tipoReal, capital: capitalNome };
+    cacheWikidata[nomeBruto] = finalObj;
+    return finalObj;
+  } catch (e) {
+    cacheWikidata[nomeBruto] = resultadoPadrao;
+    return resultadoPadrao;
+  }
 }
 
-function classificarTipoRotulo(layerId, props) {
+function classificarTipoBasico(layerId, props) {
   const id = layerId.toLowerCase();
   const classe = String(props.class || props.type || '').toLowerCase();
-  if (id.includes('country') || classe === 'country') return { label: 'País / Território Soberano', temCapital: true };
-  if (id.includes('state') || id.includes('province') || classe === 'state' || classe === 'province') return { label: 'Estado / Província / Região', temCapital: true };
-  if (id.includes('continent') || classe === 'continent') return { label: 'Continente', temCapital: false };
-  if (id.includes('water') || id.includes('ocean') || id.includes('sea') || classe === 'ocean' || classe === 'sea') return { label: 'Corpo d\'Água / Oceano', temCapital: false };
-  if (classe === 'city' || id.includes('city')) return { label: 'Cidade / Metrópole', temCapital: false };
-  if (classe === 'town' || classe === 'village') return { label: 'Município / Localidade', temCapital: false };
-  return { label: 'Região / Localidade', temCapital: false };
+  if (id.includes('country') || classe === 'country') return 'País / Território Soberano';
+  if (id.includes('state') || id.includes('province') || classe === 'state' || classe === 'province') return 'Estado / Província / Departamento';
+  if (id.includes('continent') || classe === 'continent') return 'Continente';
+  if (id.includes('water') || id.includes('ocean') || id.includes('sea') || classe === 'ocean' || classe === 'sea') return 'Corpo d\'Água / Oceano';
+  if (classe === 'city' || id.includes('city')) return 'Cidade / Metrópole';
+  if (classe === 'town' || classe === 'village') return 'Município / Localidade';
+  return 'Região / Localidade';
 }
 
-// Sinalização informativa ao passar o mouse nos rótulos (Nome, Tipo e Capital)
+// Sinalização informativa ao passar o mouse nos rótulos (Nome, Tipo e Capital via Web)
 let ultimoRotuloHover = '';
+let timerHoverWeb = null;
+
 map.on('mousemove', (e) => {
   const camadasTexto = map.getStyle().layers
     .filter(l => l.type === 'symbol' && l.layout && l.layout['text-field'])
@@ -1632,22 +1678,42 @@ map.on('mousemove', (e) => {
   if (sobMouse.length > 0) {
     const feat = sobMouse[0];
     const props = feat.properties || {};
-    const nome = props['name:pt'] || props['name:latin'] || props['name:en'] || props['name'];
+    const nomeVisivel = props['name:pt'] || props['name:latin'] || props['name:en'] || props['name'];
+    const nomeConsulta = props['name:en'] || props['name'] || nomeVisivel;
 
-    if (nome) {
+    if (nomeVisivel) {
       map.getCanvas().style.cursor = 'pointer';
-      const infoTipo = classificarTipoRotulo(feat.layer.id, props);
-      const spanCapId = 'dica-cap-atual';
+      const tipoInicial = classificarTipoBasico(feat.layer.id, props);
 
-      if (ultimoRotuloHover !== nome) {
-        ultimoRotuloHover = nome;
-        dicaRotulo.innerHTML = `
-          <div style="font-weight:700; font-size:13px; color:#ffffff;">${nome}</div>
-          <div style="color:#cbd5e1; font-size:11px;">Tipo: ${infoTipo.label}</div>
-          <div id="${spanCapId}" style="font-size:11px;"></div>
-        `;
-        if (infoTipo.temCapital) {
-          buscarCapitalDica(nome, spanCapId);
+      if (ultimoRotuloHover !== nomeConsulta) {
+        ultimoRotuloHover = nomeConsulta;
+
+        // Mostra imediatamente os dados locais (ou do cache se já consultado)
+        const cached = cacheWikidata[nomeConsulta];
+        if (cached) {
+          dicaRotulo.innerHTML = `
+            <div style="font-weight:700; font-size:13px; color:#ffffff;">${cached.nomePt}</div>
+            <div style="color:#cbd5e1; font-size:11px;">Tipo: ${cached.tipo}</div>
+            ${cached.capital ? `<div style="color:#93c5fd; font-size:11px; margin-top:2px;">★ Capital: <strong>${cached.capital}</strong></div>` : ''}
+          `;
+        } else {
+          dicaRotulo.innerHTML = `
+            <div style="font-weight:700; font-size:13px; color:#ffffff;">${nomeVisivel}</div>
+            <div style="color:#cbd5e1; font-size:11px;">Tipo: ${tipoInicial}</div>
+            <div style="color:#94a3b8; font-size:10.5px; font-style:italic;">Consultando dados...</div>
+          `;
+
+          clearTimeout(timerHoverWeb);
+          timerHoverWeb = setTimeout(async () => {
+            const dadosWeb = await consultarDadosWebRegiao(nomeConsulta, tipoInicial);
+            if (ultimoRotuloHover === nomeConsulta) {
+              dicaRotulo.innerHTML = `
+                <div style="font-weight:700; font-size:13px; color:#ffffff;">${dadosWeb.nomePt}</div>
+                <div style="color:#cbd5e1; font-size:11px;">Tipo: ${dadosWeb.tipo}</div>
+                ${dadosWeb.capital ? `<div style="color:#93c5fd; font-size:11px; margin-top:2px;">★ Capital: <strong>${dadosWeb.capital}</strong></div>` : ''}
+              `;
+            }
+          }, 180);
         }
       }
 
@@ -1659,12 +1725,14 @@ map.on('mousemove', (e) => {
   }
 
   ultimoRotuloHover = '';
+  clearTimeout(timerHoverWeb);
   map.getCanvas().style.cursor = '';
   dicaRotulo.style.display = 'none';
 });
 
 map.getCanvas().addEventListener('mouseleave', () => {
   ultimoRotuloHover = '';
+  clearTimeout(timerHoverWeb);
   dicaRotulo.style.display = 'none';
 });
     
