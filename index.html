@@ -1622,123 +1622,78 @@ async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
   }
 
   try {
-    // Descobre o país onde o rótulo está para resolver desambiguações como "Espírito Santo (Brasil)" ou "Córdoba (Argentina)"
-    let paisLocal = '';
-    try {
-      const rev = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lngLat.lat}&lon=${lngLat.lng}&zoom=3&accept-language=pt&format=json`);
-      const revJson = await rev.json();
-      paisLocal = revJson?.address?.country || '';
-    } catch (_) {}
+    // BANCO 1: Nominatim Reverse (descobre país, código ISO e admin_level exato na coordenada)
+    const revUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lngLat.lat}&lon=${lngLat.lng}&zoom=${categoriaMapa === 'pais' ? 3 : 5}&accept-language=pt&format=json`;
+    const revResp = await fetch(revUrl);
+    const revData = await revResp.json();
+    const countryCode = (revData?.address?.country_code || '').toUpperCase();
 
-    // 1. Monta lista completa de títulos possíveis na Wikipédia em Português
-    const candidatosTitulo = [];
-    if (categoriaMapa === 'estado') {
-      candidatosTitulo.push(
-        `${nomeBruto} (estado)`,
-        ...(paisLocal ? [`${nomeBruto} (${paisLocal})`] : []),
-        `${nomeBruto} (província)`,
-        `${nomeBruto} (departamento)`,
-        `${nomeBruto} (região)`,
-        nomeBruto
-      );
-    } else if (categoriaMapa === 'pais') {
-      candidatosTitulo.push(`${nomeBruto} (país)`, nomeBruto);
-    } else {
-      candidatosTitulo.push(...(paisLocal ? [`${nomeBruto} (${paisLocal})`] : []), nomeBruto);
-    }
-
-    const titulosParam = candidatosTitulo.map(t => encodeURIComponent(t)).join('|');
-    const wikiUrl = `https://pt.wikipedia.org/w/api.php?action=query&prop=revisions|pageprops|description&rvprop=content&rvslots=main&ppprop=wikibase_item&titles=${titulosParam}&redirects=1&format=json&origin=*`;
-    const wResp = await fetch(wikiUrl);
-    const wData = await wResp.json();
-    let pages = Object.values(wData.query?.pages || {}).filter(p => !p.missing);
-
-    const validarPagina = (p) => {
-      const desc = (p.description || '').toLowerCase();
-      const texto = (p.revisions?.[0]?.slots?.main?.['*'] || '').toLowerCase();
-      if (categoriaMapa === 'estado') {
-        const ehCidade = desc.includes('município') || desc.includes('cidade') || desc.includes('capital do');
-        const ehDivisao = desc.includes('estado') || desc.includes('unidade federativa') || desc.includes('província') ||
-                          desc.includes('departamento') || desc.includes('região') || desc.includes('cantão') ||
-                          texto.includes('info/estado') || texto.includes('info/subdivisão');
-        return ehDivisao && !ehCidade;
-      }
-      if (categoriaMapa === 'pais') {
-        return desc.includes('país') || desc.includes('estado soberano') || texto.includes('info/país');
-      }
-      return true;
-    };
-
-    let paginaEscolhida = null;
-    for (const tituloPreferido of candidatosTitulo) {
-      const encontrada = pages.find(p => p.title.toLowerCase() === tituloPreferido.toLowerCase() && validarPagina(p));
-      if (encontrada) {
-        paginaEscolhida = encontrada;
-        break;
-      }
-    }
-
-    // 2. Plano B: se o título na Wikipédia usar outro formato (ex: "Estado de...", "Província de..."), pesquisa na Wikipédia PT
-    if (!paginaEscolhida) {
-      const queryBusca = paisLocal && categoriaMapa !== 'pais' ? `${nomeBruto} ${paisLocal}` : nomeBruto;
-      const searchWiki = await fetch(`https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(queryBusca)}&srlimit=5&format=json&origin=*`);
-      const searchJson = await searchWiki.json();
-      const titulosEncontrados = (searchJson.query?.search || []).map(s => s.title).join('|');
-
-      if (titulosEncontrados) {
-        const wResp2 = await fetch(`https://pt.wikipedia.org/w/api.php?action=query&prop=revisions|pageprops|description&rvprop=content&rvslots=main&ppprop=wikibase_item&titles=${encodeURIComponent(titulosEncontrados)}&redirects=1&format=json&origin=*`);
-        const wData2 = await wResp2.json();
-        const pages2 = Object.values(wData2.query?.pages || {}).filter(p => !p.missing);
-        paginaEscolhida = pages2.find(p => p.title.toLowerCase().includes(nomeBruto.toLowerCase()) && validarPagina(p)) || pages2.find(validarPagina);
-      }
-    }
-
-    if (paginaEscolhida) {
-      const desc = (paginaEscolhida.description || '').toLowerCase();
-      if (desc.includes('país') || desc.includes('estado soberano')) resultadoFinal.tipo = 'País / Território Soberano';
-      else if (desc.includes('unidade federativa') || desc.includes('estado d')) resultadoFinal.tipo = 'Estado / Unidade Federativa';
-      else if (desc.includes('departamento')) resultadoFinal.tipo = 'Departamento (Divisão Administrativa)';
-      else if (desc.includes('província')) resultadoFinal.tipo = 'Província';
-      else if (desc.includes('região')) resultadoFinal.tipo = 'Região Administrativa';
-
-      // Extrai a capital diretamente do QID exato vinculado a essa página (Propriedade P36 no Wikidata)
-      const qidExato = paginaEscolhida.pageprops?.wikibase_item;
-      if (qidExato) {
-        const wdUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qidExato}&props=claims&format=json&origin=*`;
-        const wdResp = await fetch(wdUrl);
-        const wdData = await wdResp.json();
-        const claimsP36 = wdData.entities?.[qidExato]?.claims?.P36 || [];
-        const claimAtual = claimsP36.find(c => c.rank === 'preferred') || claimsP36[claimsP36.length - 1];
-        const capId = claimAtual?.mainsnak?.datavalue?.value?.id;
-
-        if (capId) {
-          const capUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${capId}&props=labels&languages=pt|es|en&format=json&origin=*`;
-          const capResp = await fetch(capUrl);
-          const capData = await capResp.json();
-          const labels = capData.entities?.[capId]?.labels;
-          resultadoFinal.capital = labels?.pt?.value || labels?.es?.value || labels?.en?.value || '';
+    // BANCO 2: Se for PAÍS, consulta a API oficial REST Countries pelo código ISO (ex: BR, BO, TR)
+    if (categoriaMapa === 'pais' && countryCode) {
+      try {
+        const rcResp = await fetch(`https://restcountries.com/v3.1/alpha/${countryCode}`);
+        const rcData = await rcResp.json();
+        const paisInfo = Array.isArray(rcData) ? rcData[0] : rcData;
+        if (paisInfo?.capital?.[0]) {
+          // Traduz o nome da capital via Nominatim se necessário
+          resultadoFinal.capital = paisInfo.capital[0];
+          resultadoFinal.tipo = 'País / Território Soberano';
         }
-      }
+      } catch (_) {}
+    }
 
-      // Fallback direto na Infobox da Wikipédia se P36 não retornar nada
-      if (!resultadoFinal.capital) {
-        const wikitext = paginaEscolhida.revisions?.[0]?.slots?.main?.['*'] || '';
-        const linhaCap = wikitext.match(/\|\s*(?:capital|sede)\s*=\s*([^\n]+)/i);
-        if (linhaCap && linhaCap[1]) {
-          let limpo = linhaCap[1]
-            .replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, '')
-            .replace(/<ref[^>]*\/>/gi, '')
-            .replace(/\{\{nowrap\|([^}]+)\}\}/gi, '$1')
-            .replace(/\{\{[^}]+\}\}/g, '')
-            .replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, '$1')
-            .replace(/'''?/g, '')
-            .split(/<br\s*\/?>/i)[0]
-            .trim();
-          if (limpo && limpo.length < 60) {
-            resultadoFinal.capital = limpo;
-          }
+    // BANCO 3: Overpass API (OpenStreetMap) — consulta diretamente o centro administrativo (admin_centre) da fronteira na coordenada
+    if (!resultadoFinal.capital && (categoriaMapa === 'estado' || categoriaMapa === 'pais' || categoriaMapa === 'outro')) {
+      const adminLevelAlvo = categoriaMapa === 'pais' ? '2' : '4';
+      const overpassQuery = `
+        [out:json][timeout:6];
+        is_in(${lngLat.lat},${lngLat.lng})->.a;
+        rel(pivot.a)["boundary"="administrative"]["admin_level"="${adminLevelAlvo}"];
+        out tags;
+        node(r:"admin_centre");
+        out tags;
+      `;
+      try {
+        const ovResp = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          body: 'data=' + encodeURIComponent(overpassQuery)
+        });
+        const ovData = await ovResp.json();
+        const elementos = ovData.elements || [];
+
+        // Pega o nó marcado oficialmente como "admin_centre" (Capital do Estado/Província/País)
+        const centroAdmin = elementos.find(el => el.type === 'node' && el.tags?.name);
+        if (centroAdmin) {
+          resultadoFinal.capital = centroAdmin.tags['name:pt'] || centroAdmin.tags.name;
         }
-      }
+
+        // Atualiza o tipo exato pela tag oficial do território (ex: "Estado", "Departamento", "Província")
+        const relacao = elementos.find(el => el.type === 'relation' && el.tags);
+        if (relacao?.tags) {
+          const prefixo = relacao.tags['border_type'] || relacao.tags['designation'] || '';
+          if (prefixo.toLowerCase().includes('state') || countryCode === 'BR') resultadoFinal.tipo = 'Estado / Unidade Federativa';
+          else if (prefixo.toLowerCase().includes('department')) resultadoFinal.tipo = 'Departamento (Divisão Administrativa)';
+          else if (prefixo.toLowerCase().includes('province')) resultadoFinal.tipo = 'Província';
+        }
+      } catch (_) {}
+    }
+
+    // BANCO 4 (Backup): Wikidata SPARQL direto por coordenada e nome caso o Overpass não tenha nó admin_centre
+    if (!resultadoFinal.capital) {
+      const sparql = `
+        SELECT ?capLabel WHERE {
+          ?item rdfs:label "${nomeBruto}"@pt.
+          ?item wdt:P36 ?cap.
+          SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,es,en". }
+        } LIMIT 1
+      `;
+      try {
+        const spUrl = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`;
+        const spResp = await fetch(spUrl);
+        const spData = await spResp.json();
+        const capLabel = spData?.results?.bindings?.[0]?.capLabel?.value;
+        if (capLabel) resultadoFinal.capital = capLabel;
+      } catch (_) {}
     }
 
     cacheWikidata[chaveCache] = resultadoFinal;
