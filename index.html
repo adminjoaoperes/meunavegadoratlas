@@ -514,6 +514,23 @@
       border: 1.5px solid #0f172a;
     }
     .btn-google:hover { background: #f1f5f9; }
+    .legenda-linha {
+  display: inline-block;
+  width: 22px;
+  height: 0;
+  flex-shrink: 0;
+}
+.legenda-texto-amostra {
+  display: inline-block;
+  min-width: 26px;
+  text-align: center;
+  font-size: 10px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  flex-shrink: 0;
+}
   </style>
 </head>
 <body>
@@ -1400,11 +1417,34 @@
     });
 
     const legendasConfig = {
-      politico: {
-        titulo: 'Divisão Política & Administrativa',
-        simples: true,
-        html: 'Clique em qualquer país, estado, rio, lago ou oceano — ou use a busca acima — para ver governo atual, DDI, principais cidades e síntese enciclopédica.'
-      },
+politico: {
+  titulo: 'Convenções Políticas & Rótulos',
+  simples: false,
+  html: `
+    <div class="legenda-grupo">Divisas & Limites</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 2px solid #0003B3;"></i>Divisa Internacional</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 2px dashed #0003B3;"></i>Território em Disputa</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #FF001E;"></i>Divisa Estadual / Provincial / nível 1</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #9F0909;"></i>Divisa Regional</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #FF9D00;"></i>Divisa de região Administrativa nível 2</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #DFCC26;"></i>Divisa de região Administrativa nível 3</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px solid #FF24ED;"></i>Subdivisa de região nível 3</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.5px dashed #000000;"></i>Divisa de município</div>
+    <div class="legenda-item-row"><i class="legenda-linha" style="border-top: 1.0px dashed #C6C3C3;"></i>Divisa de vilas / bairros</div>
+
+    <div class="legenda-grupo">Rótulos</div>
+    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:900; color:#0003B3;">PAÍS</span>País Soberano</div>
+    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#BD0016;">REGIÃO</span>Agrupamento regional</div>
+    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#FF001E;">ESTADO</span>Estado / Província / região de nível 1</div>
+    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#FF8A05;">REGIÃO</span>Região Administrativa nível 2</div>
+    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#FAF200;">REGIÃO</span>Região Administrativa nível 3</div>
+    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:700; color:#004AB3;">● Capital</span>Capital Nacional</div>
+    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:700; color:#FF0004;">● Capital</span>Capital Estadual / Provincial</div>
+    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:700; color:#E07A06;">● Capital</span>Capital Região Administrativa nível 2</div>
+    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:700; color:#FFF705;">● Capital</span>Capital Região Administrativa nível 3</div>
+    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:600; color:#000000;">Cidade</span>Cidade / Município</div>
+    <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:600; color:#787373;">Bairro</span>Bairros, Vilas, Subprefeituras</div>  `
+},
       relevo: {
         titulo: 'Relevo Físico 3D & Geomorfologia',
         simples: false,
