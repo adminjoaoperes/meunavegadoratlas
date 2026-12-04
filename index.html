@@ -1674,7 +1674,12 @@
     type: 'FeatureCollection',
     features: regioes.map(r => ({
       type: 'Feature',
-      properties: { corClima: coresClima[r.clima], corVeg: coresVegetacao[r.veg] },
+      properties: {
+        clima: r.clima,
+        veg: r.veg,
+        corClima: coresClima[r.clima],
+        corVeg: coresVegetacao[r.veg]
+      },
       geometry: { type: 'Polygon', coordinates: suavizarFaixaGlobal(r.coords) }
     }))
   };
@@ -2906,37 +2911,37 @@ const dicionarioClimasDK = {
     resumoDK: 'Regime térmico constantemente elevado (25 °C a 28 °C) com amplitude térmica anual mínima e chuvas abundantes bem distribuídas ao longo de todo o ano (> 2.000 mm/ano) devido à convergência dos ventos alísios.',
     detalhe: 'Temperatura média: 26 °C • Pluviosidade: > 2.000 mm/ano • Sem estação seca definida'
   },
-  'tropical chuvoso': {
+  'trop_chuvoso': {
     titulo: 'Tropical chuvoso (Clima Cálido)',
     wikiTitulo: 'Clima tropical',
     resumoDK: 'Clima megatérmico caracterizado por temperaturas médias mensais superiores a 18 °C e elevados índices pluviométricos concentrados no verão, influenciados por sistemas de monções e massas oceânicas úmidas.',
     detalhe: 'Temperatura média: 24–27 °C • Pluviosidade: 1.500–2.500 mm/ano • Verões muito úmidos'
   },
-  'tropical seco': {
+  'trop_seco': {
     titulo: 'Tropical seco (Clima Cálido)',
     wikiTitulo: 'Clima tropical de savana',
     resumoDK: 'Alternância marcada entre uma estação chuvosa no verão e um período seco prolongado no inverno, mantendo temperaturas médias elevadas durante todo o ano e grande variação hídrica sazonal.',
     detalhe: 'Temperatura média: 22–28 °C • Pluviosidade: 700–1.500 mm/ano • Estação seca pronunciada'
   },
-  'desértico': {
+  'desertico': {
     titulo: 'Desértico (Clima Árido)',
     wikiTitulo: 'Clima árido',
     resumoDK: 'Precipitação anual extremamente escassa (inferior a 250 mm), com evaporação potencial muito superior às chuvas, céu limpo e forte amplitude térmica diária entre o dia escaldante e a noite fria.',
     detalhe: 'Pluviosidade: < 250 mm/ano • Forte amplitude térmica diária • Baixíssima umidade'
   },
-  'mediterrâneo': {
+  'mediterraneo': {
     titulo: 'Mediterrâneo (Clima Temperado)',
     wikiTitulo: 'Clima mediterrânico',
     resumoDK: 'Caracterizado por verões quentes e secos (sob influência de altas pressões subtropicais) e invernos amenos e chuvosos, ocorrendo nas fachadas ocidentais dos continentes entre 30° e 45° de latitude.',
     detalhe: 'Verões quentes e secos • Invernos amenos e úmidos • Pluviosidade: 400–800 mm/ano'
   },
-  'oceânico': {
+  'oceanico': {
     titulo: 'Oceânico (Clima Temperado)',
     wikiTitulo: 'Clima oceânico',
     resumoDK: 'Regulado pela proximidade marítima e pelos ventos de oeste, apresenta verões frescos, invernos relativamente suaves, baixa amplitude térmica anual e precipitação distribuída por todas as estações.',
     detalhe: 'Amplitude térmica moderada • Chuvas bem distribuídas • Influência marítima constante'
   },
-  'subtropical úmido': {
+  'subtropical': {
     titulo: 'Subtropical úmido (Clima Temperado)',
     wikiTitulo: 'Clima subtropical úmido',
     resumoDK: 'Ocorre nas fachadas orientais dos continentes entre 25° e 35° de latitude, combinando verões quentes e chuvosos com invernos frescos a frios, sujeitos a incursões de massas polares.',
@@ -2954,7 +2959,7 @@ const dicionarioClimasDK = {
     resumoDK: 'Temperaturas médias inferiores a 10 °C mesmo no mês mais quente do ano, com invernos longos, noites polares, solo permanentemente congelado (permafrost) e precipitação escassa em forma de neve.',
     detalhe: 'Mês mais quente < 10 °C • Permafrost e calotas de gelo • Baixa precipitação nival'
   },
-  'alta montanha': {
+  'montanha': {
     titulo: 'Alta montanha (Clima Frio de Altitude)',
     wikiTitulo: 'Clima de montanha',
     resumoDK: 'Determinado pelo gradiente térmico vertical (queda de ~0,6 °C a cada 100 m de altitude), apresentando baixas temperaturas anuais, intensa radiação solar, ventos fortes e neves eternas nos cumes.',
@@ -2963,28 +2968,78 @@ const dicionarioClimasDK = {
 };
 
 const dicionarioVegetacaoDK = {
-  'floresta equatorial': { titulo: 'Floresta Equatorial / Tropical Pluvial', wikiTitulo: 'Floresta tropical pluvial', detalhe: 'Dossel denso e perenifólio • Máxima biodiversidade terrestre • Estratos arbóreos múltiplos' },
-  'floresta tropical': { titulo: 'Floresta Tropical', wikiTitulo: 'Floresta tropical', detalhe: 'Formação arbórea densa de latitudes intertropicais com alta biomassa' },
-  'savana': { titulo: 'Savana / Cerrado', wikiTitulo: 'Savana', detalhe: 'Estrato herbáceo contínuo com árvores esparsas de casca espessa adaptadas ao fogo sazonal' },
-  'estepe': { titulo: 'Estepe / Pradaria', wikiTitulo: 'Estepe', detalhe: 'Formação herbácea aberta em regiões semiáridas ou continentais temperadas' },
-  'deserto': { titulo: 'Vegetação Desértica / Xerófita', wikiTitulo: 'Deserto', detalhe: 'Plantas suculentas e espinhosas espaçadas adaptadas à escassez hídrica extrema' },
-  'mediterrânea': { titulo: 'Vegetação Mediterrânea (Maquis / Garrigue)', wikiTitulo: 'Bosque mediterrânico', detalhe: 'Arbustos esclerófilos de folhas pequenas e duras resistentes à seca estival' },
-  'floresta temperada': { titulo: 'Floresta Temperada Caducifólia / Mista', wikiTitulo: 'Floresta temperada', detalhe: 'Árvores decíduas que perdem as folhas no outono para suportar o frio invernal' },
-  'taiga': { titulo: 'Taiga / Floresta Boreal de Coníferas', wikiTitulo: 'Taiga', detalhe: 'Coníferas perenifólias (pinheiros, abetos) adaptadas a invernos longos e solos ácidos' },
-  'tundra': { titulo: 'Tundra Ártica / Alpina', wikiTitulo: 'Tundra', detalhe: 'Musgos, líquens e arbustos rasteiros sobre solo congelado (permafrost) sem árvores' },
-  'montanha': { titulo: 'Vegetação de Alta Montanha', wikiTitulo: 'Prado alpino', detalhe: 'Zoneamento altitudinal com prados alpinos acima da linha das árvores' }
+  'tropical': {
+    titulo: 'Floresta Tropical / Equatorial',
+    wikiTitulo: 'Floresta tropical pluvial',
+    resumoDK: 'Formação arbórea densa, estratificada e perenifólia de latitudes intertropicais, detentora da maior biodiversidade terrestre e elevada produtividade primária.',
+    detalhe: 'Dossel denso e perenifólio • Máxima biodiversidade terrestre • Estratos arbóreos múltiplos'
+  },
+  'savana': {
+    titulo: 'Savana / Cerrado',
+    wikiTitulo: 'Savana',
+    resumoDK: 'Bioma tropical caracterizado por um estrato herbáceo contínuo pontuado por árvores e arbustos esparsos de casca espessa e raízes profundas, adaptado à sazonalidade hídrica.',
+    detalhe: 'Estrato herbáceo contínuo • Árvores de casca suberosa • Adaptada ao fogo sazonal'
+  },
+  'estepe': {
+    titulo: 'Estepe / Pradaria',
+    wikiTitulo: 'Estepe',
+    resumoDK: 'Formação vegetal aberta dominada por gramíneas baixas e arbustos xerófilos em regiões semiáridas ou continentais temperadas com déficit hídrico sazonal.',
+    detalhe: 'Predomínio de gramíneas • Clima semiárido ou continental seco • Solos férteis'
+  },
+  'deserto': {
+    titulo: 'Vegetação Desértica / Xerófita',
+    wikiTitulo: 'Deserto',
+    resumoDK: 'Cobertura vegetal muito esparsa composta por plantas suculentas, cactáceas e arbustos espinhosos altamente especializados na retenção de água e redução da transpiração.',
+    detalhe: 'Plantas suculentas e espinhosas • Escassez hídrica extrema • Raízes superficiais extensas'
+  },
+  'mediterranea': {
+    titulo: 'Vegetação Mediterrânea (Maquis / Garrigue)',
+    wikiTitulo: 'Bosque mediterrânico',
+    resumoDK: 'Formação arbustiva e arbórea esclerófila adaptada aos verões quentes e secos, com folhas pequenas, coriáceas e cerosas para evitar a perda de umidade.',
+    detalhe: 'Arbustos esclerófilos • Folhas pequenas e duras • Resistente à seca estival'
+  },
+  'temperada': {
+    titulo: 'Floresta Temperada Caducifólia / Mista',
+    wikiTitulo: 'Floresta temperada',
+    resumoDK: 'Floresta das latitudes médias dominada por árvores decíduas (como carvalhos, faias e bordos) que perdem suas folhas no outono para reduzir o gasto energético durante o inverno.',
+    detalhe: 'Árvores caducifólias • Quatro estações bem definidas • Solo rico em húmus'
+  },
+  'coniferas': {
+    titulo: 'Taiga / Floresta Boreal de Coníferas',
+    wikiTitulo: 'Taiga',
+    resumoDK: 'Vasto cinturão florestal subártico composto por coníferas perenifólias (pinheiros, abetos, lariços) de folhas aciculadas e copa cônica adaptadas ao peso da neve.',
+    detalhe: 'Coníferas perenifólias • Folhas em forma de agulha • Invernos longos e rigorosos'
+  },
+  'tundra': {
+    titulo: 'Tundra Ártica / Polar',
+    wikiTitulo: 'Tundra',
+    resumoDK: 'Bioma sem árvores das altas latitudes onde o subsolo permanece congelado (permafrost), permitindo apenas o crescimento de musgos, líquens, ciperáceas e arbustos anões no curto degelo.',
+    detalhe: 'Musgos, líquens e arbustos rasteiros • Solo com permafrost • Ausência de árvores'
+  },
+  'montanha': {
+    titulo: 'Vegetação de Alta Montanha',
+    wikiTitulo: 'Prado alpino',
+    resumoDK: 'Vegetação organizada em andares altitudinais que culmina em prados alpinos, almofadas vegetais e líquens acima do limite climático das árvores.',
+    detalhe: 'Zoneamento altitudinal • Prados alpinos • Adaptada ao frio intenso e ventos fortes'
+  }
 };
 
-function pontoNoPoligono(lng, lat, ring) {
-  let dentro = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0], yi = ring[i][1];
-    const xj = ring[j][0], yj = ring[j][1];
-    const intersecta = ((yi > lat) !== (yj > lat)) &&
-      (lng < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-12) + xi);
-    if (intersecta) dentro = !dentro;
+function resolverTemaDoPoligono(modoAtivo, lng, lat) {
+  const props = obterPropriedadesExatasNoPonto(lng, lat) || window._feicaoTematicaAtual;
+
+  if (modoAtivo === 'clima') {
+    const chave = props?.clima;
+    if (chave && dicionarioClimasDK[chave]) {
+      return dicionarioClimasDK[chave];
+    }
+    return dicionarioClimasDK['oceanico'];
   }
-  return dentro;
+
+  const chaveVeg = props?.veg;
+  if (chaveVeg && dicionarioVegetacaoDK[chaveVeg]) {
+    return dicionarioVegetacaoDK[chaveVeg];
+  }
+  return dicionarioVegetacaoDK['temperada'];
 }
 
 function obterPropriedadesExatasNoPonto(lng, lat) {
