@@ -841,10 +841,28 @@
           <div class="dk-cell full">
             <span class="dk-label" id="label-altitude">Altitude Real no Ponto Clicado</span>
             <span class="dk-value dk-mono" id="info-altitude">—</span>
+            <div id="dk-perfil-altimetrico" style="margin-top: 8px; width: 100%;"></div>
           </div>
         </div>
       </div>
 
+      <!-- BLOCO 4: CLIMOGRAMA EDITORIAL DK -->
+        <div class="dk-section" style="border-top: 3px solid #0284c7;">
+          <div class="dk-section-title">
+            <span>Clima & Regime Pluviométrico</span>
+            <span>🌡️</span>
+          </div>
+          <div id="dk-climograma-box" style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <span style="font-size:10px; font-weight:700; text-transform:uppercase; color:#334155; letter-spacing:0.04em;">Climograma Anual (Médias Mensais)</span>
+              <span id="dk-climograma-legenda" style="font-size:9.5px; color:#64748b;">🔴 Temp (°C) • 🔵 Chuva (mm)</span>
+            </div>
+            <div id="dk-climograma-svg" style="width:100%; min-height:95px; display:flex; align-items:center; justify-content:center; font-size:11px; color:#64748b;">
+              Aguardando coordenadas...
+            </div>
+          </div>
+        </div>
+      
       <!-- RESUMO ENCICLOPÉDICO -->
       <div class="wiki-box">
         <span class="wiki-tag">Síntese Enciclopédica</span>
@@ -2705,6 +2723,150 @@ map.getCanvas().addEventListener('mouseleave', () => {
       if (marcadorAtual) { marcadorAtual.remove(); marcadorAtual = null; }
     });
 
+    // === INFOGRÁFICO DK 1: PERFIL ALTIMÉTRICO HIPSOMÉTRICO ===
+function renderizarPerfilAltimetrico(altitude) {
+  const box = document.getElementById('dk-perfil-altimetrico');
+  if (!box) return;
+  if (altitude === null || altitude === undefined || isNaN(altitude)) {
+    box.innerHTML = '';
+    return;
+  }
+
+  const alt = Math.round(altitude);
+  const maxEscala = Math.max(6000, alt + 500);
+  const pct = Math.min(100, Math.max(0, (alt / maxEscala) * 100));
+
+  // Faixa hipsométrica clássica DK
+  let faixaNome = 'Planície / Baixada (0–200 m)';
+  let corPonto = '#16a34a';
+  if (alt > 4000) { faixaNome = 'Alta Montanha / Glacial (> 4.000 m)'; corPonto = '#475569'; }
+  else if (alt > 2000) { faixaNome = 'Cordilheira / Montanha (2.000–4.000 m)'; corPonto = '#92400e'; }
+  else if (alt > 500) { faixaNome = 'Planalto / Serra (500–2.000 m)'; corPonto = '#d97706'; }
+  else if (alt > 200) { faixaNome = 'Colinas / Depressão Alta (200–500 m)'; corPonto = '#eab308'; }
+  else if (alt < 0) { faixaNome = 'Depressão Absoluta (< 0 m)'; corPonto = '#0284c7'; }
+
+  box.innerHTML = `
+    <svg viewBox="0 0 300 46" width="100%" height="46" style="display:block;">
+      <defs>
+        <linearGradient id="dkHipsoGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#4ade80"/>
+          <stop offset="15%" stop-color="#facc15"/>
+          <stop offset="45%" stop-color="#d97706"/>
+          <stop offset="75%" stop-color="#78350f"/>
+          <stop offset="100%" stop-color="#e2e8f0"/>
+        </linearGradient>
+      </defs>
+      <!-- Barra hipsométrica de referência (0 m até 6.000 m / Everest) -->
+      <rect x="6" y="18" width="288" height="10" rx="3" fill="url(#dkHipsoGrad)" stroke="#64748b" stroke-width="0.8"/>
+      <!-- Marcas de escala -->
+      <line x1="6" y1="15" x2="6" y2="31" stroke="#0f172a" stroke-width="1"/>
+      <line x1="102" y1="18" x2="102" y2="28" stroke="#ffffff" stroke-width="0.8" stroke-dasharray="2,1"/>
+      <line x1="198" y1="18" x2="198" y2="28" stroke="#ffffff" stroke-width="0.8" stroke-dasharray="2,1"/>
+      <line x1="294" y1="15" x2="294" y2="31" stroke="#0f172a" stroke-width="1"/>
+      <!-- Marcador da altitude atual -->
+      <polygon points="${6 + (pct * 2.88)},16 ${2 + (pct * 2.88)},7 ${10 + (pct * 2.88)},7" fill="${corPonto}" stroke="#0f172a" stroke-width="0.8"/>
+      <text x="6" y="41" font-size="8.5" font-family="Inter, monospace" fill="#475569">0 m</text>
+      <text x="102" y="41" text-anchor="middle" font-size="8.5" font-family="Inter, monospace" fill="#475569">2.000 m</text>
+      <text x="198" y="41" text-anchor="middle" font-size="8.5" font-family="Inter, monospace" fill="#475569">4.000 m</text>
+      <text x="294" y="41" text-anchor="end" font-size="8.5" font-family="Inter, monospace" fill="#475569">${maxEscala.toLocaleString('pt-BR')} m</text>
+    </svg>
+    <div style="font-size:10.5px; color:#334155; font-weight:600; margin-top:2px;">Faixa hipsométrica: ${faixaNome}</div>
+  `;
+}
+
+// === INFOGRÁFICO DK 2: MINI-CLIMOGRAMA DE 12 MESES (OPEN-METEO) ===
+async function carregarClimogramaDK(lat, lng) {
+  const container = document.getElementById('dk-climograma-svg');
+  if (!container) return;
+  container.innerHTML = 'Calculando normais climatológicas (12 meses)...';
+
+  try {
+    // Busca médias mensais do último ano completo (2025) na API gratuita Open-Meteo Archive
+    const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(3)}&longitude=${lng.toFixed(3)}&start_date=2025-01-01&end_date=2025-12-31&daily=temperature_2m_mean,precipitation_sum&timezone=auto`;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error('Falha Open-Meteo');
+    const dados = await resp.json();
+
+    const datas = dados?.daily?.time || [];
+    const temps = dados?.daily?.temperature_2m_mean || [];
+    const chuvas = dados?.daily?.precipitation_sum || [];
+
+    if (!datas.length) {
+      container.innerHTML = 'Dados climáticos indisponíveis para este ponto.';
+      return;
+    }
+
+    const somaTemp = Array(12).fill(0);
+    const contTemp = Array(12).fill(0);
+    const somaChuva = Array(12).fill(0);
+
+    for (let i = 0; i < datas.length; i++) {
+      const mes = parseInt(datas[i].split('-')[1], 10) - 1;
+      if (mes >= 0 && mes < 12) {
+        if (temps[i] !== null && temps[i] !== undefined) {
+          somaTemp[mes] += temps[i];
+          contTemp[mes]++;
+        }
+        if (chuvas[i] !== null && chuvas[i] !== undefined) {
+          somaChuva[mes] += chuvas[i];
+        }
+      }
+    }
+
+    const medTemp = somaTemp.map((s, m) => contTemp[m] ? +(s / contTemp[m]).toFixed(1) : 0);
+    const maxChuva = Math.max(150, ...somaChuva);
+    const minT = Math.min(-5, ...medTemp);
+    const maxT = Math.max(35, ...medTemp);
+    const meses = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+    const W = 290, H = 96, padL = 22, padR = 24, padT = 10, padB = 16;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const colW = plotW / 12;
+
+    let barrasSvg = '';
+    let pontosLinha = [];
+
+    for (let m = 0; m < 12; m++) {
+      const xCentro = padL + m * colW + colW / 2;
+      const hChuva = Math.max(1, (somaChuva[m] / maxChuva) * plotH);
+      const yChuva = padT + plotH - hChuva;
+
+      barrasSvg += `<rect x="${xCentro - colW * 0.32}" y="${yChuva}" width="${colW * 0.64}" height="${hChuva}" fill="#3b82f6" opacity="0.72" rx="1"/>`;
+      barrasSvg += `<text x="${xCentro}" y="${H - 4}" text-anchor="middle" font-size="8.5" font-family="Inter, sans-serif" font-weight="600" fill="#475569">${meses[m]}</text>`;
+
+      const normT = (medTemp[m] - minT) / (maxT - minT || 1);
+      const yTemp = padT + plotH - (normT * plotH);
+      pontosLinha.push(`${xCentro},${yTemp.toFixed(1)}`);
+    }
+
+    const polilinha = `<polyline fill="none" stroke="#dc2626" stroke-width="2" points="${pontosLinha.join(' ')}"/>`;
+    const bolinhas = pontosLinha.map(pt => {
+      const [cx, cy] = pt.split(',');
+      return `<circle cx="${cx}" cy="${cy}" r="2.2" fill="#dc2626" stroke="#ffffff" stroke-width="0.7"/>`;
+    }).join('');
+
+    container.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="display:block;">
+        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#94a3b8" stroke-width="0.8"/>
+        <line x1="${W - padR}" y1="${padT}" x2="${W - padR}" y2="${padT + plotH}" stroke="#94a3b8" stroke-width="0.8"/>
+        <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#64748b" stroke-width="1"/>
+        <!-- Eixo esquerdo (°C) -->
+        <text x="${padL - 3}" y="${padT + 6}" text-anchor="end" font-size="7.5" fill="#dc2626" font-weight="700">${Math.round(maxT)}°</text>
+        <text x="${padL - 3}" y="${padT + plotH}" text-anchor="end" font-size="7.5" fill="#dc2626" font-weight="700">${Math.round(minT)}°</text>
+        <!-- Eixo direito (mm) -->
+        <text x="${W - padR + 3}" y="${padT + 6}" text-anchor="start" font-size="7.5" fill="#2563eb" font-weight="700">${Math.round(maxChuva)}</text>
+        <text x="${W - padR + 3}" y="${padT + plotH}" text-anchor="start" font-size="7.5" fill="#2563eb" font-weight="700">0</text>
+        ${barrasSvg}
+        ${polilinha}
+        ${bolinhas}
+      </svg>
+    `;
+  } catch (e) {
+    container.innerHTML = 'Climograma indisponível offline.';
+  }
+}
+    
     // Função unificada que inspeciona qualquer coordenada (usada tanto pelo Clique no Mapa quanto pela Busca)
     async function inspecionarCoordenada(lng, lat, zoomForcado = null) {
       if (marcadorAtual) marcadorAtual.remove();
@@ -2731,6 +2893,7 @@ map.getCanvas().addEventListener('mouseleave', () => {
           const feicaoMarinha = features.find(f => (f.place_type || []).some(t => ['marine', 'water', 'sea', 'ocean', 'lake'].includes(t))) || features[0];
           const nomeRetornado = feicaoMarinha ? (feicaoMarinha.text_pt || feicaoMarinha.text || '') : '';
           const infoAgua = identificarMassaDeAgua(lat, lng, nomeRetornado);
+          renderizarPerfilAltimetrico(0); carregarClimogramaDK(lat, lng);
 
           document.getElementById('nivel-tabs').style.display = 'none';
           document.getElementById('titulo-regiao').textContent = infoAgua.nome;
@@ -2761,6 +2924,9 @@ map.getCanvas().addEventListener('mouseleave', () => {
         analisarGeomorfologiaENatureza(lat, lng, altitudeReal);
         analisarClimaEBioma(lat, lng, altitudeReal);
 
+        renderizarPerfilAltimetrico(altitudeReal);
+        carregarClimogramaDK(lat, lng);
+        
         let cidade = '', county = '', subregion = '', region = '', pais = '', countryCode = '';
         for (const item of features) {
           const tipos = item.place_type || [];
