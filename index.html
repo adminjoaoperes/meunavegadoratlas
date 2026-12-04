@@ -672,8 +672,34 @@
       <button class="btn-camada" data-modo="clima">🌡️ Climas Mundiais</button>
       <button class="btn-camada" data-modo="vegetacao">🌿 Tipos de Vegetação</button>
       <button class="btn-camada" data-modo="populacao">👥 População</button>
+      <button class="btn-ferramenta" id="btn-regua-dk" title="Medir distância geodésica entre dois pontos">📏 Régua (km)</button>
+      <button class="btn-ferramenta" id="btn-indice-dk" title="Índice Remissivo de Acidentes Geográficos">🧭 Índice do Atlas</button>
     </div>
 
+    <!-- Cartão Flutuante da Régua Cartográfica -->
+<div id="dk-regua-card" style="display:none; position:fixed; top:115px; left:16px; background:rgba(255,255,255,0.96); border:1px solid #94a3b8; border-left:4px solid #dc2626; border-radius:6px; padding:10px 12px; z-index:950; box-shadow:0 4px 12px rgba(15,23,42,0.18); font-family:'Inter',sans-serif; max-width:270px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+    <span style="font-size:11px; font-weight:800; text-transform:uppercase; color:#991b1b; letter-spacing:0.04em;">📏 Régua Geodésica DK</span>
+    <button id="btn-fechar-regua" style="background:none; border:none; font-weight:700; cursor:pointer; color:#64748b;">✕</button>
+  </div>
+  <div id="dk-regua-texto" style="font-size:12px; color:#1e293b; line-height:1.4;">Clique no <strong>Ponto A</strong> no mapa para iniciar a medição.</div>
+</div>
+
+<!-- Modal do Índice Remissivo (Gazeteer) -->
+<div id="dk-indice-modal" style="display:none; position:fixed; top:115px; left:16px; width:310px; max-height:68vh; background:#ffffff; border:1px solid #94a3b8; border-top:4px solid #1e3a8a; border-radius:8px; box-shadow:0 10px 25px rgba(15,23,42,0.25); z-index:960; font-family:'Inter',sans-serif; flex-direction:column; overflow:hidden;">
+  <div style="padding:10px 12px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">
+    <span style="font-size:12px; font-weight:800; color:#1e3a8a; text-transform:uppercase; letter-spacing:0.04em;">🧭 Índice Geográfico do Atlas</span>
+    <button id="btn-fechar-indice" style="background:none; border:none; font-size:14px; font-weight:700; cursor:pointer; color:#64748b;">✕</button>
+  </div>
+  <div style="padding:8px 10px; border-bottom:1px solid #e2e8f0; display:flex; gap:4px; flex-wrap:wrap;">
+    <button class="dk-filtro-idx ativo" data-cat="todos" style="font-size:10.5px; padding:3px 7px; border-radius:4px; border:1px solid #cbd5e1; background:#1e3a8a; color:#fff; cursor:pointer;">Todos</button>
+    <button class="dk-filtro-idx" data-cat="montanha" style="font-size:10.5px; padding:3px 7px; border-radius:4px; border:1px solid #cbd5e1; background:#f1f5f9; color:#334155; cursor:pointer;">⛰️ Relevos</button>
+    <button class="dk-filtro-idx" data-cat="agua" style="font-size:10.5px; padding:3px 7px; border-radius:4px; border:1px solid #cbd5e1; background:#f1f5f9; color:#334155; cursor:pointer;">🌊 Rios & Lagos</button>
+    <button class="dk-filtro-idx" data-cat="deserto" style="font-size:10.5px; padding:3px 7px; border-radius:4px; border:1px solid #cbd5e1; background:#f1f5f9; color:#334155; cursor:pointer;">🏜️ Desertos</button>
+  </div>
+  <div id="dk-indice-lista" style="overflow-y:auto; padding:6px; display:flex; flex-direction:column; gap:4px;"></div>
+</div>
+    
     <!-- Campo de Busca Geográfica -->
     <div class="search-wrapper">
       <div class="search-box">
@@ -2974,8 +3000,128 @@ async function carregarClimogramaDK(lat, lng) {
         document.getElementById('subtitulo-pais').textContent = 'Não foi possível consultar os dados.';
       }
     }
+// === ETAPA 4A: RÉGUA CARTOGRÁFICA GEODÉSICA ===
+let modoReguaAtivo = false;
+let pontosRegua = [];
+let marcadoresRegua = [];
 
+function calcularDistanciaKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon / 2) ** 2;
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function limparRegua() {
+  pontosRegua = [];
+  marcadoresRegua.forEach(m => m.remove());
+  marcadoresRegua = [];
+  if (map.getSource('dk-regua-linha')) {
+    map.getSource('dk-regua-linha').setData({ type: 'FeatureCollection', features: [] });
+  }
+}
+
+document.getElementById('btn-regua-dk')?.addEventListener('click', () => {
+  modoReguaAtivo = !modoReguaAtivo;
+  const card = document.getElementById('dk-regua-card');
+  const txt = document.getElementById('dk-regua-texto');
+  limparRegua();
+  if (modoReguaAtivo) {
+    card.style.display = 'block';
+    txt.innerHTML = 'Clique no <strong>Ponto A</strong> no mapa para iniciar a medição.';
+  } else {
+    card.style.display = 'none';
+  }
+});
+
+document.getElementById('btn-fechar-regua')?.addEventListener('click', () => {
+  modoReguaAtivo = false;
+  limparRegua();
+  document.getElementById('dk-regua-card').style.display = 'none';
+});
+
+// === ETAPA 4B: ÍNDICE REMISSIVO DO ATLAS (GAZETEER) ===
+const indiceGeograficoDK = [
+  { nome: 'Cordilheira dos Andes', cat: 'montanha', detalhe: 'América do Sul • Extensão ~7.000 km', coords: [-70.01, -32.65], zoom: 4.5 },
+  { nome: 'Cordilheira do Himalaia (Everest)', cat: 'montanha', detalhe: 'Ásia • Ponto culminante: 8.849 m', coords: [86.925, 27.988], zoom: 6 },
+  { nome: 'Alpes Europeus (Monte Branco)', cat: 'montanha', detalhe: 'Europa • Ponto culminante: 4.808 m', coords: [6.865, 45.832], zoom: 6 },
+  { nome: 'Montanhas Rochosas', cat: 'montanha', detalhe: 'América do Norte • Extensão ~4.800 km', coords: [-115.5, 51.4], zoom: 4.5 },
+  { nome: 'Monte Kilimanjaro', cat: 'montanha', detalhe: 'Tanzânia (África) • 5.895 m', coords: [37.355, -3.067], zoom: 7 },
+  { nome: 'Bacia e Rio Amazonas', cat: 'agua', detalhe: 'América do Sul • Maior volume hídrico mundial', coords: [-60.02, -3.13], zoom: 5 },
+  { nome: 'Rio Nilo', cat: 'agua', detalhe: 'Nordeste de África • Extensão ~6.650 km', coords: [31.23, 30.04], zoom: 5 },
+  { nome: 'Lago Baikal', cat: 'agua', detalhe: 'Sibéria (Rússia) • Lago mais profundo (1.642 m)', coords: [108.16, 53.55], zoom: 6 },
+  { nome: 'Mar Cáspio', cat: 'agua', detalhe: 'Eurásia • Maior massa de água interior', coords: [51.0, 41.5], zoom: 5 },
+  { nome: 'Deserto do Saara', cat: 'deserto', detalhe: 'Norte de África • ~9.200.000 km²', coords: [13.0, 23.5], zoom: 4 },
+  { nome: 'Deserto do Atacama', cat: 'deserto', detalhe: 'Chile • Deserto não-polar mais árido', coords: [-69.25, -23.86], zoom: 6 },
+  { nome: 'Deserto de Gobi', cat: 'deserto', detalhe: 'Mongólia / China • Planalto árido asiático', coords: [103.4, 42.5], zoom: 5 }
+];
+
+function renderizarIndiceDK(filtro = 'todos') {
+  const lista = document.getElementById('dk-indice-lista');
+  if (!lista) return;
+  lista.innerHTML = '';
+  const itens = filtro === 'todos' ? indiceGeograficoDK : indiceGeograficoDK.filter(i => i.cat === filtro);
+  itens.forEach(item => {
+    const btn = document.createElement('button');
+    btn.style.cssText = 'text-align:left; background:#f8fafc; border:1px solid #e2e8f0; border-radius:5px; padding:6px 8px; cursor:pointer; display:flex; flex-direction:column;';
+    btn.innerHTML = `<span style="font-size:12px; font-weight:700; color:#0f172a;">${item.nome}</span><span style="font-size:10.5px; color:#64748b;">${item.detalhe}</span>`;
+    btn.addEventListener('click', () => {
+      document.getElementById('dk-indice-modal').style.display = 'none';
+      map.flyTo({ center: item.coords, zoom: item.zoom, speed: 1.4 });
+      inspecionarCoordenada(item.coords[0], item.coords[1]);
+    });
+    lista.appendChild(btn);
+  });
+}
+
+document.getElementById('btn-indice-dk')?.addEventListener('click', () => {
+  const modal = document.getElementById('dk-indice-modal');
+  const aberto = modal.style.display === 'flex';
+  modal.style.display = aberto ? 'none' : 'flex';
+  if (!aberto) renderizarIndiceDK('todos');
+});
+
+document.getElementById('btn-fechar-indice')?.addEventListener('click', () => {
+  document.getElementById('dk-indice-modal').style.display = 'none';
+});
+
+document.querySelectorAll('.dk-filtro-idx').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.dk-filtro-idx').forEach(b => { b.style.background = '#f1f5f9'; b.style.color = '#334155'; });
+    btn.style.background = '#1e3a8a';
+    btn.style.color = '#fff';
+    renderizarIndiceDK(btn.dataset.cat);
+  });
+});
+    
     map.on('click', (e) => {
+      if (modoReguaAtivo) {
+    const { lng, lat } = e.lngLat;
+    if (pontosRegua.length >= 2) limparRegua();
+    pontosRegua.push([lng, lat]);
+    const mk = new maptilersdk.Marker({ color: pontosRegua.length === 1 ? '#1e3a8a' : '#dc2626' })
+      .setLngLat([lng, lat]).addTo(map);
+    marcadoresRegua.push(mk);
+
+    const txt = document.getElementById('dk-regua-texto');
+    if (pontosRegua.length === 1) {
+      txt.innerHTML = `<strong>Ponto A:</strong> ${lat.toFixed(2)}°, ${lng.toFixed(2)}°<br>Clique agora no <strong>Ponto B</strong>.`;
+    } else {
+      const dist = calcularDistanciaKm(pontosRegua[0][1], pontosRegua[0][0], lat, lng);
+      txt.innerHTML = `<strong>Distância Geodésica:</strong><br><span style="font-size:16px; font-weight:800; color:#dc2626;">${dist.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km</span><br><span style="font-size:10.5px; color:#64748b;">Clique noutro ponto para nova medição.</span>`;
+      const geo = { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: pontosRegua } }] };
+      if (map.getSource('dk-regua-linha')) {
+        map.getSource('dk-regua-linha').setData(geo);
+      } else {
+        map.addSource('dk-regua-linha', { type: 'geojson', data: geo });
+        map.addLayer({ id: 'dk-regua-linha-layer', type: 'line', source: 'dk-regua-linha', paint: { 'line-color': '#dc2626', 'line-width': 2.5, 'line-dasharray': [3, 2] } });
+      }
+    }
+    return;
+  }
       limparDestaqueRegiao()
       const { lng, lat } = e.lngLat;
       inspecionarCoordenada(lng, lat);
