@@ -18,44 +18,45 @@
     #map { width: 100%; height: 100vh; cursor: crosshair; }
 
     /* Barra Superior Esquerda — Estilo Editorial DK */
-    #atlas-toolbar {
-      position: absolute;
-      top: 16px;
-      left: 16px;
-      z-index: 15;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-width: calc(100% - 32px);
-    }
+#atlas-toolbar {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 80px);
+  pointer-events: none;
+}
 
-    .dk-header-pill {
-      background: #ffffff;
-      color: #0f172a;
-      padding: 7px 14px;
-      border-radius: 6px;
-      font-size: 11.5px;
-      font-weight: 800;
-      letter-spacing: 1px;
-      text-transform: uppercase;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
-      border-left: 5px solid #e11d48;
-      width: fit-content;
-    }
+#atlas-toolbar > * {
+  pointer-events: auto;
+}
 
-    .camadas-menu {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      background: #ffffff;
-      padding: 5px;
-      border-radius: 8px;
-      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.16);
-      border: 1px solid #cbd5e1;
-    }
+.dk-header-pill {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.camadas-menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+/* Garante que o bloco de pesquisa (terceiro filho do #atlas-toolbar) quebre para a linha de baixo, bem rente ao topo */
+#atlas-toolbar > div:nth-child(3),
+.busca-container,
+#box-busca {
+  flex-basis: 100%;
+  max-width: 380px;
+  margin-top: 2px;
+}
 
     .btn-camada {
       border: none;
