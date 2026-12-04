@@ -2875,21 +2875,19 @@ map.getCanvas().addEventListener('mouseleave', () => {
           }
         });
 
-        // Oculta rótulos políticos (países, estados, cidades) nas pranchas Físico, Clima e Vegetação, mantendo fronteiras e rótulos físicos
-        const ocultarRotulosPoliticos = ['fisico', 'clima', 'vegetacao'].includes(modo);
+// Oculta rótulos políticos (países, estados, cidades) nos modos Relevo, Clima e Vegetação
+        const modosSemRotuloPolitico = ['fisico', 'relevo', 'geomorfologia', 'fisica', 'clima', 'vegetacao'];
+        const ocultarRotulosPoliticos = modosSemRotuloPolitico.includes(modo);
         const camadasAtuais = map.getStyle()?.layers || [];
 
         camadasAtuais.forEach(layer => {
           if (layer.type !== 'symbol') return;
 
-          // Preserva todas as camadas customizadas do Atlas (relevo físico, hidrografia, grade geográfica, polos)
-          if (layer.id.startsWith('atlas-')) return;
-
           const idLower = layer.id.toLowerCase();
           const srcLayerLower = (layer['source-layer'] || '').toLowerCase();
 
-          // Preserva rótulos marinhos/hidrográficos do estilo base (oceanos, mares, rios, lagos)
-          const ehAguaOuFisico =
+          // Preserva APENAS rótulos físicos, hidrográficos, grades e zonas polares
+          const ehFisicoOuNatural =
             srcLayerLower.includes('water') ||
             srcLayerLower.includes('mountain') ||
             idLower.includes('water') ||
@@ -2897,33 +2895,24 @@ map.getCanvas().addEventListener('mouseleave', () => {
             idLower.includes('sea') ||
             idLower.includes('river') ||
             idLower.includes('lake') ||
-            idLower.includes('peak');
+            idLower.includes('peak') ||
+            idLower.includes('hidro') ||
+            idLower.includes('relevo') ||
+            idLower.includes('fisico') ||
+            idLower.includes('grade') ||
+            idLower.includes('tropico') ||
+            idLower.includes('equador') ||
+            idLower.includes('meridiano') ||
+            idLower.includes('polar');
 
-          if (ehAguaOuFisico) return;
+          if (ehFisicoOuNatural) return;
 
-          // Identifica rótulos políticos/administrativos/urbanos (países, estados, províncias, cidades)
-          const ehRotuloPolitico =
-            srcLayerLower.includes('place') ||
-            srcLayerLower.includes('admin') ||
-            srcLayerLower.includes('boundary') ||
-            idLower.includes('place') ||
-            idLower.includes('country') ||
-            idLower.includes('state') ||
-            idLower.includes('province') ||
-            idLower.includes('city') ||
-            idLower.includes('town') ||
-            idLower.includes('village') ||
-            idLower.includes('capital') ||
-            idLower.includes('settlement') ||
-            idLower.includes('label');
-
-          if (ehRotuloPolitico) {
-            map.setLayoutProperty(
-              layer.id,
-              'visibility',
-              ocultarRotulosPoliticos ? 'none' : 'visible'
-            );
-          }
+          // Todo o resto que for texto/símbolo (países, estados vermelhos, capitais, cidades) é ocultado
+          map.setLayoutProperty(
+            layer.id,
+            'visibility',
+            ocultarRotulosPoliticos ? 'none' : 'visible'
+          );
         });
         
         if (modo === 'relevo') {
