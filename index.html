@@ -1550,6 +1550,106 @@ function limparDestaqueRegiao() {
   }
 }
 
+// === RÓTULOS DE RELEVO & GEOMORFOLOGIA (ESTILO ATLAS FÍSICO) ===
+const acidentesRelevoGeoJSON = {
+  type: 'FeatureCollection',
+  features: [
+    // América do Sul
+    { type: 'Feature', properties: { nome: 'CORDILHEIRA DOS ANDES', tipo: 'cordilheira', minzoom: 2 }, geometry: { type: 'Point', coordinates: [-69.5, -21.0] } },
+    { type: 'Feature', properties: { nome: 'PLANÍCIE AMAZÔNICA', tipo: 'planicie', minzoom: 3 }, geometry: { type: 'Point', coordinates: [-62.0, -4.5] } },
+    { type: 'Feature', properties: { nome: 'PLANALTO CENTRAL', tipo: 'planalto', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [-48.5, -14.5] } },
+    { type: 'Feature', properties: { nome: 'PLANALTO DAS GUIANAS', tipo: 'planalto', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [-59.0, 3.5] } },
+    { type: 'Feature', properties: { nome: 'PLANÍCIE DO PANTANAL', tipo: 'planicie', minzoom: 4 }, geometry: { type: 'Point', coordinates: [-56.8, -17.8] } },
+    { type: 'Feature', properties: { nome: 'PAMPA / PLANÍCIE PLATINA', tipo: 'planicie', minzoom: 4 }, geometry: { type: 'Point', coordinates: [-61.5, -34.0] } },
+    { type: 'Feature', properties: { nome: 'PATAGÔNIA', tipo: 'planalto', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [-68.5, -45.5] } },
+    { type: 'Feature', properties: { nome: 'DESERTO DO ATACAMA', tipo: 'deserto', minzoom: 4 }, geometry: { type: 'Point', coordinates: [-69.2, -23.8] } },
+
+    // América do Norte
+    { type: 'Feature', properties: { nome: 'MONTANHAS ROCHOSAS', tipo: 'cordilheira', minzoom: 2.5 }, geometry: { type: 'Point', coordinates: [-112.0, 46.5] } },
+    { type: 'Feature', properties: { nome: 'GRANDES PLANÍCIES', tipo: 'planicie', minzoom: 3 }, geometry: { type: 'Point', coordinates: [-101.0, 41.0] } },
+    { type: 'Feature', properties: { nome: 'MONTES APALACHES', tipo: 'cordilheira', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [-80.5, 37.5] } },
+    { type: 'Feature', properties: { nome: 'SERRA MADRE OCIDENTAL', tipo: 'cordilheira', minzoom: 4 }, geometry: { type: 'Point', coordinates: [-106.5, 26.0] } },
+    { type: 'Feature', properties: { nome: 'ESCUDO CANADENSE', tipo: 'planalto', minzoom: 3 }, geometry: { type: 'Point', coordinates: [-85.0, 54.0] } },
+
+    // Europa
+    { type: 'Feature', properties: { nome: 'ALPES', tipo: 'cordilheira', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [10.2, 46.6] } },
+    { type: 'Feature', properties: { nome: 'PIRINEUS', tipo: 'cordilheira', minzoom: 4.5 }, geometry: { type: 'Point', coordinates: [0.5, 42.6] } },
+    { type: 'Feature', properties: { nome: 'CÁRPATOS', tipo: 'cordilheira', minzoom: 4 }, geometry: { type: 'Point', coordinates: [24.5, 46.5] } },
+    { type: 'Feature', properties: { nome: 'MONTES URAIS', tipo: 'cordilheira', minzoom: 3 }, geometry: { type: 'Point', coordinates: [59.5, 60.0] } },
+    { type: 'Feature', properties: { nome: 'PLANÍCIE EUROPEIA', tipo: 'planicie', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [19.0, 52.5] } },
+    { type: 'Feature', properties: { nome: 'CÁUCASO', tipo: 'cordilheira', minzoom: 4 }, geometry: { type: 'Point', coordinates: [43.5, 42.5] } },
+
+    // África
+    { type: 'Feature', properties: { nome: 'DESERTO DO SAARA', tipo: 'deserto', minzoom: 2 }, geometry: { type: 'Point', coordinates: [11.0, 24.5] } },
+    { type: 'Feature', properties: { nome: 'CORDILHEIRA DO ATLAS', tipo: 'cordilheira', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [-4.5, 32.5] } },
+    { type: 'Feature', properties: { nome: 'PLANALTO DA ETIÓPIA', tipo: 'planalto', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [39.0, 9.0] } },
+    { type: 'Feature', properties: { nome: 'BACIA DO CONGO', tipo: 'planicie', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [21.5, -1.5] } },
+    { type: 'Feature', properties: { nome: 'DESERTO DO CALAÁRI', tipo: 'deserto', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [21.5, -24.0] } },
+    { type: 'Feature', properties: { nome: 'MONTES DRAKENSBERG', tipo: 'cordilheira', minzoom: 4 }, geometry: { type: 'Point', coordinates: [29.0, -29.5] } },
+
+    // Ásia & Oriente Médio
+    { type: 'Feature', properties: { nome: 'HIMALAIA', tipo: 'cordilheira', minzoom: 2.5 }, geometry: { type: 'Point', coordinates: [86.5, 28.2] } },
+    { type: 'Feature', properties: { nome: 'PLANALTO DO TIBETE', tipo: 'planalto', minzoom: 3 }, geometry: { type: 'Point', coordinates: [88.0, 32.5] } },
+    { type: 'Feature', properties: { nome: 'PLANÍCIE DA SIBÉRIA OCIDENTAL', tipo: 'planicie', minzoom: 2.5 }, geometry: { type: 'Point', coordinates: [73.0, 61.0] } },
+    { type: 'Feature', properties: { nome: 'PLANALTO DA SIBÉRIA CENTRAL', tipo: 'planalto', minzoom: 2.5 }, geometry: { type: 'Point', coordinates: [104.0, 64.0] } },
+    { type: 'Feature', properties: { nome: 'DESERTO DE GÓBI', tipo: 'deserto', minzoom: 3 }, geometry: { type: 'Point', coordinates: [103.5, 43.0] } },
+    { type: 'Feature', properties: { nome: 'PLANÍCIE INDO-GANGÉTICA', tipo: 'planicie', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [81.0, 26.5] } },
+    { type: 'Feature', properties: { nome: 'PLANALTO DO DECÃ', tipo: 'planalto', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [77.5, 16.5] } },
+    { type: 'Feature', properties: { nome: 'MONTES ZAGROS', tipo: 'cordilheira', minzoom: 4 }, geometry: { type: 'Point', coordinates: [50.5, 32.5] } },
+    { type: 'Feature', properties: { nome: 'PLANALTO DA ANATÓLIA', tipo: 'planalto', minzoom: 4 }, geometry: { type: 'Point', coordinates: [33.5, 39.0] } },
+    { type: 'Feature', properties: { nome: 'DESERTO DA ARÁBIA', tipo: 'deserto', minzoom: 3 }, geometry: { type: 'Point', coordinates: [46.5, 22.5] } },
+
+    // Oceania & Antártida
+    { type: 'Feature', properties: { nome: 'CORDILHEIRA AUSTRALIANA', tipo: 'cordilheira', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [147.5, -31.0] } },
+    { type: 'Feature', properties: { nome: 'GRANDE DESERTO DE VITÓRIA', tipo: 'deserto', minzoom: 3.5 }, geometry: { type: 'Point', coordinates: [129.0, -28.5] } },
+    { type: 'Feature', properties: { nome: 'MONTES TRANSANTÁRTICOS', tipo: 'cordilheira', minzoom: 2.5 }, geometry: { type: 'Point', coordinates: [162.0, -83.0] } }
+  ]
+};
+
+function garantirCamadaRelevoAtlas() {
+  if (!map.getSource('acidentes-relevo')) {
+    map.addSource('acidentes-relevo', {
+      type: 'geojson',
+      data: acidentesRelevoGeoJSON
+    });
+
+    map.addLayer({
+      id: 'rotulos-relevo-atlas',
+      type: 'symbol',
+      source: 'acidentes-relevo',
+      filter: ['>=', ['zoom'], ['get', 'minzoom']],
+      layout: {
+        'visibility': 'none', // Começa oculta; é ativada apenas no modo Relevo
+        'text-field': ['get', 'nome'],
+        'text-font': ['Noto Sans Bold Italic'],
+        'text-size': [
+          'interpolate', ['linear'], ['zoom'],
+          2, 10,
+          5, 13.5
+        ],
+        'text-letter-spacing': 0.14,
+        'text-max-width': 12,
+        'text-allow-overlap': false
+      },
+      paint: {
+        'text-color': [
+          'match', ['get', 'tipo'],
+          'cordilheira', '#5c2d16', // Marrom escuro para montanhas e cordilheiras
+          'planalto', '#7c4a1e',    // Ocre queimado para planaltos e escudos
+          'planicie', '#2b593f',    // Verde-floresta escuro para planícies e bacias
+          'deserto', '#9a5b13',     // Âmbar escuro para desertos
+          '#4a3525'
+        ],
+        'text-halo-color': 'rgba(255, 252, 245, 0.92)',
+        'text-halo-width': 1.8
+      }
+    });
+  }
+}
+
+map.on('style.load', garantirCamadaRelevoAtlas);
+if (map.isStyleLoaded()) garantirCamadaRelevoAtlas();
+    
 async function destacarRegiaoPorNome(nomeRegiao, lngLat = null) {
   garantirFonteDestaque();
   const source = map.getSource('regiao-destaque');
@@ -1822,7 +1922,7 @@ map.getCanvas().addEventListener('mouseleave', () => {
           <div class="legenda-item-row"><i class="legenda-cor" style="background:#78350f"></i>Cordilheiras / Serras</div>
           <div class="legenda-item-row"><i class="legenda-cor" style="background:#f8fafc"></i>Alta Montanha / Geleiras</div>
           <span style="grid-column: span 2; color:#475569; margin-top:3px;">• Segure o botão direito do mouse para inclinar o terreno em 3D</span>
-        `
+        ` 
       },
       clima: {
         titulo: 'Mapa de Climas Mundiais',
@@ -1887,6 +1987,9 @@ map.getCanvas().addEventListener('mouseleave', () => {
         btn.classList.add('ativo');
 
         const cfg = legendasConfig[modo];
+        if (map.getLayer('rotulos-relevo-atlas')) {
+        map.setLayoutProperty('rotulos-relevo-atlas', 'visibility', modo === 'relevo' ? 'visible' : 'none');
+        }
         if (cfg) {
           document.getElementById('legenda-titulo').textContent = cfg.titulo;
           const elCont = document.getElementById('legenda-conteudo');
