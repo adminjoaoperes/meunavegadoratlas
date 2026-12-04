@@ -1130,11 +1130,22 @@
     { clima: 'subtropical', veg: 'temperada', coords: [[141, -39], [154, -39], [154, -26], [141, -26], [141, -39]] }, // Sudeste Australiano
     { clima: 'oceanico', veg: 'temperada', coords: [[165, -48], [179, -48], [179, -34], [165, -34], [165, -48]] }, // Nova Zelândia
 
-    // === 10. GRANDES CORDILHEIRAS (CLIMA E VEGETAÇÃO DE ALTA MONTANHA) ===
-    { clima: 'montanha', veg: 'montanha', coords: [[-77, -45], [-66, -45], [-66, 9], [-77, 9], [-77, -45]] }, // Cordilheira dos Andes
-    { clima: 'montanha', veg: 'montanha', coords: [[-124, 34], [-105, 34], [-105, 61], [-124, 61], [-124, 34]] }, // Montanhas Rochosas
-    { clima: 'montanha', veg: 'montanha', coords: [[5, 44], [16, 44], [16, 48], [5, 48], [5, 44]] }, // Alpes
-    { clima: 'montanha', veg: 'montanha', coords: [[72, 27], [102, 27], [102, 38], [72, 38], [72, 27]] } // Himalaia & Planalto do Tibete
+// === 10. GRANDES CORDILHEIRAS (RESTRITO ÀS CRISTAS DE ALTA ALTITUDE) ===
+    // Cordilheira dos Andes (faixa estreita acompanhando a curvatura real da crista andina)
+    { clima: 'montanha', veg: 'montanha', coords: [[-77.5, -3], [-73.5, -3], [-73.5, 8], [-77.5, 8], [-77.5, -3]] },     // Andes Setentrionais (Colômbia/Equador)
+    { clima: 'montanha', veg: 'montanha', coords: [[-78.5, -15], [-74.0, -15], [-74.0, -3], [-78.5, -3], [-78.5, -15]] }, // Andes Peruanos
+    { clima: 'montanha', veg: 'montanha', coords: [[-71.5, -24], [-66.5, -24], [-66.5, -14], [-71.5, -14], [-71.5, -24]] }, // Altiplano Boliviano / Puna
+    { clima: 'montanha', veg: 'montanha', coords: [[-71.8, -46], [-68.8, -46], [-68.8, -24], [-71.8, -24], [-71.8, -46]] }, // Andes Centrais e Patagônicos
+
+    // Montanhas Rochosas (eixo estreito das altas altitudes)
+    { clima: 'montanha', veg: 'montanha', coords: [[-118, 49], [-112, 49], [-112, 59], [-118, 59], [-118, 49]] }, // Rochosas Canadenses
+    { clima: 'montanha', veg: 'montanha', coords: [[-112, 36], [-105.5, 36], [-105.5, 49], [-112, 49], [-112, 36]] }, // Rochosas dos EUA
+
+    // Alpes Europeus (núcleo alpino central)
+    { clima: 'montanha', veg: 'montanha', coords: [[6.5, 45.2], [13.5, 45.2], [13.5, 47.6], [6.5, 47.6], [6.5, 45.2]] },
+
+    // Cordilheira do Himalaia, Caracórum e Planalto do Tibete (núcleo elevado)
+    { clima: 'montanha', veg: 'montanha', coords: [[74, 28.5], [96, 28.5], [96, 36.5], [74, 36.5], [74, 28.5]] }
   ];
 
       // Converte automaticamente cada retângulo de 'regioes' em uma faixa orgânica com bordas naturais
@@ -1200,7 +1211,8 @@ function gerarParalelos() {
   const features = [];
 
   // 1. Grade cartográfica leve (meridianos e paralelos a cada 15°)
-  for (let lon = -180; lon <= 180; lon += 15) {
+  for (let lon = -165; lon <= 165; lon += 15) {
+    if (lon === 0) continue; // Greenwich entra como linha principal abaixo
     const coords = [];
     for (let lat = -85; lat <= 85; lat += 5) coords.push([lon, lat]);
     features.push({
@@ -1221,20 +1233,37 @@ function gerarParalelos() {
   }
 
   // 2. Paralelos principais (Equador, Trópicos e Círculos Polares)
-  const principais = [
-    { lat: 66.56, nome: 'CÍRCULO POLAR ÁRTICO (66°33′ N)', tipo: 'polar' },
-    { lat: 23.43, nome: 'TRÓPICO DE CÂNCER (23°26′ N)', tipo: 'tropico' },
-    { lat: 0,     nome: 'LINHA DO EQUADOR (0°)', tipo: 'equador' },
-    { lat: -23.43, nome: 'TRÓPICO DE CAPRICÓRNIO (23°26′ S)', tipo: 'tropico' },
-    { lat: -66.56, nome: 'CÍRCULO POLAR ANTÁRTICO (66°33′ S)', tipo: 'polar' }
+  const paralelosPrincipais = [
+    { lat: 66.56,  nome: 'Círculo Polar Ártico (66°33′ N)', tipo: 'polar' },
+    { lat: 23.43,  nome: 'Trópico de Câncer (23°26′ N)', tipo: 'tropico' },
+    { lat: 0,      nome: 'Linha do Equador (0°)', tipo: 'equador' },
+    { lat: -23.43, nome: 'Trópico de Capricórnio (23°26′ S)', tipo: 'tropico' },
+    { lat: -66.56, nome: 'Círculo Polar Antártico (66°33′ S)', tipo: 'polar' }
   ];
 
-  principais.forEach(p => {
+  paralelosPrincipais.forEach(p => {
     const coords = [];
     for (let lon = -180; lon <= 180; lon += 3) coords.push([lon, p.lat]);
     features.push({
       type: 'Feature',
       properties: { tipo: p.tipo, nome: p.nome },
+      geometry: { type: 'LineString', coordinates: coords }
+    });
+  });
+
+  // 3. Meridianos principais (Greenwich e Linha Internacional de Data)
+  const meridianosPrincipais = [
+    { lon: 0,      nome: 'Meridiano de Greenwich (0°)', tipo: 'meridiano' },
+    { lon: 180,    nome: 'Linha Internacional de Data (180°)', tipo: 'data' },
+    { lon: -179.9, nome: 'Linha Internacional de Data (180°)', tipo: 'data' }
+  ];
+
+  meridianosPrincipais.forEach(m => {
+    const coords = [];
+    for (let lat = -85; lat <= 85; lat += 3) coords.push([m.lon, lat]);
+    features.push({
+      type: 'Feature',
+      properties: { tipo: m.tipo, nome: m.nome },
       geometry: { type: 'LineString', coordinates: coords }
     });
   });
@@ -1565,7 +1594,7 @@ map.addLayer({
   filter: ['==', ['get', 'tipo'], 'grade'],
   paint: {
     'line-color': '#1e293b',
-    'line-width': 0.6,
+    'line-width': 0.55,
     'line-opacity': 0.16
   }
 }, firstSymbolId);
@@ -1578,23 +1607,21 @@ map.addLayer({
   paint: {
     'line-color': [
       'match', ['get', 'tipo'],
-      'equador', '#b91c1c',
-      'tropico', '#b45309',
-      'polar',   '#1d4ed8',
+      'equador',   '#b91c1c',
+      'tropico',   '#b45309',
+      'polar',     '#1d4ed8',
+      'meridiano', '#0f766e',
+      'data',      '#6d28d9',
       '#334155'
     ],
     'line-width': [
       'match', ['get', 'tipo'],
-      'equador', 1.5,
-      1.15
+      'equador', 1.8,
+      'meridiano', 1.6,
+      1.4
     ],
-    'line-dasharray': [
-      'match', ['get', 'tipo'],
-      'equador', ['literal', [6, 3]],
-      'tropico', ['literal', [4, 4]],
-      ['literal', [2, 4]]
-    ],
-    'line-opacity': 0.72
+    'line-dasharray': [2, 2],
+    'line-opacity': 0.85
   }
 }, firstSymbolId);
 
@@ -1605,23 +1632,25 @@ map.addLayer({
   filter: ['!=', ['get', 'tipo'], 'grade'],
   layout: {
     'symbol-placement': 'line',
-    'symbol-spacing': 650,
+    'symbol-spacing': 750,
     'text-field': ['get', 'nome'],
-    'text-font': ['Noto Sans Bold'],
-    'text-size': 10,
-    'text-letter-spacing': 0.14,
-    'text-offset': [0, -0.7]
+    'text-font': ['Noto Sans Regular'],
+    'text-size': 8.5,
+    'text-letter-spacing': 0.08,
+    'text-offset': [0, 1.15]
   },
   paint: {
     'text-color': [
       'match', ['get', 'tipo'],
-      'equador', '#991b1b',
-      'tropico', '#92400e',
-      'polar',   '#1e40af',
+      'equador',   '#991b1b',
+      'tropico',   '#92400e',
+      'polar',     '#1e40af',
+      'meridiano', '#115e59',
+      'data',      '#5b21b6',
       '#334155'
     ],
-    'text-halo-color': 'rgba(255, 255, 255, 0.88)',
-    'text-halo-width': 1.5
+    'text-halo-color': 'rgba(255, 255, 255, 0.92)',
+    'text-halo-width': 1.3
   }
 }, firstSymbolId);
 
