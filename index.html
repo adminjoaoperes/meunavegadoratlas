@@ -583,11 +583,85 @@
   border: 0.5px solid #000000;
   flex-shrink: 0;
 }
+    /* --- ELEMENTOS DE PRANCHA CARTOGRÁFICA DK --- */
+    #dk-rosa-ventos {
+      position: fixed;
+      bottom: 44px;
+      left: 16px;
+      width: 64px;
+      height: 64px;
+      z-index: 900;
+      pointer-events: none;
+      filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.25));
+      transition: transform 0.15s ease-out;
+    }
+
+    #dk-prancha-badge {
+      position: fixed;
+      bottom: 16px;
+      left: 90px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid #94a3b8;
+      border-left: 4px solid #1e3a8a;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #0f172a;
+      z-index: 900;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+      pointer-events: none;
+    }
+
+    .maplibregl-ctrl-scale, .maptiler-ctrl-scale {
+      background: rgba(255, 255, 255, 0.92) !important;
+      border: 1.5px solid #0f172a !important;
+      border-top: none !important;
+      color: #0f172a !important;
+      font-family: 'Inter', monospace !important;
+      font-weight: 700 !important;
+      font-size: 11px !important;
+      padding: 1px 6px !important;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+    }
   </style>
 </head>
 <body>
   <div id="map"></div>
+<!-- Rosa dos Ventos Clássica Estilo Atlas DK -->
+  <div id="dk-rosa-ventos" title="Orientação Cartográfica (Norte Geográfico)">
+    <svg viewBox="0 0 100 100" width="64" height="64">
+      <circle cx="50" cy="50" r="44" fill="rgba(255,255,255,0.88)" stroke="#1e3a8a" stroke-width="1.5"/>
+      <circle cx="50" cy="50" r="38" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-dasharray="2,2"/>
+      <!-- Pontas secundárias (NE, SE, SO, NO) -->
+      <polygon points="50,50 74,26 55,50" fill="#64748b"/>
+      <polygon points="50,50 74,26 50,45" fill="#cbd5e1"/>
+      <polygon points="50,50 74,74 50,55" fill="#64748b"/>
+      <polygon points="50,50 74,74 55,50" fill="#cbd5e1"/>
+      <polygon points="50,50 26,74 45,50" fill="#64748b"/>
+      <polygon points="50,50 26,74 50,55" fill="#cbd5e1"/>
+      <polygon points="50,50 26,26 50,45" fill="#64748b"/>
+      <polygon points="50,50 26,26 45,50" fill="#cbd5e1"/>
+      <!-- Ponta Norte (Vermelho/Azul DK) -->
+      <polygon points="50,8 57,50 50,50" fill="#dc2626"/>
+      <polygon points="50,8 43,50 50,50" fill="#991b1b"/>
+      <!-- Pontas Sul, Leste, Oeste -->
+      <polygon points="50,92 57,50 50,50" fill="#1e3a8a"/>
+      <polygon points="50,92 43,50 50,50" fill="#93c5fd"/>
+      <polygon points="92,50 50,43 50,50" fill="#1e3a8a"/>
+      <polygon points="92,50 50,57 50,50" fill="#93c5fd"/>
+      <polygon points="8,50 50,43 50,50" fill="#1e3a8a"/>
+      <polygon points="8,50 50,57 50,50" fill="#93c5fd"/>
+      <circle cx="50" cy="50" r="4" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+      <text x="50" y="21" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="900" fill="#991b1b">N</text>
+    </svg>
+  </div>
 
+  <!-- Selo Dinâmico da Prancha Ativa -->
+  <div id="dk-prancha-badge">PRANCHA POLÍTICA • PROJEÇÃO GLOBO</div>
   <!-- Barra Superior Estilo DK -->
   <div id="atlas-toolbar">
     <div class="dk-header-pill">Atlas Enciclopédico Mundial</div>
@@ -1865,6 +1939,38 @@ function gerarParalelos() {
       projection: 'globe'
     });
 
+    // Barra de escala métrica no canto inferior esquerdo
+    map.addControl(new maptilersdk.ScaleControl({
+      maxWidth: 130,
+      unit: 'metric'
+    }), 'bottom-left');
+
+    // Gira a Rosa dos Ventos em sincronia caso o usuário rotacione o mapa
+    const rosaVentosEl = document.getElementById('dk-rosa-ventos');
+    map.on('rotate', () => {
+      if (rosaVentosEl) {
+        rosaVentosEl.style.transform = `rotate(${-map.getBearing()}deg)`;
+      }
+    });
+
+    // Atualiza o selo da prancha automaticamente ao clicar nos botões de camada
+    const badgePrancha = document.getElementById('dk-prancha-badge');
+    const nomesPranchas = {
+      politico: 'PRANCHA POLÍTICA • DIVISÃO ADMINISTRATIVA',
+      relevo: 'PRANCHA FÍSICA • HIPSOMETRIA & RELEVO',
+      clima: 'PRANCHA TEMÁTICA • ZONAS CLIMÁTICAS',
+      vegetacao: 'PRANCHA TEMÁTICA • BIOMAS & VEGETAÇÃO',
+      populacao: 'PRANCHA DEMOGRÁFICA • DENSIDADE HUMANA'
+    };
+    document.querySelectorAll('.btn-camada').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const modo = btn.dataset.modo;
+        if (badgePrancha && nomesPranchas[modo]) {
+          badgePrancha.textContent = nomesPranchas[modo];
+        }
+      });
+    });
+    
     map.on('load', () => {
       map.setProjection({ type: 'globe' });
 
