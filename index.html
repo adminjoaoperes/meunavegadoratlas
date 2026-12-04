@@ -985,6 +985,8 @@
       elDdi.textContent = '—';
       elCidades.textContent = (countryCode && principaisCidadesPorPais[countryCode]) || 'Ver artigo do país na Wikipédia';
 
+      buscarCulturaLinguasEtnia(null, countryCode);
+      
       if (!countryCode) return;
 
       try {
@@ -1081,6 +1083,99 @@
       mediterranea: '#9acd32', tundra: '#d6e8f7', montanha: '#5aa2d6', coniferas: '#dbe6dc',
       tropical: '#3b9448', estepe: '#fcd277', savana: '#78b57d', temperada: '#b6d1b8', deserto: '#fdf29c'
     };
+
+  async function buscarCulturaLinguasEtnia(wikibaseItem, countryCode = null) {
+  const elLinguas = document.getElementById('info-linguas');
+  const elEtnia = document.getElementById('info-etnia');
+  const elReligiao = document.getElementById('info-religiao');
+  if (!elLinguas || !elEtnia || !elReligiao) return;
+
+  if (!wikibaseItem && !countryCode) {
+    elLinguas.textContent = '–';
+    elEtnia.textContent = '–';
+    elReligiao.textContent = '–';
+    return;
+  }
+
+  elLinguas.textContent = 'Consultando...';
+  elEtnia.textContent = 'Consultando...';
+  elReligiao.textContent = 'Consultando...';
+
+  const extrairIds = (claims, prop) =>
+    (claims?.[prop] || [])
+      .map(c => c?.mainsnak?.datavalue?.value?.id)
+      .filter(Boolean)
+      .slice(0, 6);
+
+  try {
+    let qid = wikibaseItem;
+
+    // Se veio do clique no país (via countryCode ISO-2, ex: 'BR'), descobre o QID no Wikidata
+    if (!qid && countryCode) {
+      const iso = String(countryCode).toUpperCase().trim();
+      const sparql = `SELECT ?item WHERE { ?item wdt:P297 "${iso}". } LIMIT 1`;
+      const respIso = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`, {
+        headers: { 'Accept': 'application/sparql-results+json' }
+      });
+      const dataIso = await respIso.json();
+      const uri = dataIso?.results?.bindings?.[0]?.item?.value;
+      if (uri) qid = uri.split('/').pop();
+    }
+
+    if (!qid) {
+      elLinguas.textContent = 'Não informado';
+      elEtnia.textContent = 'Não informado';
+      elReligiao.textContent = 'Não informado';
+      return;
+    }
+
+    const resp = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qid}&props=claims&format=json&origin=*`);
+    const data = await resp.json();
+    const claims = data?.entities?.[qid]?.claims || {};
+
+    let idsLinguas = extrairIds(claims, 'P37');
+    let idsEtnia = extrairIds(claims, 'P172');
+    let idsReligiao = extrairIds(claims, 'P140');
+
+    // Se clicou num estado/cidade sem esses dados próprios, herda do país (P17)
+    const paisId = extrairIds(claims, 'P17')[0];
+    if (paisId && (!idsLinguas.length || !idsEtnia.length || !idsReligiao.length)) {
+      const respPais = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${paisId}&props=claims&format=json&origin=*`);
+      const dataPais = await respPais.json();
+      const claimsPais = dataPais?.entities?.[paisId]?.claims || {};
+      if (!idsLinguas.length) idsLinguas = extrairIds(claimsPais, 'P37');
+      if (!idsEtnia.length) idsEtnia = extrairIds(claimsPais, 'P172');
+      if (!idsReligiao.length) idsReligiao = extrairIds(claimsPais, 'P140');
+    }
+
+    const todosIds = [...new Set([...idsLinguas, ...idsEtnia, ...idsReligiao])];
+    if (!todosIds.length) {
+      elLinguas.textContent = 'Não informado';
+      elEtnia.textContent = 'Não informado';
+      elReligiao.textContent = 'Não informado';
+      return;
+    }
+
+    const respLabels = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${todosIds.join('|')}&props=labels&languages=pt|pt-br|en&format=json&origin=*`);
+    const dataLabels = await respLabels.json();
+    const entidades = dataLabels?.entities || {};
+
+    const formatarLista = (ids) => {
+      const nomes = ids
+        .map(id => entidades[id]?.labels?.pt?.value || entidades[id]?.labels?.['pt-br']?.value || entidades[id]?.labels?.en?.value)
+        .filter(Boolean);
+      return nomes.length ? [...new Set(nomes)].join(', ') : 'Não informado';
+    };
+
+    elLinguas.textContent = formatarLista(idsLinguas);
+    elEtnia.textContent = formatarLista(idsEtnia);
+    elReligiao.textContent = formatarLista(idsReligiao);
+  } catch (e) {
+    elLinguas.textContent = '–';
+    elEtnia.textContent = '–';
+    elReligiao.textContent = '–';
+  }
+}
 
       function gerarPoligonosTematicos() {
   // Interpolação de Chaikin para arredondar qualquer polígono com curvas orgânicas de atlas
