@@ -2072,10 +2072,11 @@ document.querySelectorAll('.btn-camada').forEach(btn => {
         }
       }, camadaAgua || firstSymbolId);
 
-      map.addSource('atlas-tematico-src', {
-        type: 'geojson',
-        data: gerarPoligonosTematicos()
-      });
+        window._geoJsonTematicoDK = gerarPoligonosTematicos();
+        map.addSource('atlas-tematico-src', {
+            type: 'geojson',
+            data: window._geoJsonTematicoDK
+        });
 
       map.addSource('atlas-paralelos-src', {
         type: 'geojson',
@@ -2974,45 +2975,68 @@ const dicionarioVegetacaoDK = {
   'montanha': { titulo: 'Vegetação de Alta Montanha', wikiTitulo: 'Prado alpino', detalhe: 'Zoneamento altitudinal com prados alpinos acima da linha das árvores' }
 };
 
-function resolverTemaDoPoligono(modoAtivo, lng, lat) {
-  // 1. Tenta ler propriedades do polígono clicado ou projetado no mapa
-  let props = window._feicaoTematicaAtual;
-  if (!props && typeof map !== 'undefined') {
-    const pt = map.project([lng, lat]);
-    const camadas = ['atlas-camada-clima', 'atlas-camada-vegetacao'].filter(id => map.getLayer(id));
-    if (camadas.length) {
-      const f = map.queryRenderedFeatures(pt, { layers: camadas });
-      if (f && f.length) props = f[0].properties;
+function pontoNoPoligono(lng, lat, ring) {
+  let dentro = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1];
+    const xj = ring[j][0], yj = ring[j][1];
+    const intersecta = ((yi > lat) !== (yj > lat)) &&
+      (lng < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-12) + xi);
+    if (intersecta) dentro = !dentro;
+  }
+  return dentro;
+}
+
+function obterPropriedadesExatasNoPonto(lng, lat) {
+  const geo = window._geoJsonTematicoDK;
+  if (!geo || !geo.features) return null;
+
+  // Varre do último para o primeiro (respeitando exatamente a ordem de pintura das camadas)
+  for (let i = geo.features.length - 1; i >= 0; i--) {
+    const feat = geo.features[i];
+    const geom = feat.geometry;
+    if (!geom) continue;
+
+    if (geom.type === 'Polygon') {
+      if (pontoNoPoligono(lng, lat, geom.coordinates[0])) return feat.properties || null;
+    } else if (geom.type === 'MultiPolygon') {
+      for (const poly of geom.coordinates) {
+        if (pontoNoPoligono(lng, lat, poly[0])) return feat.properties || null;
+      }
     }
   }
+  return null;
+}
 
-  // Concatena todos os valores de texto e cores das propriedades do polígono para identificar a categoria exata
+function resolverTemaDoPoligono(modoAtivo, lng, lat) {
+  // 1. Lê o polígono exato da fonte GeoJSON do mapa (100% fiel aos limites desenhados)
+  const props = obterPropriedadesExatasNoPonto(lng, lat) || window._feicaoTematicaAtual;
   const textoProps = props ? Object.values(props).join(' ').toLowerCase() : '';
 
   if (modoAtivo === 'clima') {
-    // Mapeamento por nome da propriedade OU pela cor exata da legenda DK
     const mapaCoresClima = {
-      '#dc2626': 'equatorial', '#ef4444': 'equatorial',
-      '#f97316': 'tropical chuvoso', '#fb923c': 'tropical chuvoso',
-      '#eab308': 'tropical seco', '#facc15': 'tropical seco',
-      '#fef08a': 'desértico', '#fde047': 'desértico', '#fef9c3': 'desértico',
-      '#ea580c': 'mediterrâneo', '#f59e0b': 'mediterrâneo',
-      '#86efac': 'oceânico', '#4ade80': 'oceânico', '#a7f3d0': 'oceânico',
-      '#f472b6': 'subtropical úmido', '#f9a8d4': 'subtropical úmido', '#fbcfe8': 'subtropical úmido',
-      '#15803d': 'continental', '#16a34a': 'continental', '#22c55e': 'continental',
-      '#e2e8f0': 'polar', '#f1f5f9': 'polar', '#cbd5e1': 'polar',
-      '#6d28d9': 'alta montanha', '#7c3aed': 'alta montanha', '#8b5cf6': 'alta montanha', '#5b21b6': 'alta montanha'
+      '#dc2626': 'equatorial', '#ef4444': 'equatorial', '#b91c1c': 'equatorial',
+      '#f97316': 'tropical chuvoso', '#fb923c': 'tropical chuvoso', '#ea580c': 'tropical chuvoso',
+      '#eab308': 'tropical seco', '#facc15': 'tropical seco', '#ca8a04': 'tropical seco',
+      '#fef08a': 'desértico', '#fde047': 'desértico', '#fef9c3': 'desértico', '#fde68a': 'desértico',
+      '#f59e0b': 'mediterrâneo', '#d97706': 'mediterrâneo', '#fbbf24': 'mediterrâneo',
+      '#86efac': 'oceânico', '#4ade80': 'oceânico', '#a7f3d0': 'oceânico', '#6ee7b7': 'oceânico',
+      '#f472b6': 'subtropical úmido', '#f9a8d4': 'subtropical úmido', '#fbcfe8': 'subtropical úmido', '#ec4899': 'subtropical úmido',
+      '#15803d': 'continental', '#16a34a': 'continental', '#22c55e': 'continental', '#166534': 'continental',
+      '#e2e8f0': 'polar', '#f1f5f9': 'polar', '#cbd5e1': 'polar', '#ffffff': 'polar',
+      '#6d28d9': 'alta montanha', '#7c3aed': 'alta montanha', '#8b5cf6': 'alta montanha', '#5b21b6': 'alta montanha', '#6366f1': 'alta montanha'
     };
 
+    // Procura primeiro pelo nome explícito nas propriedades, depois pela cor hexadecimal exata do polígono
     let chaveEncontrada = Object.keys(dicionarioClimasDK).find(k => textoProps.includes(k));
     if (!chaveEncontrada && props?.corClima) {
       chaveEncontrada = mapaCoresClima[String(props.corClima).toLowerCase().trim()];
     }
     if (chaveEncontrada) return dicionarioClimasDK[chaveEncontrada];
 
-    // Fallback usando o cálculo climatológico existente mapeado ao dicionário curado
+    // Fallback se clicar fora de qualquer polígono continental
     const calc = ((document.getElementById('info-clima-tipo') || window._elClimaVirtual)?.textContent || '').toLowerCase();
-    const chaveFallback = Object.keys(dicionarioClimasDK).find(k => calc.includes(k)) || 'temperado';
+    const chaveFallback = Object.keys(dicionarioClimasDK).find(k => calc.includes(k));
     return dicionarioClimasDK[chaveFallback] || dicionarioClimasDK['oceânico'];
   }
 
@@ -3022,12 +3046,7 @@ function resolverTemaDoPoligono(modoAtivo, lng, lat) {
     const calcVeg = ((document.getElementById('info-vegetacao-tipo') || window._elVegVirtual)?.textContent || '').toLowerCase();
     chaveVeg = Object.keys(dicionarioVegetacaoDK).find(k => calcVeg.includes(k));
   }
-  return dicionarioVegetacaoDK[chaveVeg] || {
-    titulo: (document.getElementById('info-vegetacao-tipo') || window._elVegVirtual)?.textContent || 'Formação Vegetal',
-    wikiTitulo: 'Bioma',
-    resumoDK: 'Comunidade biológica adaptada às condições climáticas, edáficas e altitudinais desta faixa geográfica.',
-    detalhe: (document.getElementById('info-vegetacao-detalhe') || window._elVegDetVirtual)?.textContent || ''
-  };
+  return dicionarioVegetacaoDK[chaveVeg] || dicionarioVegetacaoDK['floresta temperada'];
 }
     
 function configurarLayoutPainelDK(tipoFicha) {
@@ -3111,31 +3130,29 @@ function configurarLayoutPainelDK(tipoFicha) {
           return;
       }
 
-                configurarLayoutPainelDK('fisico');
-          
-          renderizarPerfilAltimetrico(0); carregarClimogramaDK(lat, lng);
+          configurarLayoutPainelDK('fisico');
+          renderizarPerfilAltimetrico(0);
+          carregarClimogramaDK(lat, lng);
 
-          document.getElementById('nivel-tabs').style.display = 'none';
-          document.getElementById('titulo-regiao').textContent = infoAgua.nome;
-          document.getElementById('subtitulo-pais').textContent = infoAgua.subtitulo;
-          document.getElementById('titulo-sec-politica').textContent = 'Batimetria & Hidrografia';
-          document.getElementById('info-hierarquia').textContent = 'Massa Hídrica / Bacia Oceânica';
-          document.getElementById('label-capital').textContent = 'Profundidade Média';
-          document.getElementById('info-capital').textContent = infoAgua.profMedia;
-          document.getElementById('label-populacao').textContent = 'Profundidade Máxima';
-          document.getElementById('info-populacao').textContent = infoAgua.profMax;
-          document.getElementById('cell-governo').style.display = 'none';
-          document.getElementById('cell-ddi').style.display = 'none';
-          document.getElementById('cell-cidades').style.display = 'none';
+          const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
-          document.getElementById('info-relevo-unidade').textContent = infoAgua.relevo;
-          document.getElementById('info-relevo-proximos').textContent = 'Morfologia submersa predominante';
-          document.getElementById('info-clima-tipo').textContent = infoAgua.clima;
-          document.getElementById('info-clima-detalhe').textContent = 'Regime climático sobre a superfície hídrica';
-          document.getElementById('info-vegetacao-tipo').textContent = infoAgua.veg;
-          document.getElementById('info-vegetacao-detalhe').textContent = 'Ecossistema aquático predominante';
-          document.getElementById('label-altitude').textContent = 'Nível de Referência';
-          document.getElementById('info-altitude').textContent = '0 m (Nível médio do mar)';
+          // Esconde bandeira do país anterior caso exista
+          const imgBandeira = document.getElementById('info-bandeira') || document.querySelector('.wiki-box img');
+          if (imgBandeira && imgBandeira.id === 'info-bandeira') imgBandeira.style.display = 'none';
+
+          setTxt('titulo-regiao', infoAgua.nome);
+          setTxt('subtitulo-pais', infoAgua.subtitulo);
+          setTxt('titulo-sec-politica', 'Batimetria & Hidrografia');
+          setTxt('info-hierarquia', 'Massa Hídrica / Bacia Oceânica');
+          setTxt('label-capital', 'Profundidade Média');
+          setTxt('info-capital', infoAgua.profMedia);
+          setTxt('label-populacao', 'Profundidade Máxima');
+          setTxt('info-populacao', infoAgua.profMax);
+
+          setTxt('info-relevo-unidade', infoAgua.relevo);
+          setTxt('info-relevo-proximos', 'Morfologia submersa predominante');
+          setTxt('label-altitude', 'Nível de Referência');
+          setTxt('info-altitude', '0 m (Nível médio do mar)');
 
           carregarEnciclopedia(infoAgua.nome, '', false, true);
           painel.classList.add('aberto');
