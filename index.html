@@ -22,29 +22,9 @@
   -webkit-overflow-scrolling: touch;
   contain: content;
 }
-/* Habilita rolagem nativa no painel enciclopédico (#painel-info) e coloca acima da rosa dos ventos */
-  #painel-info {
-    max-height: calc(100vh - 96px) !important;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    z-index: 10000 !important;
-    scrollbar-width: thin;
-  }
 
-  #painel-info::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  #painel-info::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
-    border-radius: 999px;
-  }
-
-  /* ==========================================================================
-     ADAPTAÇÃO RESPONSIVA PARA CELULARES (SEM BLOQUEAR BOTÕES DE FECHAR)
-     ========================================================================== */
   @media (max-width: 768px) {
-    /* 1. Barra superior compacta no topo */
+    /* 1. Barra superior compacta e clicável */
     #atlas-toolbar {
       top: 8px !important;
       left: 8px !important;
@@ -53,11 +33,12 @@
       max-width: calc(100vw - 16px) !important;
       gap: 6px !important;
       padding: 6px 8px !important;
-      z-index: 9998 !important;
+      z-index: 9999 !important;
+      pointer-events: auto !important;
     }
 
-    /* Camadas temáticas roláveis horizontalmente com o dedo */
     #atlas-toolbar > div {
+      display: flex !important;
       flex-wrap: nowrap !important;
       overflow-x: auto !important;
       -webkit-overflow-scrolling: touch !important;
@@ -75,6 +56,7 @@
       font-size: 12px !important;
       padding: 6px 10px !important;
       white-space: nowrap !important;
+      pointer-events: auto !important;
     }
 
     #atlas-toolbar input {
@@ -83,19 +65,19 @@
       flex: 1 1 auto !important;
     }
 
-    /* 2. Índice Geográfico do Atlas abaixo da barra superior (sem cobrir a busca) */
+    /* 2. Índice Geográfico do Atlas */
     #dk-indice-modal {
-      top: 138px !important;
+      top: 136px !important;
       left: 10px !important;
       right: 10px !important;
       width: auto !important;
       max-width: calc(100vw - 20px) !important;
-      max-height: calc(100vh - 195px) !important;
+      max-height: calc(100vh - 190px) !important;
       overflow-y: auto !important;
       z-index: 10001 !important;
     }
 
-    /* 3. Ficha Enciclopédica (#painel-info) em formato Bottom Sheet na metade inferior */
+    /* 3. Ficha Enciclopédica (#painel-info): mantém estado fechado fora da tela e abre como Bottom Sheet */
     #painel-info {
       top: auto !important;
       bottom: 0 !important;
@@ -106,8 +88,24 @@
       height: 55vh !important;
       max-height: 55vh !important;
       border-radius: 18px 18px 0 0 !important;
-      box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.25) !important;
+      overflow-y: auto !important;
       z-index: 10002 !important;
+      transition: transform 0.3s ease, opacity 0.25s ease !important;
+    }
+
+    /* Quando fechado (sem classe ativo/visivel/aberto), esconde para baixo em vez de ficar travado na tela */
+    #painel-info:not(.ativo):not(.aberto):not(.visivel):not(.open):not(.show) {
+      transform: translateY(105%) !important;
+      pointer-events: none !important;
+    }
+
+    #painel-info.ativo,
+    #painel-info.aberto,
+    #painel-info.visivel,
+    #painel-info.open,
+    #painel-info.show {
+      transform: translateY(0) !important;
+      pointer-events: auto !important;
     }
 
     #painel-info .card-header {
@@ -118,23 +116,7 @@
       padding: 12px 14px 10px !important;
     }
 
-    #painel-info #titulo-regiao {
-      font-size: 20px !important;
-    }
-
-    #painel-info .nivel-tabs {
-      flex-wrap: nowrap !important;
-      overflow-x: auto !important;
-      gap: 4px !important;
-    }
-
-    #painel-info .tab-btn {
-      font-size: 11px !important;
-      padding: 4px 8px !important;
-      white-space: nowrap !important;
-    }
-
-    /* 4. Quadro Informativo de Continente/Região na parte inferior */
+    /* 4. Quadro Informativo de Continente/Região */
     #quadro-info-regiao-atlas {
       top: auto !important;
       bottom: 12px !important;
@@ -147,10 +129,10 @@
       z-index: 10000 !important;
     }
 
-    /* 5. Controles do mapa e Rosa dos Ventos ajustados */
+    /* 5. Controles do mapa */
     .maplibregl-ctrl-top-right,
     .maptiler-ctrl-top-right {
-      top: 138px !important;
+      top: 136px !important;
       right: 8px !important;
     }
 
