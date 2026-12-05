@@ -4805,28 +4805,43 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
       map.addSource('atlas-destaque-regiao-verde', { type: 'geojson', data: filtrados });
     }
 
-    if (!map.getLayer('atlas-destaque-regiao-fill')) {
+if (!map.getLayer('atlas-destaque-regiao-fill')) {
       map.addLayer({
         id: 'atlas-destaque-regiao-fill',
         type: 'fill',
         source: 'atlas-destaque-regiao-verde',
         paint: {
           'fill-color': '#22c55e',
-          'fill-opacity': 0.25,
-          'fill-antialias': true
+          'fill-opacity': 0.16,
+          'fill-antialias': false
+        }
+      });
+
+      map.addLayer({
+        id: 'atlas-destaque-regiao-borda',
+        type: 'line',
+        source: 'atlas-destaque-regiao-verde',
+        paint: {
+          'line-color': '#16a34a',
+          'line-width': 1.2,
+          'line-opacity': 0.45
         }
       });
     } else {
+      map.setPaintProperty('atlas-destaque-regiao-fill', 'fill-opacity', 0.16);
+      map.setPaintProperty('atlas-destaque-regiao-fill', 'fill-antialias', false);
       map.setLayoutProperty('atlas-destaque-regiao-fill', 'visibility', 'visible');
+      if (map.getLayer('atlas-destaque-regiao-borda')) {
+        map.setLayoutProperty('atlas-destaque-regiao-borda', 'visibility', 'visible');
+      }
     }
-  } catch (err) {
-    console.warn('Erro ao destacar região:', err);
-  }
-};
 
 window.limparDestaqueRegiaoVerde = function() {
   if (map.getSource('atlas-destaque-regiao-verde')) {
     map.getSource('atlas-destaque-regiao-verde').setData({ type: 'FeatureCollection', features: [] });
+  }
+  if (map.getLayer('atlas-destaque-regiao-borda')) {
+    map.setLayoutProperty('atlas-destaque-regiao-borda', 'visibility', 'none');
   }
 };
     
