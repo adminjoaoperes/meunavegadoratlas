@@ -39,6 +39,17 @@
 .dk-header-pill {
   flex-shrink: 0;
   margin: 0;
+  background: #ffffff;
+  color: #0f172a;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #dc2626;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
 }
 
 .camadas-menu {
@@ -47,6 +58,11 @@
   align-items: center;
   gap: 4px;
   margin: 0;
+  background: #ffffff;
+  padding: 5px 7px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
 }
 
 /* Garante que o bloco de pesquisa (terceiro filho do #atlas-toolbar) quebre para a linha de baixo, bem rente ao topo */
@@ -58,26 +74,27 @@
   margin-top: 2px;
 }
 
-    .btn-camada {
-      border: none;
-      background: transparent;
-      color: #334155;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 7px 11px;
-      border-radius: 5px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      transition: all 0.18s ease;
-    }
+   .btn-camada {
+  background: #f8fafc;
+  color: #1e293b;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
 
-    .btn-camada:hover { background: #f1f5f9; color: #0f172a; }
-    .btn-camada.ativo {
-      background: #0f172a;
-      color: #ffffff;
-    }
+.btn-camada:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.btn-camada.ativo {
+  background: #0f172a;
+  color: #ffffff;
+}
 
     /* Campo de Busca Geográfica — Estilo DK */
     .search-wrapper {
@@ -304,7 +321,7 @@
     /* Painel Lateral Enciclopédico — Estilo Dorling Kindersley (DK) */
     #painel-info {
       position: absolute;
-      top: 16px;
+      top: 74px;
       right: -440px;
       width: 405px;
       max-width: calc(100% - 32px);
