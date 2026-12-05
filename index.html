@@ -4257,6 +4257,254 @@ document.addEventListener('click', (ev) => {
         listaResultados.style.display = 'none';
       }
     });
+
+  // ============================================================================
+// 1. DESTAQUE DE CONTINENTES / SUB-REGIÕES PELAS FRONTEIRAS (VERDE TRANSLÚCIDO)
+// ============================================================================
+const REGIOES_ISO3 = {
+  // Continentes completos
+  'américa': ['CAN','USA','MEX','GRL','GTM','BLZ','HND','SLV','NIC','CRI','PAN','CUB','HTI','DOM','JAM','PRI','BHS','TTO','BRB','LCA','VCT','GRD','ATG','DMA','KNA','COL','VEN','GUY','SUR','GUF','BRA','ECU','PER','BOL','PRY','CHL','ARG','URY'],
+  'europa': ['ISL','NOR','SWE','FIN','DNK','GBR','IRL','PRT','ESP','FRA','BEL','NLD','LUX','DEU','CHE','AUT','ITA','POL','CZE','SVK','HUN','ROU','BGR','GRC','ALB','MKD','SRB','MNE','BIH','HRV','SVN','EST','LVA','LTU','BLR','UKR','MDA','RUS'],
+  'ásia': ['TUR','SYR','LBN','ISR','PSE','JOR','IRQ','KWT','SAU','BHR','QAT','ARE','OMN','YEM','IRN','ARM','AZE','GEO','KAZ','UZB','TKM','KGZ','TJK','AFG','PAK','IND','NPL','BTN','BGD','LKA','MDV','MMR','THA','LAO','VNM','KHM','MYS','SGP','IDN','BRN','PHL','TLS','CHN','MNG','PRK','KOR','JPN','TWN'],
+  'áfrica': ['MAR','DZA','TUN','LBY','EGY','ESH','MRT','MLI','NER','TCD','SDN','SSD','ERI','DJI','SOM','ETH','SEN','GMB','GNB','GIN','SLE','LBR','CIV','BFA','GHA','TGO','BEN','NGA','CMR','CAF','GNQ','GAB','COG','COD','UGA','KEN','RWA','BDI','TZA','AGO','ZMB','MWI','MOZ','NAM','BWA','ZWE','ZAF','LSO','SWZ','MDG'],
+  'oceania': ['AUS','NZL','PNG','FJI','SLB','VUT','NCL','PYF','WSM','TON','KIR','FSM','MHL','PLW','NRU','TUV'],
+  'antártida': ['ATA'],
+
+  // Sub-regiões das Américas
+  'américa do norte': ['CAN','USA','MEX','GRL'],
+  'américa central': ['GTM','BLZ','HND','SLV','NIC','CRI','PAN'],
+  'caribe': ['CUB','HTI','DOM','JAM','PRI','BHS','TTO','BRB','LCA','VCT','GRD','ATG','DMA','KNA'],
+  'américa do sul': ['COL','VEN','GUY','SUR','GUF','BRA','ECU','PER','BOL','PRY','CHL','ARG','URY'],
+
+  // Sub-regiões da Europa
+  'europa ocidental': ['FRA','BEL','NLD','LUX','DEU','CHE','AUT','GBR','IRL'],
+  'europa setentrional': ['ISL','NOR','SWE','FIN','DNK','EST','LVA','LTU'],
+  'europa meridional': ['PRT','ESP','ITA','GRC','ALB','MKD','SRB','MNE','BIH','HRV','SVN'],
+  'europa oriental': ['POL','CZE','SVK','HUN','ROU','BGR','BLR','UKR','MDA','RUS'],
+
+  // Sub-regiões da Ásia
+  'oriente médio': ['TUR','SYR','LBN','ISR','PSE','JOR','IRQ','KWT','SAU','BHR','QAT','ARE','OMN','YEM','IRN'],
+  'ásia central': ['KAZ','UZB','TKM','KGZ','TJK'],
+  'ásia meridional': ['AFG','PAK','IND','NPL','BTN','BGD','LKA','MDV'],
+  'sudeste asiático': ['MMR','THA','LAO','VNM','KHM','MYS','SGP','IDN','BRN','PHL','TLS'],
+  'ásia oriental': ['CHN','MNG','PRK','KOR','JPN','TWN'],
+
+  // Sub-regiões da África
+  'norte da áfrica': ['MAR','DZA','TUN','LBY','EGY','ESH'],
+  'áfrica ocidental': ['MRT','MLI','NER','SEN','GMB','GNB','GIN','SLE','LBR','CIV','BFA','GHA','TGO','BEN','NGA'],
+  'áfrica central': ['TCD','CMR','CAF','GNQ','GAB','COG','COD'],
+  'áfrica oriental': ['SDN','SSD','ERI','DJI','SOM','ETH','UGA','KEN','RWA','BDI','TZA','MDG'],
+  'áfrica meridional': ['AGO','ZMB','MWI','MOZ','NAM','BWA','ZWE','ZAF','LSO','SWZ'],
+
+  // Sub-regiões da Oceania
+  'australásia': ['AUS','NZL'],
+  'melanésia': ['PNG','FJI','SLB','VUT','NCL'],
+  'micronésia': ['FSM','MHL','PLW','NRU','KIR'],
+  'polinésia': ['PYF','WSM','TON','TUV']
+};
+
+window._geoJsonPaisesCache = null;
+
+async function obterGeoJsonPaisesAtlas() {
+  if (window._geoJsonPaisesCache) return window._geoJsonPaisesCache;
+  const resp = await fetch('https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson');
+  window._geoJsonPaisesCache = await resp.json();
+  return window._geoJsonPaisesCache;
+}
+
+window.destacarRegiaoFronteiraVerde = async function(nomeRegiao) {
+  if (!nomeRegiao) return;
+  const chave = nomeRegiao
+    .toLowerCase()
+    .replace(/\(.*?\)/g, '')
+    .trim();
+
+  // Procura correspondência exata ou parcial no dicionário de regiões
+  let codigos = REGIOES_ISO3[chave];
+  if (!codigos) {
+    const entrada = Object.entries(REGIOES_ISO3).find(([k]) => chave.includes(k) || k.includes(chave));
+    if (entrada) codigos = entrada[1];
+  }
+  if (!codigos) return;
+
+  try {
+    const mundo = await obterGeoJsonPaisesAtlas();
+    const filtrados = {
+      type: 'FeatureCollection',
+      features: mundo.features.filter(f => {
+        const iso = (f.properties['ISO3166-1-Alpha-3'] || f.properties.ISO_A3 || f.id || '').toUpperCase();
+        return codigos.includes(iso);
+      })
+    };
+
+    if (map.getSource('atlas-destaque-regiao-verde')) {
+      map.getSource('atlas-destaque-regiao-verde').setData(filtrados);
+    } else {
+      map.addSource('atlas-destaque-regiao-verde', { type: 'geojson', data: filtrados });
+
+      // Preenchimento verde bem leve e transparente
+      map.addLayer({
+        id: 'atlas-destaque-regiao-fill',
+        type: 'fill',
+        source: 'atlas-destaque-regiao-verde',
+        paint: {
+          'fill-color': '#22c55e',
+          'fill-opacity': 0.22
+        }
+      });
+
+      // Contorno verde suave acompanhando as fronteiras
+      map.addLayer({
+        id: 'atlas-destaque-regiao-line',
+        type: 'line',
+        source: 'atlas-destaque-regiao-verde',
+        paint: {
+          'line-color': '#16a34a',
+          'line-width': 1.8,
+          'line-opacity': 0.75
+        }
+      });
+    }
+  } catch (err) {
+    console.warn('Não foi possível carregar polígonos da região:', err);
+  }
+};
+
+window.limparDestaqueRegiaoVerde = function() {
+  if (map.getSource('atlas-destaque-regiao-verde')) {
+    map.getSource('atlas-destaque-regiao-verde').setData({ type: 'FeatureCollection', features: [] });
+  }
+};
+
+// ============================================================================
+// 2. CAMADA DE PLACAS TECTÔNICAS (FRONTEIRAS VERMELHAS + RÓTULOS DO MAPA REF.)
+// ============================================================================
+const PLACAS_TECTONICAS_GEOJSON = {
+  type: 'FeatureCollection',
+  features: [
+    // Limites principais das placas (estilo mapa de referência)
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-30,82],[-28,72],[-18,65],[-28,53],[-32,40],[-42,25],[-45,12],[-32,8],[-16,0],[-14,-15],[-14,-35],[-10,-52],[0,-55]] } }, // Dorsal Mesoatlântica
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-105,20],[-108,8],[-102,-5],[-108,-20],[-112,-35],[-115,-52],[-90,-56],[-76,-46],[-72,-30],[-71,-18],[-81,-5],[-79,8]] } }, // Placa de Nazca e Dorsal do Pacífico Leste
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-105,20],[-94,15],[-85,10],[-79,8]] } }, // Placa de Cocos
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-88,16],[-75,19],[-62,17],[-60,11],[-72,11],[-83,9]] } }, // Placa do Caribe
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-125,50],[-122,40],[-115,32],[-105,20]] } }, // Costa Oeste América do Norte / San Andreas
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-125,50],[-145,59],[-168,54],[170,53],[160,55],[145,44],[142,35],[135,32],[128,26],[122,22],[121,14],[126,6],[132,2]] } }, // Arco Aleutas-Japão-Filipinas
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[135,32],[142,25],[146,15],[142,6],[132,2]] } }, // Placa das Filipinas (borda leste)
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-32,40],[-10,36],[5,36],[15,38],[25,35],[36,36],[44,38],[56,27],[66,25],[78,32],[92,28],[98,18],[96,6],[105,-6],[120,-9],[132,-5],[148,-6],[165,-12],[178,-18],[-175,-25],[-177,-38],[172,-45],[155,-56],[125,-52],[85,-44],[68,-35],[65,-20],[55,-25],[42,-42],[20,-48],[0,-55]] } }, // Cinturão Alpino-Himalaio + Índico
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[36,36],[36,28],[40,18],[44,12],[54,14],[65,20]] } }, // Placa Arábica (Mar Vermelho / Golfo de Áden)
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[44,38],[52,37],[60,36],[66,30],[66,25]] } }, // Subplaca do Irã (como no mapa de referência)
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[0,-55],[30,-60],[75,-62],[125,-62],[165,-63],[-150,-62],[-115,-52]] } }, // Contorno Placa Antártica
+
+    // Rótulos das Placas Tectônicas (idênticos ao mapa de referência)
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa Norte-Americana' }, geometry: { type: 'Point', coordinates: [-100, 44] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa Sul-Americana' }, geometry: { type: 'Point', coordinates: [-58, -16] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa de Nazca' }, geometry: { type: 'Point', coordinates: [-92, -18] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Cocos' }, geometry: { type: 'Point', coordinates: [-94, 11] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Caribe' }, geometry: { type: 'Point', coordinates: [-75, 15] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa do Pacífico' }, geometry: { type: 'Point', coordinates: [-152, 8] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa do Pacífico' }, geometry: { type: 'Point', coordinates: [165, 16] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa Africana' }, geometry: { type: 'Point', coordinates: [20, 4] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa Eurasiana' }, geometry: { type: 'Point', coordinates: [68, 52] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Arábia' }, geometry: { type: 'Point', coordinates: [46, 23] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Irã' }, geometry: { type: 'Point', coordinates: [55, 32] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa Indo-Australiana' }, geometry: { type: 'Point', coordinates: [112, -22] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa das Filipinas' }, geometry: { type: 'Point', coordinates: [133, 18] } },
+    { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa Antártica' }, geometry: { type: 'Point', coordinates: [25, -72] } }
+  ]
+};
+
+window.alternarCamadaPlacasTectonicas = function(mostrar) {
+  if (!mostrar) {
+    ['atlas-placas-linhas', 'atlas-placas-rotulos'].forEach(id => {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
+    });
+    return;
+  }
+
+  if (!map.getSource('atlas-placas-tectonicas')) {
+    map.addSource('atlas-placas-tectonicas', {
+      type: 'geojson',
+      data: PLACAS_TECTONICAS_GEOJSON
+    });
+
+    // Linhas vermelhas fortes das fronteiras das placas
+    map.addLayer({
+      id: 'atlas-placas-linhas',
+      type: 'line',
+      source: 'atlas-placas-tectonicas',
+      filter: ['==', ['get', 'tipo'], 'limite'],
+      paint: {
+        'line-color': '#dc2626',
+        'line-width': 2.6,
+        'line-opacity': 0.92
+      }
+    });
+
+    // Rótulos com os nomes das placas em português
+    const camadas = map.getStyle()?.layers || [];
+    const camadaTextoRef = camadas.find(l => l.type === 'symbol' && l.layout && l.layout['text-font']);
+    const fonteTexto = camadaTextoRef ? camadaTextoRef.layout['text-font'] : ['Noto Sans Regular'];
+
+    map.addLayer({
+      id: 'atlas-placas-rotulos',
+      type: 'symbol',
+      source: 'atlas-placas-tectonicas',
+      filter: ['==', ['get', 'tipo'], 'rotulo'],
+      layout: {
+        'text-field': ['get', 'nome'],
+        'text-font': fonteTexto,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 1, 10, 4, 13],
+        'text-max-width': 10,
+        'text-allow-overlap': true
+      },
+      paint: {
+        'text-color': '#0f172a',
+        'text-halo-color': '#ffffff',
+        'text-halo-width': 1.8
+      }
+    });
+  } else {
+    ['atlas-placas-linhas', 'atlas-placas-rotulos'].forEach(id => {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
+    });
+  }
+};
+
+document.addEventListener('click', (ev) => {
+  // 1. Quando clicar nas abas superiores do Índice (Continentes, Paralelos, Placas Tectônicas, Hemisférios)
+  const abaIdx = ev.target.closest('.dk-filtro-idx');
+  if (abaIdx) {
+    const cat = (abaIdx.dataset.cat || abaIdx.textContent || '').toLowerCase();
+    if (cat.includes('placa')) {
+      window.alternarCamadaPlacasTectonicas(true);
+    } else {
+      window.alternarCamadaPlacasTectonicas(false);
+    }
+    return;
+  }
+
+  // 2. Quando clicar em qualquer item da lista do Índice do Atlas (ex: América do Sul, Europa, Placa Sul-Americana...)
+  const itemIdx = ev.target.closest('#dk-indice-modal li, #dk-indice-modal [data-lat], #dk-indice-modal .dk-item-indice, #dk-indice-lista > div');
+  if (itemIdx && document.getElementById('dk-indice-modal')?.contains(itemIdx)) {
+    // Pega apenas o título principal do item clicado (primeira linha de texto)
+    const tituloItem = (itemIdx.querySelector('strong, b, .titulo')?.textContent || itemIdx.innerText.split('\n')[0] || '')
+      .replace(/[▸►•]/g, '')
+      .trim();
+
+    if (tituloItem.toLowerCase().includes('placa')) {
+      window.limparDestaqueRegiaoVerde();
+      window.alternarCamadaPlacasTectonicas(true);
+    } else {
+      window.destacarRegiaoFronteiraVerde(tituloItem);
+    }
+  }
+
+  // 3. Ao fechar o Índice do Atlas (botão X), limpa o destaque verde e oculta as placas
+  if (ev.target.closest('#btn-fechar-indice')) {
+    window.limparDestaqueRegiaoVerde();
+    window.alternarCamadaPlacasTectonicas(false);
+  }
+});
   </script>
     <button id="btn-mostrar-info-regiao" type="button" style="
   display: none;
