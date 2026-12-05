@@ -698,49 +698,34 @@
   /* ==========================================================================
      2. ADAPTAÇÃO RESPONSIVA PARA CELULARES (SEM TRAVAR BOTÕES DE FECHAR)
      ========================================================================== */
-  @media (max-width: 768px) {
-/* Barra superior compacta e rolável com o dedo (mostra camadas + Régua + Índice) */
+@media (max-width: 768px) {
+    /* Barra superior compacta sem forçar exibição de menus ocultos */
     #atlas-toolbar {
       top: 8px !important;
       left: 8px !important;
       right: 8px !important;
       width: auto !important;
       max-width: calc(100vw - 16px) !important;
-      display: flex !important;
-      flex-direction: column !important;
-      align-items: stretch !important;
       gap: 6px !important;
       padding: 6px 8px !important;
-      overflow: visible !important;
-      z-index: 9990 !important;
+      z-index: 9000 !important;
     }
 
-    #atlas-toolbar > div,
-    #atlas-toolbar > nav,
-    #atlas-toolbar .toolbar-row {
-      display: flex !important;
-      flex-direction: row !important;
+    #atlas-toolbar > div {
       flex-wrap: nowrap !important;
       overflow-x: auto !important;
-      overflow-y: hidden !important;
       -webkit-overflow-scrolling: touch !important;
       scrollbar-width: none !important;
-      width: 100% !important;
       max-width: 100% !important;
       gap: 6px !important;
-      padding-bottom: 2px !important;
     }
 
-    #atlas-toolbar > div::-webkit-scrollbar,
-    #atlas-toolbar > nav::-webkit-scrollbar,
-    #atlas-toolbar .toolbar-row::-webkit-scrollbar {
+    #atlas-toolbar > div::-webkit-scrollbar {
       display: none !important;
     }
 
-    #atlas-toolbar button,
-    #atlas-toolbar a,
-    #atlas-toolbar label {
-      flex: 0 0 auto !important;
+    #atlas-toolbar button {
+      flex-shrink: 0 !important;
       font-size: 12px !important;
       padding: 6px 10px !important;
       white-space: nowrap !important;
@@ -752,47 +737,31 @@
       flex: 1 1 auto !important;
     }
 
-    /* Índice Geográfico ajustado à largura do celular */
+    /* Índice Geográfico do Atlas */
     #dk-indice-modal {
-      top: 132px !important;
+      top: 128px !important;
       left: 10px !important;
       right: 10px !important;
       width: auto !important;
       max-width: calc(100vw - 20px) !important;
-      max-height: calc(100vh - 180px) !important;
+      max-height: calc(100vh - 175px) !important;
       overflow-y: auto !important;
       z-index: 10005 !important;
     }
 
-    /* Ficha Enciclopédica (#painel-info) adaptada sem alterar display/transform */
+    /* Ficha Enciclopédica (#painel-info) */
     #painel-info {
+      top: 128px !important;
       left: 10px !important;
       right: 10px !important;
       width: auto !important;
       max-width: calc(100vw - 20px) !important;
       max-height: calc(100vh - 145px) !important;
-      top: 132px !important;
       z-index: 10010 !important;
     }
 
     #painel-info .card-body {
-      max-height: calc(100vh - 265px) !important;
-    }
-
-    /* Botões de fechar sempre clicáveis no toque */
-    #btn-fechar,
-    #btn-fechar-indice,
-    #btn-fechar-quadro-regiao {
-      position: relative !important;
-      z-index: 99999 !important;
-      pointer-events: auto !important;
-      touch-action: manipulation !important;
-      min-width: 34px !important;
-      min-height: 34px !important;
-    }
-
-    #btn-fechar {
-      position: absolute !important;
+      max-height: calc(100vh - 260px) !important;
     }
 
     /* Quadro Informativo de Continente/Região */
@@ -805,13 +774,26 @@
       max-width: calc(100vw - 20px) !important;
       max-height: 44vh !important;
       overflow-y: auto !important;
-      z-index: 10002 !important;
+      z-index: 10008 !important;
+    }
+
+    /* Botões de fechar com área de toque ampliada e acima do conteúdo interno */
+    #btn-fechar,
+    #btn-fechar-indice,
+    #btn-fechar-quadro-regiao,
+    #quadro-info-regiao-atlas button {
+      z-index: 99999 !important;
+      pointer-events: auto !important;
+      touch-action: manipulation !important;
+      min-width: 36px !important;
+      min-height: 36px !important;
+      cursor: pointer !important;
     }
 
     /* Controles do mapa */
     .maplibregl-ctrl-top-right,
     .maptiler-ctrl-top-right {
-      top: 132px !important;
+      top: 128px !important;
       right: 8px !important;
     }
 
@@ -822,7 +804,7 @@
       transform: scale(0.8);
       transform-origin: bottom right;
     }
-  }  
+  }
   </style>
 </head>
 <body>
@@ -5228,22 +5210,29 @@ document.addEventListener('click', (ev) => {
   }
 }, true);
 
-// Garante fechamento imediato do Índice do Atlas no toque/clique (mobile e desktop)
-document.addEventListener('pointerup', (ev) => {
-  const modalIndice = document.getElementById('dk-indice-modal');
-  if (!modalIndice) return;
-
-  const btnFechar = ev.target.closest('#btn-fechar-indice, #dk-indice-modal button[title*="Fechar"], #dk-indice-modal .fechar-indice');
-  if (btnFechar) {
-    ev.preventDefault();
-    ev.stopPropagation();
-    if (typeof window.desligarTudoDoIndiceAtlas === 'function') {
-      window.desligarTudoDoIndiceAtlas();
+  document.addEventListener('click', (ev) => {
+  // Fecha o Quadro Informativo de Região/Continente se o botão X dele for clicado
+  const quadroRegiao = document.getElementById('quadro-info-regiao-atlas');
+  if (quadroRegiao && quadroRegiao.contains(ev.target)) {
+    const btnX = ev.target.closest('button');
+    if (btnX && (btnX.textContent.includes('×') || btnX.textContent.includes('✕') || btnX.id.includes('fechar'))) {
+      quadroRegiao.style.display = 'none';
+      if (typeof window.limparDestaqueRegiaoVerde === 'function') {
+        window.limparDestaqueRegiaoVerde();
+      }
+      return;
     }
-    modalIndice.style.display = 'none';
-    modalIndice.classList.remove('ativo', 'aberto', 'visivel', 'open', 'show');
   }
-}, true);
+
+  // Fecha o Índice Geográfico se o botão X dele for clicado
+  const modalIndice = document.getElementById('dk-indice-modal');
+  if (modalIndice && modalIndice.contains(ev.target)) {
+    const btnIdx = ev.target.closest('#btn-fechar-indice');
+    if (btnIdx) {
+      modalIndice.style.display = 'none';
+    }
+  }
+});
     
   </script>
     <button id="btn-mostrar-info-regiao" type="button" style="
