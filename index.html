@@ -4835,6 +4835,10 @@ if (!map.getLayer('atlas-destaque-regiao-fill')) {
         map.setLayoutProperty('atlas-destaque-regiao-borda', 'visibility', 'visible');
       }
     }
+  } catch (err) {
+    console.warn('Erro ao destacar região:', err);
+  }
+};
 
 window.limparDestaqueRegiaoVerde = function() {
   if (map.getSource('atlas-destaque-regiao-verde')) {
