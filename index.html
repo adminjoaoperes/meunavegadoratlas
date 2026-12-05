@@ -4389,7 +4389,7 @@ const REGIOES_ATLAS = {
   'áfrica oriental': {
     titulo: 'África Oriental',
     tipo: 'Sub-região Continental (África)',
-    isos: ['SDN', 'SSD', 'ERI', 'DJI', 'SOM', 'ETH', 'UGA', 'KEN', 'RWA', 'BDI', 'TZA', 'MDG'],
+    isos: ['SDN', 'SSD', 'ERI', 'DJI', 'SOM', 'SOL', 'ETH', 'UGA', 'KEN', 'RWA', 'BDI', 'TZA', 'MDG'],
     resumo: 'Marcada pelo Grande Vale do Rift, pelos Grandes Lagos Africanos e pelos maciços vulcânicos Kilimanjaro e Quênia.'
   },
   'áfrica meridional': {
@@ -4453,7 +4453,7 @@ const REGIOES_ATLAS = {
   'áfrica': {
     titulo: 'África',
     tipo: 'Continente (Divisão Geográfica)',
-    isos: ['MAR','DZA','TUN','LBY','ESH','MRT','MLI','NER','TCD','SDN','SSD','ERI','DJI','SOM','ETH','SEN','GMB','GNB','GIN','SLE','LBR','CIV','BFA','GHA','TGO','BEN','NGA','CMR','CAF','GNQ','GAB','COG','COD','UGA','KEN','RWA','BDI','TZA','AGO','ZMB','MWI','MOZ','NAM','BWA','ZWE','ZAF','LSO','SWZ','MDG'],
+    isos: ['MAR','DZA','TUN','LBY','ESH','MRT','MLI','NER','TCD','SDN','SSD','ERI','DJI','SOM', 'SOL', 'ETH','SEN','GMB','GNB','GIN','SLE','LBR','CIV','BFA','GHA','TGO','BEN','NGA','CMR','CAF','GNQ','GAB','COG','COD','UGA','KEN','RWA','BDI','TZA','AGO','ZMB','MWI','MOZ','NAM','BWA','ZWE','ZAF','LSO','SWZ','MDG'],
     recortes: { EGY: 'africa' },
     resumo: 'Terceiro maior continente (~30,3 milhões de km²), separado da Ásia pelo Canal de Suez e Mar Vermelho (a Península do Sinai pertence à Ásia).'
   },
@@ -4758,6 +4758,8 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
     const featuresSelecionadas = [];
     for (const f of mundo.features) {
       const iso = (f.properties['ISO3166-1-Alpha-3'] || f.properties.ISO_A3 || f.id || '').toUpperCase();
+      const nomePais = (f.properties.name || f.properties.ADMIN || '').toLowerCase();
+      const isoFinal = nomePais.includes('somaliland') ? 'SOL' : iso;
 
       // Caso especial França (FRA contém tanto a França Européia quanto a Guiana Francesa no mesmo MultiPolygon)
       if (iso === 'FRA' && f.geometry.type === 'MultiPolygon') {
@@ -4781,13 +4783,13 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
         continue;
       }
 
-      if (regiaoObj.isos.includes(iso)) {
+      if (regiaoObj.isos.includes(isoFinal)) {
         const geomSimples = f.geometry.type === 'Polygon'
           ? { type: 'Polygon', coordinates: [simplificarRing(f.geometry.coordinates[0], 0.12)] }
           : { type: 'MultiPolygon', coordinates: f.geometry.coordinates.map(p => [simplificarRing(p[0], 0.12)]) };
         featuresSelecionadas.push({ type: 'Feature', properties: f.properties, geometry: geomSimples });
-      } else if (regiaoObj.recortes && regiaoObj.recortes[iso]) {
-        const recortado = recortarFeicaoTranscontinental(f, iso, regiaoObj.recortes[iso]);
+      } else if (regiaoObj.recortes && regiaoObj.recortes[isoFinal]) {
+        const recortado = recortarFeicaoTranscontinental(f, isoFinal, regiaoObj.recortes[isoFinal]);
         if (recortado) featuresSelecionadas.push(recortado);
       }
     }
