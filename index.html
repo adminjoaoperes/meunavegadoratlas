@@ -22,6 +22,40 @@
   -webkit-overflow-scrolling: touch;
   contain: content;
 }
+/* Habilita rolagem nativa no painel enciclopédico (#painel-info) e coloca acima da rosa dos ventos */
+  #painel-info {
+    max-height: calc(100vh - 96px) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    z-index: 10000 !important;
+  }
+
+  #painel-info[style*="display: none"],
+  #painel-info.hidden {
+    display: none !important;
+  }
+
+  #painel-info .card-header {
+    flex-shrink: 0 !important;
+  }
+
+  #painel-info .card-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scrollbar-width: thin;
+  }
+
+  #painel-info .card-body::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  #painel-info .card-body::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+  }
 /* Rolagem garantida no Quadro Informativo Enciclopédico (País / Estado / Cidade) */
   div:has(> div:nth-child(2) > div:first-child img) {
     max-height: calc(100vh - 92px) !important;
@@ -4865,23 +4899,6 @@ window.limparDestaqueRegiaoVerde = function() {
     map.setLayoutProperty('atlas-destaque-regiao-borda', 'visibility', 'none');
   }
 };
-
-// Garante barra de rolagem e z-index acima da rosa dos ventos no Quadro Informativo de País/Estado/Cidade
-setInterval(() => {
-  const divs = document.querySelectorAll('div');
-  for (const el of divs) {
-    if (el.children.length >= 2 && el.textContent && el.textContent.includes('QUADRO POLÍTICO & ADMINISTRATIVO')) {
-      const st = window.getComputedStyle(el);
-      if (st.position === 'fixed' || st.position === 'absolute') {
-        el.style.maxHeight = 'calc(100vh - 96px)';
-        el.style.overflowY = 'auto';
-        el.style.overflowX = 'hidden';
-        el.style.zIndex = '10000';
-        break;
-      }
-    }
-  }
-}, 400);
     
 // ============================================================================
 // PLACAS TECTÔNICAS
