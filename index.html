@@ -4022,8 +4022,41 @@ limparDestaqueRegiao();
   }
   window._feicaoTematicaAtual = feicaoTematicaClicada;
 
-  inspecionarCoordenada(lng, lat);
-    });
+// 1. Guarda as coordenadas do clique para abrir só quando você clicar no botão
+  window._cliquePendenteAtlas = {
+    lng,
+    lat,
+    feicaoTematica: feicaoTematicaClicada
+  };
+
+  // 2. Coloca um pino vermelho discreto no local clicado
+  if (window._marcadorCliqueAtlas) {
+    window._marcadorCliqueAtlas.setLngLat([lng, lat]);
+  } else {
+    window._marcadorCliqueAtlas = new maptilersdk.Marker({ color: '#dc2626', scale: 0.85 })
+      .setLngLat([lng, lat])
+      .addTo(map);
+  }
+
+  // 3. Mostra o botão "MOSTRAR INFORMAÇÕES DA REGIÃO"
+  const btnMostrar = document.getElementById('btn-mostrar-info-regiao');
+  if (btnMostrar) {
+    btnMostrar.style.display = 'inline-flex';
+  }
+});
+
+// 4. Evento de clique do botão: só agora ele abre o quadro informativo!
+document.getElementById('btn-mostrar-info-regiao')?.addEventListener('click', () => {
+  const pendente = window._cliquePendenteAtlas;
+  if (!pendente) return;
+
+  window._feicaoTematicaAtual = pendente.feicaoTematica || null;
+
+  const btnMostrar = document.getElementById('btn-mostrar-info-regiao');
+  if (btnMostrar) btnMostrar.style.display = 'none';
+
+  inspecionarCoordenada(pendente.lng, pendente.lat);
+});
 
     function enquadrarResultadoBusca(feat) {
   if (!feat) return;
@@ -4212,5 +4245,28 @@ limparDestaqueRegiao();
       }
     });
   </script>
+  <button id="btn-mostrar-info-regiao" type="button" style="
+  display: none;
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1050;
+  background: #0f172a;
+  color: #ffffff;
+  border: 1px solid #334155;
+  border-radius: 999px;
+  padding: 11px 22px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.35);
+  cursor: pointer;
+  align-items: center;
+  gap: 8px;
+">
+  📍 MOSTRAR INFORMAÇÕES DA REGIÃO
+</button>
 </body>
 </html>
