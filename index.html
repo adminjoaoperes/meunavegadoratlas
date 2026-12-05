@@ -4758,17 +4758,34 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
     const featuresSelecionadas = [];
     for (const f of mundo.features) {
       const iso = (f.properties['ISO3166-1-Alpha-3'] || f.properties.ISO_A3 || f.id || '').toUpperCase();
-      // Guiana Francesa aparece como FRA no countries.geojson (diferenciada pela longitude < 0)
-      const ehGuianaFrancesa = iso === 'FRA' && JSON.stringify(f.geometry).includes('-53.');
 
-      if (regiaoObj.isos.includes(iso) && !(iso === 'FRA' && ehGuianaFrancesa && !regiaoObj.isos.includes('GUF'))) {
-        // Simplifica polígonos grandes e preserva apenas o anel exterior para evitar triangulação dupla no globo
+      // Caso especial França (FRA contém tanto a França Européia quanto a Guiana Francesa no mesmo MultiPolygon)
+      if (iso === 'FRA' && f.geometry.type === 'MultiPolygon') {
+        const querEuropa = regiaoObj.isos.includes('FRA');
+        const querGuiana = regiaoObj.isos.includes('GUF');
+        if (querEuropa || querGuiana) {
+          const polisFiltrados = f.geometry.coordinates
+            .filter(p => {
+              const lngRef = p[0][0][0];
+              return lngRef < -20 ? querGuiana : querEuropa;
+            })
+            .map(p => [simplificarRing(p[0], 0.12)]);
+          if (polisFiltrados.length > 0) {
+            featuresSelecionadas.push({
+              type: 'Feature',
+              properties: f.properties,
+              geometry: { type: 'MultiPolygon', coordinates: polisFiltrados }
+            });
+          }
+        }
+        continue;
+      }
+
+      if (regiaoObj.isos.includes(iso)) {
         const geomSimples = f.geometry.type === 'Polygon'
           ? { type: 'Polygon', coordinates: [simplificarRing(f.geometry.coordinates[0], 0.12)] }
           : { type: 'MultiPolygon', coordinates: f.geometry.coordinates.map(p => [simplificarRing(p[0], 0.12)]) };
         featuresSelecionadas.push({ type: 'Feature', properties: f.properties, geometry: geomSimples });
-      } else if (ehGuianaFrancesa && regiaoObj.isos.includes('GUF')) {
-        featuresSelecionadas.push(f);
       } else if (regiaoObj.recortes && regiaoObj.recortes[iso]) {
         const recortado = recortarFeicaoTranscontinental(f, iso, regiaoObj.recortes[iso]);
         if (recortado) featuresSelecionadas.push(recortado);
@@ -4777,25 +4794,30 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
 
     const filtrados = { type: 'FeatureCollection', features: featuresSelecionadas };
 
+    // Remove a camada anterior caso tenha sido criada como fill-extrusion
+    if (map.getLayer('atlas-destaque-regiao-fill') && map.getLayer('atlas-destaque-regiao-fill').type !== 'fill') {
+      map.removeLayer('atlas-destaque-regiao-fill');
+    }
+
     if (map.getSource('atlas-destaque-regiao-verde')) {
       map.getSource('atlas-destaque-regiao-verde').setData(filtrados);
-      if (map.getLayer('atlas-destaque-regiao-fill')) {
-        map.setLayoutProperty('atlas-destaque-regiao-fill', 'visibility', 'visible');
-      }
     } else {
       map.addSource('atlas-destaque-regiao-verde', { type: 'geojson', data: filtrados });
-      // fill-extrusion com altura 0 elimina 100% do bug de faixas trianguladas sobrepostas do modo Globe
+    }
+
+    if (!map.getLayer('atlas-destaque-regiao-fill')) {
       map.addLayer({
         id: 'atlas-destaque-regiao-fill',
-        type: 'fill-extrusion',
+        type: 'fill',
         source: 'atlas-destaque-regiao-verde',
         paint: {
-          'fill-extrusion-color': '#22c55e',
-          'fill-extrusion-height': 0,
-          'fill-extrusion-base': 0,
-          'fill-extrusion-opacity': 0.28
+          'fill-color': '#22c55e',
+          'fill-opacity': 0.25,
+          'fill-antialias': true
         }
       });
+    } else {
+      map.setLayoutProperty('atlas-destaque-regiao-fill', 'visibility', 'visible');
     }
   } catch (err) {
     console.warn('Erro ao destacar região:', err);
