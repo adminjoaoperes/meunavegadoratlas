@@ -4488,81 +4488,135 @@ async function obterGeoJsonPaisesAtlas() {
   return window._geoJsonPaisesCache;
 }
 
-function recortarFeicaoTranscontinental(feature, iso, ladoDesejado) {
-  let minLng = -180, maxLng = 180;
+// Simplifica anéis densos para evitar triangulação dupla no modo Globo do MapLibre
+function simplificarRing(ring, tolerancia = 0.12) {
+  if (!ring || ring.length <= 6) return ring;
+  const out = [ring[0]];
+  for (let i = 1; i < ring.length - 1; i++) {
+    const prev = out[out.length - 1];
+    const curr = ring[i];
+    if (Math.abs(curr[0] - prev[0]) >= tolerancia || Math.abs(curr[1] - prev[1]) >= tolerancia) {
+      out.push(curr);
+    }
+  }
+  out.push(ring[ring.length - 1]);
+  return out.length >= 4 ? out : ring;
+}
 
-  // Limites precisos sem auto-interseção de polígono
-  if (iso === 'RUS') {
-    if (ladoDesejado === 'europa') { minLng = 19.0; maxLng = 60.2; }   // Rússia Europeia (Kaliningrado até os Urais)
-    if (ladoDesejado === 'asia')   { minLng = 60.2; maxLng = 179.9; }  // Rússia Asiática / Sibéria (dos Urais ao Pacífico)
+// Fronteira natural precisa entre Europa/Ásia (Montes Urais, Rio Ural, Bósforo) e África/Ásia (Canal de Suez)
+function recortarFeicaoTranscontinental(feature, iso, ladoDesejado) {
+  // Traçado natural de Norte para Sul [longitude, latitude]
+  const FRONTEIRAS_NATURAIS = {
+    // Montes Urais (Baía de Kara -> Urais Polares -> Urais Médios -> Urais Meridionais -> Rio Ural -> Mar Cáspio)
+    URAIS_RIO_URAL: [
+      [68.0, 70.5],
+      [65.5, 67.8],
+      [60.8, 65.0],
+      [59.2, 61.5],
+      [59.0, 58.0],
+      [59.6, 54.8],
+      [58.3, 51.3],
+      [55.0, 51.6],
+      [51.4, 51.2],
+      [51.8, 47.0],
+      [50.5, 44.0]
+    ],
+    // Estreito de Bósforo -> Mar de Mármara -> Estreito de Dardanelos
+    BOSFORO: [
+      [29.15, 41.5],
+      [29.04, 41.03],
+      [28.10, 40.75],
+      [27.00, 40.42],
+      [26.15, 40.02],
+      [25.70, 39.4]
+    ],
+    // Canal de Suez (Port Said -> Lagos Amargos -> Golfo de Suez)
+    SUEZ: [
+      [32.30, 31.6],
+      [32.31, 31.26],
+      [32.36, 30.60],
+      [32.56, 29.93],
+      [33.15, 28.50],
+      [34.10, 27.5]
+    ]
+  };
+
+  let linhaDivisoria = null;
+  let ladoOeste = true;
+
+  if (iso === 'RUS' || iso === 'KAZ') {
+    linhaDivisoria = FRONTEIRAS_NATURAIS.URAIS_RIO_URAL;
+    ladoOeste = (ladoDesejado === 'europa');
   } else if (iso === 'TUR') {
-    if (ladoDesejado === 'europa') { minLng = 25.5; maxLng = 29.05; }  // Trácia Oriental (Turquia Europeia)
-    if (ladoDesejado === 'asia')   { minLng = 29.05; maxLng = 45.0; }  // Anatólia (Turquia Asiática)
+    linhaDivisoria = FRONTEIRAS_NATURAIS.BOSFORO;
+    ladoOeste = (ladoDesejado === 'europa');
   } else if (iso === 'EGY') {
-    if (ladoDesejado === 'africa') { minLng = 24.5; maxLng = 32.35; }  // Egito Africano (a oeste do Canal de Suez)
-    if (ladoDesejado === 'asia')   { minLng = 32.35; maxLng = 35.0; }  // Península do Sinai (Egito Asiático)
-  } else if (iso === 'KAZ') {
-    if (ladoDesejado === 'europa') { minLng = 46.0; maxLng = 51.6; }   // Cazaquistão Europeu (a oeste do Rio Ural)
-    if (ladoDesejado === 'asia')   { minLng = 51.6; maxLng = 88.0; }   // Cazaquistão Asiático
+    linhaDivisoria = FRONTEIRAS_NATURAIS.SUEZ;
+    ladoOeste = (ladoDesejado === 'africa');
   } else {
     return feature;
   }
 
-  // Normaliza coordenadas da Rússia que cruzam -180° (Chukotka -> +180°..+191°) antes de recortar
-  function normalizarRing(ring) {
-    return ring.map(pt => {
-      let lng = pt[0];
-      if (iso === 'RUS' && lng < 0) lng += 360;
-      return [lng, pt[1]];
-    });
+  function lngNaLatitude(lat) {
+    if (lat >= linhaDivisoria[0][1]) return linhaDivisoria[0][0];
+    const fim = linhaDivisoria[linhaDivisoria.length - 1];
+    if (lat <= fim[1]) return fim[0];
+    for (let i = 0; i < linhaDivisoria.length - 1; i++) {
+      const [x1, y1] = linhaDivisoria[i];
+      const [x2, y2] = linhaDivisoria[i + 1];
+      if (lat <= y1 && lat >= y2) {
+        const t = (y1 - lat) / (y1 - y2 || 1e-9);
+        return x1 + t * (x2 - x1);
+      }
+    }
+    return fim[0];
+  }
+
+  function dentro(pt) {
+    const limite = lngNaLatitude(pt[1]);
+    return ladoOeste ? (pt[0] <= limite) : (pt[0] >= limite);
+  }
+
+  function pontoCorte(a, b) {
+    let lo = 0, hi = 1;
+    const inA = dentro(a);
+    for (let s = 0; s < 14; s++) {
+      const m = (lo + hi) * 0.5;
+      const pm = [a[0] + m * (b[0] - a[0]), a[1] + m * (b[1] - a[1])];
+      if (dentro(pm) === inA) lo = m;
+      else hi = m;
+    }
+    const t = (lo + hi) * 0.5;
+    return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
   }
 
   function clipRing(rawRing) {
-    let out = normalizarRing(rawRing);
+    const ring = simplificarRing(rawRing.map(pt => {
+      let lng = pt[0];
+      if (iso === 'RUS' && lng < 0) lng += 360;
+      return [lng, pt[1]];
+    }), 0.15);
 
-    // Recorte esquerdo (minLng)
-    let temp = [];
-    for (let i = 0; i < out.length; i++) {
-      const a = out[(i + out.length - 1) % out.length];
-      const b = out[i];
-      const aIn = a[0] >= minLng;
-      const bIn = b[0] >= minLng;
-      if (bIn) {
-        if (!aIn) {
-          const t = (minLng - a[0]) / (b[0] - a[0]);
-          temp.push([minLng, a[1] + t * (b[1] - a[1])]);
-        }
-        temp.push(b);
-      } else if (aIn) {
-        const t = (minLng - a[0]) / (b[0] - a[0]);
-        temp.push([minLng, a[1] + t * (b[1] - a[1])]);
+    const out = [];
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[(i + ring.length - 1) % ring.length];
+      const b = ring[i];
+      const inA = dentro(a);
+      const inB = dentro(b);
+      if (inB) {
+        if (!inA) out.push(pontoCorte(a, b));
+        out.push(b);
+      } else if (inA) {
+        out.push(pontoCorte(a, b));
       }
     }
-    out = temp;
-
-    // Recorte direito (maxLng)
-    temp = [];
-    for (let i = 0; i < out.length; i++) {
-      const a = out[(i + out.length - 1) % out.length];
-      const b = out[i];
-      const aIn = a[0] <= maxLng;
-      const bIn = b[0] <= maxLng;
-      if (bIn) {
-        if (!aIn) {
-          const t = (maxLng - a[0]) / (b[0] - a[0]);
-          temp.push([maxLng, a[1] + t * (b[1] - a[1])]);
-        }
-        temp.push(b);
-      } else if (aIn) {
-        const t = (maxLng - a[0]) / (b[0] - a[0]);
-        temp.push([maxLng, a[1] + t * (b[1] - a[1])]);
-      }
+    if (out.length < 3) return null;
+    // Garante que nenhuma coordenada ultrapasse +179.8° no modo globo
+    const clamped = out.map(pt => [Math.min(179.8, Math.max(-179.8, pt[0])), pt[1]]);
+    if (clamped[0][0] !== clamped[clamped.length - 1][0] || clamped[0][1] !== clamped[clamped.length - 1][1]) {
+      clamped.push([...clamped[0]]);
     }
-    if (temp.length < 3) return null;
-    if (temp[0][0] !== temp[temp.length - 1][0] || temp[0][1] !== temp[temp.length - 1][1]) {
-      temp.push([...temp[0]]);
-    }
-    return temp;
+    return clamped;
   }
 
   const geom = feature.geometry;
@@ -4586,7 +4640,6 @@ function recortarFeicaoTranscontinental(feature, iso, ladoDesejado) {
   return feature;
 }
 
-// Remove qualquer camada fill verde nativa antiga para evitar sobreposição de quadrados escuros
 const CENTROS_REGIOES_ATLAS = {
   'américa do norte': { center: [-100, 45], zoom: 2.3 },
   'américa central': { center: [-85, 13], zoom: 4.5 },
@@ -4632,7 +4685,7 @@ function ocultarCamadasVerdesAntigas() {
   const fontesPermitidas = ['openmaptiles', 'maptiler_planet', 'atlas-destaque-regiao-verde', 'atlas-clima', 'atlas-vegetacao', 'atlas-populacao'];
 
   (estilo.layers || []).forEach(l => {
-    if (l.type === 'fill' && l.id !== 'atlas-destaque-regiao-fill') {
+    if ((l.type === 'fill' || l.type === 'fill-extrusion') && l.id !== 'atlas-destaque-regiao-fill') {
       const src = l.source || '';
       const ehPermitida = fontesPermitidas.some(p => src.includes(p) || l.id.includes(p));
       if (!ehPermitida) {
@@ -4705,7 +4758,16 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
     const featuresSelecionadas = [];
     for (const f of mundo.features) {
       const iso = (f.properties['ISO3166-1-Alpha-3'] || f.properties.ISO_A3 || f.id || '').toUpperCase();
-      if (regiaoObj.isos.includes(iso)) {
+      // Guiana Francesa aparece como FRA no countries.geojson (diferenciada pela longitude < 0)
+      const ehGuianaFrancesa = iso === 'FRA' && JSON.stringify(f.geometry).includes('-53.');
+
+      if (regiaoObj.isos.includes(iso) && !(iso === 'FRA' && ehGuianaFrancesa && !regiaoObj.isos.includes('GUF'))) {
+        // Simplifica polígonos grandes e preserva apenas o anel exterior para evitar triangulação dupla no globo
+        const geomSimples = f.geometry.type === 'Polygon'
+          ? { type: 'Polygon', coordinates: [simplificarRing(f.geometry.coordinates[0], 0.12)] }
+          : { type: 'MultiPolygon', coordinates: f.geometry.coordinates.map(p => [simplificarRing(p[0], 0.12)]) };
+        featuresSelecionadas.push({ type: 'Feature', properties: f.properties, geometry: geomSimples });
+      } else if (ehGuianaFrancesa && regiaoObj.isos.includes('GUF')) {
         featuresSelecionadas.push(f);
       } else if (regiaoObj.recortes && regiaoObj.recortes[iso]) {
         const recortado = recortarFeicaoTranscontinental(f, iso, regiaoObj.recortes[iso]);
@@ -4722,13 +4784,16 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
       }
     } else {
       map.addSource('atlas-destaque-regiao-verde', { type: 'geojson', data: filtrados });
+      // fill-extrusion com altura 0 elimina 100% do bug de faixas trianguladas sobrepostas do modo Globe
       map.addLayer({
         id: 'atlas-destaque-regiao-fill',
-        type: 'fill',
+        type: 'fill-extrusion',
         source: 'atlas-destaque-regiao-verde',
         paint: {
-          'fill-color': '#22c55e',
-          'fill-opacity': 0.25
+          'fill-extrusion-color': '#22c55e',
+          'fill-extrusion-height': 0,
+          'fill-extrusion-base': 0,
+          'fill-extrusion-opacity': 0.28
         }
       });
     }
