@@ -699,34 +699,48 @@
      2. ADAPTAÇÃO RESPONSIVA PARA CELULARES (SEM TRAVAR BOTÕES DE FECHAR)
      ========================================================================== */
   @media (max-width: 768px) {
-    /* Barra superior compacta e rolável com o dedo */
+/* Barra superior compacta e rolável com o dedo (mostra camadas + Régua + Índice) */
     #atlas-toolbar {
       top: 8px !important;
       left: 8px !important;
       right: 8px !important;
       width: auto !important;
       max-width: calc(100vw - 16px) !important;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
       gap: 6px !important;
       padding: 6px 8px !important;
+      overflow: visible !important;
       z-index: 9990 !important;
     }
 
-    #atlas-toolbar > div {
+    #atlas-toolbar > div,
+    #atlas-toolbar > nav,
+    #atlas-toolbar .toolbar-row {
       display: flex !important;
+      flex-direction: row !important;
       flex-wrap: nowrap !important;
       overflow-x: auto !important;
+      overflow-y: hidden !important;
       -webkit-overflow-scrolling: touch !important;
       scrollbar-width: none !important;
+      width: 100% !important;
       max-width: 100% !important;
       gap: 6px !important;
+      padding-bottom: 2px !important;
     }
 
-    #atlas-toolbar > div::-webkit-scrollbar {
+    #atlas-toolbar > div::-webkit-scrollbar,
+    #atlas-toolbar > nav::-webkit-scrollbar,
+    #atlas-toolbar .toolbar-row::-webkit-scrollbar {
       display: none !important;
     }
 
-    #atlas-toolbar button {
-      flex-shrink: 0 !important;
+    #atlas-toolbar button,
+    #atlas-toolbar a,
+    #atlas-toolbar label {
+      flex: 0 0 auto !important;
       font-size: 12px !important;
       padding: 6px 10px !important;
       white-space: nowrap !important;
@@ -5211,6 +5225,23 @@ document.addEventListener('click', (ev) => {
     if (ev.target.closest('header button, nav button, .toolbar button, .prancha-btn, .top-bar button')) {
       window.desligarTudoDoIndiceAtlas();
     }
+  }
+}, true);
+
+// Garante fechamento imediato do Índice do Atlas no toque/clique (mobile e desktop)
+document.addEventListener('pointerup', (ev) => {
+  const modalIndice = document.getElementById('dk-indice-modal');
+  if (!modalIndice) return;
+
+  const btnFechar = ev.target.closest('#btn-fechar-indice, #dk-indice-modal button[title*="Fechar"], #dk-indice-modal .fechar-indice');
+  if (btnFechar) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (typeof window.desligarTudoDoIndiceAtlas === 'function') {
+      window.desligarTudoDoIndiceAtlas();
+    }
+    modalIndice.style.display = 'none';
+    modalIndice.classList.remove('ativo', 'aberto', 'visivel', 'open', 'show');
   }
 }, true);
     
