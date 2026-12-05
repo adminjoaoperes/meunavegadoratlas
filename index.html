@@ -4488,131 +4488,97 @@ async function obterGeoJsonPaisesAtlas() {
   return window._geoJsonPaisesCache;
 }
 
-// Recorta polígonos usando uma polilinha divisória geográfica real (Urais/Rio Ural, Bósforo/Dardanelos, Canal de Suez)
 function recortarFeicaoTranscontinental(feature, iso, ladoDesejado) {
-  // Polilinhas geográficas reais [lng, lat] ordenadas de NORTE para SUL
-  const DIVISORIAS_REAIS = {
-    // Montes Urais (Kara -> Urais Polares -> Urais Médios -> Rio Ural -> Mar Cáspio)
-    URALS: [
-      [68.5, 70.0],
-      [65.8, 67.5],
-      [60.5, 64.5],
-      [59.3, 60.0],
-      [59.8, 55.5],
-      [58.4, 51.2],
-      [55.1, 51.7],
-      [51.3, 51.2],
-      [51.6, 46.8],
-      [50.0, 44.0]
-    ],
-    // Estreito de Bósforo -> Mar de Mármara -> Estreito de Dardanelos
-    BOSPHORUS: [
-      [29.15, 41.5],
-      [29.04, 41.02],
-      [28.20, 40.75],
-      [27.10, 40.45],
-      [26.15, 40.02],
-      [25.80, 39.5]
-    ],
-    // Canal de Suez (Port Said -> Grande Lago Amargo -> Golfo de Suez)
-    SUEZ: [
-      [32.30, 31.6],
-      [32.31, 31.26],
-      [32.36, 30.60],
-      [32.56, 29.93],
-      [33.20, 28.50],
-      [34.20, 27.50]
-    ]
-  };
+  let minLng = -180, maxLng = 180;
 
-  let divisoria = null;
-  let manterOeste = true; // true = lado esquerdo (Europa/África), false = lado direito (Ásia)
-
-  if (iso === 'RUS' || iso === 'KAZ') {
-    divisoria = DIVISORIAS_REAIS.URALS;
-    manterOeste = (ladoDesejado === 'europa');
+  // Limites precisos sem auto-interseção de polígono
+  if (iso === 'RUS') {
+    if (ladoDesejado === 'europa') { minLng = 19.0; maxLng = 60.2; }   // Rússia Europeia (Kaliningrado até os Urais)
+    if (ladoDesejado === 'asia')   { minLng = 60.2; maxLng = 179.9; }  // Rússia Asiática / Sibéria (dos Urais ao Pacífico)
   } else if (iso === 'TUR') {
-    divisoria = DIVISORIAS_REAIS.BOSPHORUS;
-    manterOeste = (ladoDesejado === 'europa');
+    if (ladoDesejado === 'europa') { minLng = 25.5; maxLng = 29.05; }  // Trácia Oriental (Turquia Europeia)
+    if (ladoDesejado === 'asia')   { minLng = 29.05; maxLng = 45.0; }  // Anatólia (Turquia Asiática)
   } else if (iso === 'EGY') {
-    divisoria = DIVISORIAS_REAIS.SUEZ;
-    manterOeste = (ladoDesejado === 'africa');
+    if (ladoDesejado === 'africa') { minLng = 24.5; maxLng = 32.35; }  // Egito Africano (a oeste do Canal de Suez)
+    if (ladoDesejado === 'asia')   { minLng = 32.35; maxLng = 35.0; }  // Península do Sinai (Egito Asiático)
+  } else if (iso === 'KAZ') {
+    if (ladoDesejado === 'europa') { minLng = 46.0; maxLng = 51.6; }   // Cazaquistão Europeu (a oeste do Rio Ural)
+    if (ladoDesejado === 'asia')   { minLng = 51.6; maxLng = 88.0; }   // Cazaquistão Asiático
   } else {
     return feature;
   }
 
-  // Interpola a longitude exata da divisória para qualquer latitude y
-  function lngDivisoriaEm(lat) {
-    if (lat >= divisoria[0][1]) return divisoria[0][0];
-    const ult = divisoria[divisoria.length - 1];
-    if (lat <= ult[1]) return ult[0];
-    for (let i = 0; i < divisoria.length - 1; i++) {
-      const [x1, y1] = divisoria[i];
-      const [x2, y2] = divisoria[i + 1];
-      if (lat <= y1 && lat >= y2) {
-        const t = (y1 - lat) / (y1 - y2 || 1e-9);
-        return x1 + t * (x2 - x1);
+  // Normaliza coordenadas da Rússia que cruzam -180° (Chukotka -> +180°..+191°) antes de recortar
+  function normalizarRing(ring) {
+    return ring.map(pt => {
+      let lng = pt[0];
+      if (iso === 'RUS' && lng < 0) lng += 360;
+      return [lng, pt[1]];
+    });
+  }
+
+  function clipRing(rawRing) {
+    let out = normalizarRing(rawRing);
+
+    // Recorte esquerdo (minLng)
+    let temp = [];
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i + out.length - 1) % out.length];
+      const b = out[i];
+      const aIn = a[0] >= minLng;
+      const bIn = b[0] >= minLng;
+      if (bIn) {
+        if (!aIn) {
+          const t = (minLng - a[0]) / (b[0] - a[0]);
+          temp.push([minLng, a[1] + t * (b[1] - a[1])]);
+        }
+        temp.push(b);
+      } else if (aIn) {
+        const t = (minLng - a[0]) / (b[0] - a[0]);
+        temp.push([minLng, a[1] + t * (b[1] - a[1])]);
       }
     }
-    return ult[0];
-  }
+    out = temp;
 
-  function estaDentro(pt) {
-    const limite = lngDivisoriaEm(pt[1]);
-    return manterOeste ? (pt[0] <= limite) : (pt[0] >= limite);
-  }
-
-  function intersecao(a, b) {
-    // Busca binária rápida ao longo do segmento AB para encontrar o cruzamento exato com a polilinha divisória
-    let lo = 0, hi = 1;
-    const dentroA = estaDentro(a);
-    for (let k = 0; k < 14; k++) {
-      const mid = (lo + hi) * 0.5;
-      const pMid = [a[0] + mid * (b[0] - a[0]), a[1] + mid * (b[1] - a[1])];
-      if (estaDentro(pMid) === dentroA) lo = mid;
-      else hi = mid;
-    }
-    const t = (lo + hi) * 0.5;
-    return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-  }
-
-  function clipRing(ring) {
-    const out = [];
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[(i + ring.length - 1) % ring.length];
-      const b = ring[i];
-      const inA = estaDentro(a);
-      const inB = estaDentro(b);
-      if (inB) {
-        if (!inA) out.push(intersecao(a, b));
-        out.push(b);
-      } else if (inA) {
-        out.push(intersecao(a, b));
+    // Recorte direito (maxLng)
+    temp = [];
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i + out.length - 1) % out.length];
+      const b = out[i];
+      const aIn = a[0] <= maxLng;
+      const bIn = b[0] <= maxLng;
+      if (bIn) {
+        if (!aIn) {
+          const t = (maxLng - a[0]) / (b[0] - a[0]);
+          temp.push([maxLng, a[1] + t * (b[1] - a[1])]);
+        }
+        temp.push(b);
+      } else if (aIn) {
+        const t = (maxLng - a[0]) / (b[0] - a[0]);
+        temp.push([maxLng, a[1] + t * (b[1] - a[1])]);
       }
     }
-    if (out.length < 3) return null;
-    if (out[0][0] !== out[out.length - 1][0] || out[0][1] !== out[out.length - 1][1]) {
-      out.push([...out[0]]);
+    if (temp.length < 3) return null;
+    if (temp[0][0] !== temp[temp.length - 1][0] || temp[0][1] !== temp[temp.length - 1][1]) {
+      temp.push([...temp[0]]);
     }
-    return out;
+    return temp;
   }
 
   const geom = feature.geometry;
   if (!geom) return null;
 
   if (geom.type === 'Polygon') {
-    const novoAnel = clipRing(geom.coordinates[0]);
-    if (!novoAnel) return null;
-    return { type: 'Feature', properties: feature.properties, geometry: { type: 'Polygon', coordinates: [novoAnel] } };
+    const ext = clipRing(geom.coordinates[0]);
+    if (!ext) return null;
+    return { type: 'Feature', properties: feature.properties, geometry: { type: 'Polygon', coordinates: [ext] } };
   }
 
   if (geom.type === 'MultiPolygon') {
     const novosPolis = [];
     for (const poly of geom.coordinates) {
-      // Ignora ilhas extremas de Chukotka que cruzam ±180°
-      if (iso === 'RUS' && poly[0].some(pt => pt[0] < 0 || pt[0] > 179.8)) continue;
-      const novoAnel = clipRing(poly[0]);
-      if (novoAnel) novosPolis.push([novoAnel]);
+      const ext = clipRing(poly[0]);
+      if (ext) novosPolis.push([ext]);
     }
     if (novosPolis.length === 0) return null;
     return { type: 'Feature', properties: feature.properties, geometry: { type: 'MultiPolygon', coordinates: novosPolis } };
@@ -4620,37 +4586,20 @@ function recortarFeicaoTranscontinental(feature, iso, ladoDesejado) {
   return feature;
 }
 
-// Elimina 100% qualquer quadrado/retângulo verde nativo do código anterior
+// Remove qualquer camada fill verde nativa antiga para evitar sobreposição de quadrados escuros
 function ocultarCamadasVerdesAntigas() {
   if (typeof limparDestaqueEducacional === 'function') {
     try { limparDestaqueEducacional(); } catch (e) {}
   }
-
   const estilo = map.getStyle();
   if (!estilo) return;
 
-  // 1. Oculta todas as camadas fill customizadas que não sejam a nossa nem camadas base do mapa
   (estilo.layers || []).forEach(l => {
     if (l.type === 'fill' && l.id !== 'atlas-destaque-regiao-fill') {
-      const src = l.source || '';
-      if (src !== 'openmaptiles' && src !== 'maptiler_planet' && !src.includes('clima') && !src.includes('vegetacao') && !src.includes('populacao')) {
+      const cor = JSON.stringify(l.paint || {});
+      // Oculta qualquer camada fill antiga que use tons de verde (#22c55e, #16a34a, #10b981, rgb(34,197,94))
+      if (cor.includes('22c55e') || cor.includes('16a34a') || cor.includes('10b981') || cor.includes('34, 197') || cor.includes('34,197') || l.id.includes('educacional') || l.id.includes('indice')) {
         try { map.setLayoutProperty(l.id, 'visibility', 'none'); } catch (e) {}
-      }
-    }
-  });
-
-  // 2. Esvazia qualquer source GeoJSON retangular que o código antigo tenha preenchido
-  Object.keys(estilo.sources || {}).forEach(srcId => {
-    if (srcId === 'atlas-destaque-regiao-verde' || srcId === 'atlas-placas-tectonicas') return;
-    const srcDef = estilo.sources[srcId];
-    if (srcDef && srcDef.type === 'geojson') {
-      const data = srcDef.data;
-      // Se for uma caixa retangular de 4/5 vértices gerada pelo índice antigo, zera ela
-      if (data && data.features && data.features.length === 1) {
-        const coords = data.features[0]?.geometry?.coordinates?.[0];
-        if (Array.isArray(coords) && coords.length <= 6) {
-          try { map.getSource(srcId).setData({ type: 'FeatureCollection', features: [] }); } catch (e) {}
-        }
       }
     }
   });
