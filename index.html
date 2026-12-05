@@ -4810,34 +4810,26 @@ if (map.getSource('atlas-destaque-regiao-verde')) {
       });
     }
 
-    if (!map.getLayer('atlas-destaque-regiao-fill')) {
+if (!map.getLayer('atlas-destaque-regiao-fill')) {
       map.addLayer({
         id: 'atlas-destaque-regiao-fill',
         type: 'fill',
         source: 'atlas-destaque-regiao-verde',
         paint: {
-          'fill-color': '#16a34a',
-          'fill-opacity': 0.13,
+          'fill-color': '#22c55e',
+          'fill-opacity': 0.22,
           'fill-antialias': false
         }
       });
-
-      map.addLayer({
-        id: 'atlas-destaque-regiao-borda',
-        type: 'line',
-        source: 'atlas-destaque-regiao-verde',
-        paint: {
-          'line-color': '#15803d',
-          'line-width': 1.3,
-          'line-opacity': 0.55
-        }
-      });
     } else {
-      map.setPaintProperty('atlas-destaque-regiao-fill', 'fill-opacity', 0.13);
+      map.setPaintProperty('atlas-destaque-regiao-fill', 'fill-color', '#22c55e');
+      map.setPaintProperty('atlas-destaque-regiao-fill', 'fill-opacity', 0.22);
       map.setLayoutProperty('atlas-destaque-regiao-fill', 'visibility', 'visible');
-      if (map.getLayer('atlas-destaque-regiao-borda')) {
-        map.setLayoutProperty('atlas-destaque-regiao-borda', 'visibility', 'visible');
-      }
+    }
+
+    // Remove a camada de linha auxiliar que desenha as emendas internas dos tiles no globo
+    if (map.getLayer('atlas-destaque-regiao-borda')) {
+      map.removeLayer('atlas-destaque-regiao-borda');
     }
   } catch (err) {
     console.warn('Erro ao destacar região:', err);
