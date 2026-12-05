@@ -693,10 +693,10 @@
     <button id="btn-fechar-indice" style="background:none; border:none; font-size:14px; font-weight:700; cursor:pointer; color:#64748b;">✕</button>
   </div>
   <div style="padding:8px 10px; border-bottom:1px solid #e2e8f0; display:flex; gap:4px; flex-wrap:wrap;">
-    <button class="dk-filtro-idx ativo" data-cat="todos" style="font-size:10.5px; padding:3px 7px; border-radius:4px; border:1px solid #cbd5e1; background:#1e3a8a; color:#fff; cursor:pointer;">Todos</button>
-    <button class="dk-filtro-idx" data-cat="montanha" style="font-size:10.5px; padding:3px 7px; border-radius:4px; border:1px solid #cbd5e1; background:#f1f5f9; color:#334155; cursor:pointer;">⛰️ Relevos</button>
-    <button class="dk-filtro-idx" data-cat="agua" style="font-size:10.5px; padding:3px 7px; border-radius:4px; border:1px solid #cbd5e1; background:#f1f5f9; color:#334155; cursor:pointer;">🌊 Rios & Lagos</button>
-    <button class="dk-filtro-idx" data-cat="deserto" style="font-size:10.5px; padding:3px 7px; border-radius:4px; border:1px solid #cbd5e1; background:#f1f5f9; color:#334155; cursor:pointer;">🏜️ Desertos</button>
+<button class="dk-filtro-idx" data-cat="regioes" style="background:#1e3a8a; color:#fff; border:none; border-radius:6px; padding:5px 9px; font-size:11px; font-weight:700; cursor:pointer;">🌍 Continentes</button>
+<button class="dk-filtro-idx" data-cat="linhas" style="background:#f1f5f9; color:#334155; border:none; border-radius:6px; padding:5px 9px; font-size:11px; font-weight:700; cursor:pointer;">🌐 Paralelos & Meridianos</button>
+<button class="dk-filtro-idx" data-cat="placas" style="background:#f1f5f9; color:#334155; border:none; border-radius:6px; padding:5px 9px; font-size:11px; font-weight:700; cursor:pointer;">🌋 Placas Tectônicas</button>
+<button class="dk-filtro-idx" data-cat="hemisferios" style="background:#f1f5f9; color:#334155; border:none; border-radius:6px; padding:5px 9px; font-size:11px; font-weight:700; cursor:pointer;">🧭 Hemisférios</button>
   </div>
   <div id="dk-indice-lista" style="overflow-y:auto; padding:6px; display:flex; flex-direction:column; gap:4px;"></div>
 </div>
@@ -3576,7 +3576,7 @@ const indiceGeograficoDK = [
 ];
 
 // === CATÁLOGO EDUCACIONAL: CONTINENTES, SUB-REGIÕES & OCEANOS ===
-// === CATÁLOGO EDUCACIONAL COM CÓDIGOS ISO REAIS (CONTORNO EXATO DE FRONTEIRAS E LITORAL) ===
+// === CATÁLOGO EDUCACIONAL: 6 CONTINENTES E SUB-REGIÕES ===
 const guiaEducacionalAtlas = [
   {
     id: 'america',
@@ -3673,34 +3673,43 @@ const guiaEducacionalAtlas = [
       { nome: 'Antártida Oriental', desc: 'Planalto polar elevado voltado para os oceanos Índico e Atlântico.', coords: [75, -75], zoom: 2.7, isos: ['AQ'] },
       { nome: 'Antártida Ocidental & Península Antártica', desc: 'Região próxima à América do Sul, Mares de Ross e Weddell.', coords: [-95, -74], zoom: 2.9, isos: ['AQ'] }
     ]
-  },
-  {
-    id: 'oceanos',
-    titulo: '🌊 Oceanos Mundiais',
-    tipo: 'Hidrosfera Global',
-    cor: '#0369a1',
-    resumo: 'Os 5 grandes oceanos cobrem cerca de 71% da superfície terrestre e regulam o clima global.',
-    coords: [-30, 0],
-    zoom: 1.5,
-    isos: null,
-    subregioes: [
-      { nome: 'Oceano Pacífico', desc: 'Maior e mais profundo oceano (~165 mi km²), entre Ásia/Oceania e Américas.', coords: [-155, 0], zoom: 1.5, poligono: [[142, -55], [179.5, -55], [179.5, 58], [142, 58], [142, -55]] },
-      { nome: 'Oceano Atlântico', desc: 'Segundo maior oceano (~106 mi km²), entre Américas e Europa/África.', coords: [-30, 8], zoom: 1.8, poligono: [[-65, -55], [-10, -55], [-10, 62], [-65, 62], [-65, -55]] },
-      { nome: 'Oceano Índico', desc: 'Terceiro maior oceano (~70,5 mi km²), entre África, Ásia e Austrália.', coords: [78, -16], zoom: 2.2, poligono: [[38, -50], [112, -50], [112, 18], [38, 18], [38, -50]] },
-      { nome: 'Oceano Glacial Ártico', desc: 'Menor e mais raso oceano (~14 mi km²), centrado no Polo Norte.', coords: [0, 78], zoom: 2.2, poligono: [[-179, 71], [179, 71], [179, 89], [-179, 89], [-179, 71]] },
-      { nome: 'Oceano Antártico (Austral)', desc: 'Massa oceânica circumpolar ao sul da latitude 60° S ao redor da Antártida.', coords: [0, -64], zoom: 2.0, poligono: [[-179, -70], [179, -70], [179, -60], [-179, -60], [-179, -70]] }
-    ]
   }
 ];
+
+// === FERRAMENTAS ADICIONAIS DE ESTUDO GEOGRÁFICO ===
+const modulosEstudoGeografico = {
+  linhas: [
+    { nome: 'Linha do Equador (0°)', desc: 'Divide a Terra nos hemisférios Norte e Sul; região de maior incidência solar anual e clima equatorial.', coords: [-50, 0], zoom: 2.3, cor: '#dc2626', linha: [[-180, 0], [180, 0]] },
+    { nome: 'Trópico de Câncer (23°26′ N)', desc: 'Limite norte da zona intertropical; onde o Sol atinge o zênite no solstício de junho.', coords: [20, 23.43], zoom: 2.3, cor: '#d97706', linha: [[-180, 23.43], [180, 23.43]] },
+    { nome: 'Trópico de Capricórnio (23°26′ S)', desc: 'Limite sul da zona intertropical; corta o Brasil (SP/PR/MS), Namíbia, Madagascar e Austrália.', coords: [-47, -23.43], zoom: 2.5, cor: '#d97706', linha: [[-180, -23.43], [180, -23.43]] },
+    { nome: 'Círculo Polar Ártico (66°33′ N)', desc: 'Marca o início da zona polar norte, onde ocorre o fenômeno do Sol da Meia-Noite.', coords: [15, 66.56], zoom: 2.3, cor: '#0284c7', linha: [[-180, 66.56], [180, 66.56]] },
+    { nome: 'Círculo Polar Antártico (66°33′ S)', desc: 'Delimita a zona polar sul ao redor do continente antártico.', coords: [0, -66.56], zoom: 2.1, cor: '#0284c7', linha: [[-180, -66.56], [180, -66.56]] },
+    { nome: 'Meridiano de Greenwich (0°)', desc: 'Referência internacional de longitude (0°) e ponto de partida dos fusos horários (UTC/GMT).', coords: [0, 35], zoom: 2.2, cor: '#7c3aed', linha: [[0, -85], [0, 85]] },
+    { nome: 'Linha Internacional de Data (180°)', desc: 'Antimeridiano no Oceano Pacífico onde ocorre a mudança oficial do dia no calendário.', coords: [180, 0], zoom: 2.0, cor: '#475569', linha: [[180, -85], [180, 85]] }
+  ],
+  placas: [
+    { nome: 'Placa Sul-Americana', desc: 'Abrange toda a América do Sul e metade oeste do Atlântico Sul; colide com a Placa de Nazca formando os Andes.', coords: [-52, -15], zoom: 2.4, cor: '#16a34a', linha: [[-82, 12], [-72, -18], [-74, -55], [-15, -55], [-15, 15], [-45, 15], [-82, 12]] },
+    { nome: 'Placa de Nazca & Cordilheira dos Andes', desc: 'Placa oceânica no Pacífico Leste que sofre subducção sob a Placa Sul-Americana, gerando vulcanismo e sismos.', coords: [-85, -15], zoom: 3.1, cor: '#dc2626', linha: [[-105, 5], [-78, 5], [-74, -45], [-105, -45], [-105, 5]] },
+    { nome: 'Placa Norte-Americana & Falha de San Andreas', desc: 'Inclui América do Norte, Groenlândia e parte da Sibéria; fronteira transformante ativa na Califórnia.', coords: [-98, 42], zoom: 2.4, cor: '#2563eb', linha: [[-168, 65], [-125, 32], [-85, 16], [-25, 35], [-25, 78], [-168, 65]] },
+    { nome: 'Placa Euroasiática', desc: 'Uma das maiores placas continentais; sua colisão com a Placa Indiana ergueu a Cordilheira do Himalaia.', coords: [75, 48], zoom: 2.1, cor: '#7c3aed', linha: [[-20, 35], [25, 35], [95, 22], [142, 35], [160, 72], [-20, 72], [-20, 35]] },
+    { nome: 'Placa Africana & Vale do Rift', desc: 'Cobre o continente africano; apresenta rifteamento continental ativo no Leste Africano.', coords: [20, 2], zoom: 2.5, cor: '#d97706', linha: [[-20, 36], [35, 32], [52, 12], [45, -38], [-15, -38], [-20, 36]] },
+    { nome: 'Círculo de Fogo do Pacífico', desc: 'Ferradura tectônica de ~40.000 km ao redor da Placa do Pacífico que concentra ~75% dos vulcões ativos e 90% dos terremotos.', coords: [165, 10], zoom: 1.7, cor: '#e11d48', linha: [[-72, -52], [-78, 5], [-122, 45], [-165, 56], [142, 42], [125, 5], [175, -42]] }
+  ],
+  hemisferios: [
+    { nome: 'Hemisfério Norte (Boreal / Setentrional)', desc: 'Porção da Terra ao norte da Linha do Equador; concentra ~68% das terras emersas e ~87% da população mundial.', coords: [10, 38], zoom: 1.8, cor: '#2563eb', poligono: [[-179, 0], [179, 0], [179, 85], [-179, 85], [-179, 0]] },
+    { nome: 'Hemisfério Sul (Austral / Meridional)', desc: 'Porção ao sul do Equador; predominância oceânica (~81% água), inclui maior parte da América do Sul, África Austral, Oceania e Antártida.', coords: [10, -32], zoom: 1.8, cor: '#0d9488', poligono: [[-179, -85], [179, -85], [179, 0], [-179, 0], [-179, -85]] },
+    { nome: 'Hemisfério Ocidental (Oeste de Greenwich)', desc: 'Terras e oceanos entre 0° e 180° Oeste; abrange todas as Américas e grande parte do Atlântico e Pacífico.', coords: [-75, 10], zoom: 1.8, cor: '#7c3aed', poligono: [[-179, -82], [0, -82], [0, 82], [-179, 82], [-179, -82]] },
+    { nome: 'Hemisfério Oriental (Leste de Greenwich)', desc: 'Terras e oceanos entre 0° e 180° Leste; abrange quase toda Europa, África, Ásia, Oceania e Oceano Índico.', coords: [75, 15], zoom: 1.8, cor: '#d97706', poligono: [[0, -82], [179, -82], [179, 82], [0, 82], [0, -82]] }
+  ]
+};
 
 function destacarRegiaoEducacional(item, corDestaque = '#2563eb') {
   if (!item) return;
   limparDestaqueEducacional();
 
-  // MODO A: Destaque vetorial exato (preenchimento + bordas) pelas fronteiras e litoral dos países
+  // MODO A: Destaque vetorial exato pelas fronteiras e litoral dos países
   if (Array.isArray(item.isos) && item.isos.length > 0) {
     const camadas = map.getStyle()?.layers || [];
-    // Procura qualquer camada (line ou fill) que use a source-layer de fronteiras/países do MapTiler
     const camadaAdmin = camadas.find(l =>
       l.source &&
       (l['source-layer'] === 'administrative' ||
@@ -3721,70 +3730,65 @@ function destacarRegiaoEducacional(item, corDestaque = '#2563eb') {
         ['in', ['get', 'adm0_a3'], ['literal', item.isos]]
       ];
 
-      // Filtra apenas polígonos de país (admin_level 0) quando disponível na camada
       const filtroPais = srcLayer === 'administrative'
         ? ['all', ['==', ['get', 'admin_level'], 0], filtroISO]
         : filtroISO;
 
       const camadaTexto = camadas.find(l => l.type === 'symbol');
 
-      // 1. Preenchimento suave dentro das fronteiras
       map.addLayer({
         id: 'atlas-destaque-paises-fill',
         type: 'fill',
         source: camadaAdmin.source,
         'source-layer': srcLayer,
         filter: filtroPais,
-        paint: {
-          'fill-color': corDestaque,
-          'fill-opacity': 0.28
-        }
+        paint: { 'fill-color': corDestaque, 'fill-opacity': 0.28 }
       }, camadaTexto ? camadaTexto.id : undefined);
 
-      // 2. Borda destacada contornando os países e a costa
       map.addLayer({
         id: 'atlas-destaque-paises-line',
         type: 'line',
         source: camadaAdmin.source,
         'source-layer': srcLayer,
         filter: filtroPais,
-        paint: {
-          'line-color': corDestaque,
-          'line-width': 2.6,
-          'line-opacity': 0.95
-        }
+        paint: { 'line-color': corDestaque, 'line-width': 2.6, 'line-opacity': 0.95 }
       }, camadaTexto ? camadaTexto.id : undefined);
     }
   }
-  // MODO B: Polígono oceânico recortado abaixo da camada de terra (para os 5 oceanos)
-  else if (item.poligono) {
-    const geojsonDestaque = {
+  // MODO B: Linha geográfica / Falha tectônica
+  else if (Array.isArray(item.linha)) {
+    const geojsonLinha = {
       type: 'FeatureCollection',
-      features: [{
-        type: 'Feature',
-        properties: { nome: item.nome || item.titulo, cor: corDestaque },
-        geometry: { type: 'Polygon', coordinates: [item.poligono] }
-      }]
+      features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: item.linha } }]
     };
-
-    const camadaTerra = (map.getStyle()?.layers || []).find(l =>
-      l.type === 'fill' && (l.id.includes('land') || l['source-layer'] === 'landcover' || l['source-layer'] === 'administrative')
-    );
-
-    map.addSource('atlas-destaque-edu-src', { type: 'geojson', data: geojsonDestaque });
-    map.addLayer({
-      id: 'atlas-destaque-edu-fill',
-      type: 'fill',
-      source: 'atlas-destaque-edu-src',
-      paint: { 'fill-color': ['get', 'cor'], 'fill-opacity': 0.24 }
-    }, camadaTerra ? camadaTerra.id : undefined);
-
+    map.addSource('atlas-destaque-edu-src', { type: 'geojson', data: geojsonLinha });
     map.addLayer({
       id: 'atlas-destaque-edu-line',
       type: 'line',
       source: 'atlas-destaque-edu-src',
-      paint: { 'line-color': ['get', 'cor'], 'line-width': 2.2, 'line-dasharray': [3, 2] }
-    }, camadaTerra ? camadaTerra.id : undefined);
+      paint: { 'line-color': corDestaque, 'line-width': 3.5, 'line-dasharray': [3, 1.5] }
+    });
+  }
+  // MODO C: Polígono de Hemisfério
+  else if (Array.isArray(item.poligono)) {
+    const geojsonPoli = {
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [item.poligono] } }]
+    };
+    const camadaTexto = (map.getStyle()?.layers || []).find(l => l.type === 'symbol');
+    map.addSource('atlas-destaque-edu-src', { type: 'geojson', data: geojsonPoli });
+    map.addLayer({
+      id: 'atlas-destaque-edu-fill',
+      type: 'fill',
+      source: 'atlas-destaque-edu-src',
+      paint: { 'fill-color': corDestaque, 'fill-opacity': 0.20 }
+    }, camadaTexto ? camadaTexto.id : undefined);
+    map.addLayer({
+      id: 'atlas-destaque-edu-line',
+      type: 'line',
+      source: 'atlas-destaque-edu-src',
+      paint: { 'line-color': corDestaque, 'line-width': 2.5 }
+    }, camadaTexto ? camadaTexto.id : undefined);
   }
 
   if (item.coords) {
@@ -3815,8 +3819,8 @@ function limparDestaqueEducacional() {
   const cardResumo = document.getElementById('edu-resumo-ativo');
   if (cardResumo) cardResumo.style.display = 'none';
 }
-    
-function renderizarIndiceDK() {
+
+function renderizarIndiceDK(aba = 'regioes') {
   const modal = document.getElementById('dk-indice-modal');
   const lista = document.getElementById('dk-indice-lista');
   if (!lista) return;
@@ -3832,74 +3836,90 @@ function renderizarIndiceDK() {
     gap: 8px;
     flex: 1;
     min-height: 0;
-    max-height: 62vh;
+    max-height: 60vh;
     overflow-y: auto;
     padding: 4px 6px 8px 2px;
   `;
 
+  const subtitulosAba = {
+    regioes: 'Expanda um continente para estudar suas sub-regiões ou destacar suas fronteiras no globo.',
+    linhas: 'Clique em um paralelo ou meridiano para projetá-lo no globo e estudar suas zonas climáticas e horárias.',
+    placas: 'Explore as principais placas tectônicas e zonas de atividade sísmica e vulcânica da litosfera.',
+    hemisferios: 'Compare os hemisférios terrestres delimitados pela Linha do Equador e pelo Meridiano de Greenwich.'
+  };
+
   lista.innerHTML = `
     <div style="flex-shrink:0; font-size:11px; color:#475569; background:#f1f5f9; padding:8px 10px; border-radius:6px; line-height:1.4;">
-      🎓 <strong>Guia Didático de Regiões & Oceanos:</strong> expanda um continente para explorar suas sub-regiões ou clique para destacar a área no globo.
+      🎓 <strong>Estudo Geográfico:</strong> ${subtitulosAba[aba] || subtitulosAba.regioes}
     </div>
     <div id="edu-resumo-ativo" style="display:none; flex-shrink:0; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:8px 10px;"></div>
   `;
-  
+
+  // MODO 1: Continentes & Sub-regiões (Acordeão)
+  if (aba === 'regioes' || aba === 'todos') {
     guiaEducacionalAtlas.forEach(grupo => {
-    const wrapper = document.createElement('div');
-    wrapper.style.cssText = 'flex-shrink: 0; border:1px solid #e2e8f0; border-radius:8px; overflow:hidden; background:#ffffff;';
+      const wrapper = document.createElement('div');
+      wrapper.style.cssText = 'flex-shrink:0; border:1px solid #e2e8f0; border-radius:8px; overflow:hidden; background:#ffffff;';
 
-    // Cabeçalho clicável do Acordeão (Continente ou Oceanos)
-    const header = document.createElement('button');
-    header.type = 'button';
-    header.style.cssText = 'width:100%; display:flex; justify-content:space-between; align-items:center; padding:9px 12px; background:#f8fafc; border:none; cursor:pointer; text-align:left;';
-    header.innerHTML = `
-      <div>
-        <div style="font-size:12.5px; font-weight:800; color:#0f172a;">${grupo.titulo}</div>
-        <div style="font-size:10px; color:#64748b;">${grupo.tipo} • ${grupo.subregioes.length} divisões</div>
-      </div>
-      <span class="seta-acordeao" style="font-size:11px; color:#64748b; transition:transform 0.2s;">▼</span>
-    `;
+      const header = document.createElement('button');
+      header.type = 'button';
+      header.style.cssText = 'width:100%; display:flex; justify-content:space-between; align-items:center; padding:9px 12px; background:#f8fafc; border:none; cursor:pointer; text-align:left;';
+      header.innerHTML = `
+        <div>
+          <div style="font-size:12.5px; font-weight:800; color:#0f172a;">${grupo.titulo}</div>
+          <div style="font-size:10px; color:#64748b;">${grupo.tipo} • ${grupo.subregioes.length} sub-regiões</div>
+        </div>
+        <span class="seta-acordeao" style="font-size:11px; color:#64748b; transition:transform 0.2s;">▼</span>
+      `;
 
-    // Corpo expansível com botão do continente inteiro + sub-regiões
-    const corpo = document.createElement('div');
-    corpo.style.cssText = 'display:none; flex-direction:column; gap:5px; padding:8px 10px; background:#ffffff; border-top:1px solid #e2e8f0;';
+      const corpo = document.createElement('div');
+      corpo.style.cssText = 'display:none; flex-direction:column; gap:5px; padding:8px 10px; background:#ffffff; border-top:1px solid #e2e8f0;';
 
-    // Se o grupo tiver polígono próprio (todos os 6 continentes), adiciona opção de destacar o continente inteiro
-    if (grupo.poligono) {
       const btnTodo = document.createElement('button');
       btnTodo.type = 'button';
       btnTodo.style.cssText = `text-align:left; background:${grupo.cor}12; border:1px solid ${grupo.cor}40; border-radius:6px; padding:7px 9px; cursor:pointer; font-size:11.5px; font-weight:700; color:${grupo.cor};`;
       btnTodo.textContent = `✨ Destacar todo o continente (${grupo.titulo.replace(/^[^\s]+\s/, '')})`;
       btnTodo.addEventListener('click', () => destacarRegiaoEducacional(grupo, grupo.cor));
       corpo.appendChild(btnTodo);
-    }
 
-    // Lista das sub-regiões ou oceanos
-    grupo.subregioes.forEach(sub => {
-      const btnSub = document.createElement('button');
-      btnSub.type = 'button';
-      btnSub.style.cssText = 'text-align:left; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:7px 9px; cursor:pointer; transition:background 0.15s;';
-      btnSub.innerHTML = `
-        <div style="font-size:11.5px; font-weight:700; color:#1e293b;">▸ ${sub.nome}</div>
-        <div style="font-size:10px; color:#64748b; margin-top:2px;">${sub.desc}</div>
-      `;
-      btnSub.addEventListener('mouseenter', () => { btnSub.style.background = '#eff6ff'; });
-      btnSub.addEventListener('mouseleave', () => { btnSub.style.background = '#f8fafc'; });
-      btnSub.addEventListener('click', () => destacarRegiaoEducacional(sub, grupo.cor));
-      corpo.appendChild(btnSub);
+      grupo.subregioes.forEach(sub => {
+        const btnSub = document.createElement('button');
+        btnSub.type = 'button';
+        btnSub.style.cssText = 'text-align:left; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:7px 9px; cursor:pointer;';
+        btnSub.innerHTML = `
+          <div style="font-size:11.5px; font-weight:700; color:#1e293b;">▸ ${sub.nome}</div>
+          <div style="font-size:10px; color:#64748b; margin-top:2px;">${sub.desc}</div>
+        `;
+        btnSub.addEventListener('click', () => destacarRegiaoEducacional(sub, grupo.cor));
+        corpo.appendChild(btnSub);
+      });
+
+      header.addEventListener('click', () => {
+        const aberto = corpo.style.display === 'flex';
+        corpo.style.display = aberto ? 'none' : 'flex';
+        const seta = header.querySelector('.seta-acordeao');
+        if (seta) seta.style.transform = aberto ? 'rotate(0deg)' : 'rotate(180deg)';
+      });
+
+      wrapper.appendChild(header);
+      wrapper.appendChild(corpo);
+      lista.appendChild(wrapper);
     });
+    return;
+  }
 
-    // Alterna abrir/recolher
-    header.addEventListener('click', () => {
-      const aberto = corpo.style.display === 'flex';
-      corpo.style.display = aberto ? 'none' : 'flex';
-      const seta = header.querySelector('.seta-acordeao');
-      if (seta) seta.style.transform = aberto ? 'rotate(0deg)' : 'rotate(180deg)';
-    });
-
-    wrapper.appendChild(header);
-    wrapper.appendChild(corpo);
-    lista.appendChild(wrapper);
+  // MODOS 2, 3 e 4: Paralelos & Meridianos, Placas Tectônicas ou Hemisférios
+  const itensEstudo = modulosEstudoGeografico[aba] || [];
+  itensEstudo.forEach(item => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.style.cssText = `flex-shrink:0; text-align:left; background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid ${item.cor}; border-radius:8px; padding:9px 11px; cursor:pointer;`;
+    btn.innerHTML = `
+      <div style="font-size:12px; font-weight:800; color:#0f172a;">${item.nome}</div>
+      <div style="font-size:10.5px; color:#64748b; margin-top:3px; line-height:1.35;">${item.desc}</div>
+    `;
+    btn.addEventListener('click', () => destacarRegiaoEducacional(item, item.cor));
+    lista.appendChild(btn);
   });
 }
 
@@ -3908,7 +3928,7 @@ document.getElementById('btn-indice-dk')?.addEventListener('click', () => {
   const aberto = modal.style.display === 'flex';
   modal.style.display = aberto ? 'none' : 'flex';
   if (!aberto) {
-    renderizarIndiceDK();
+    renderizarIndiceDK('regioes');
   } else {
     limparDestaqueEducacional();
   }
