@@ -4772,6 +4772,63 @@ function abrirQuadroInformativoRegiao(regiaoObj) {
   `;
 }
 
+function enquadrarRegiaoNoGlobo(featuresSelecionadas, chaveRegiao) {
+  if (!featuresSelecionadas || featuresSelecionadas.length === 0 || typeof map === 'undefined') return;
+
+  // Continentes inteiros e regiões que cruzam o antimeridiano (180°) ou rodeiam o Polo Sul
+  const ENQUADRAMENTO_ESPECIAL = {
+    'antártida': { center: [0, -82], zoom: 1.8 },
+    'polinésia': { center: [-155, -16], zoom: 2.6 },
+    'oceania': { center: [148, -22], zoom: 2.3 },
+    'américa': { center: [-78, 12], zoom: 1.55 },
+    'ásia': { center: [92, 36], zoom: 1.85 },
+    'europa': { center: [22, 54], zoom: 2.45 },
+    'áfrica': { center: [20, 2], zoom: 2.25 }
+  };
+
+  if (ENQUADRAMENTO_ESPECIAL[chaveRegiao]) {
+    map.flyTo({
+      center: ENQUADRAMENTO_ESPECIAL[chaveRegiao].center,
+      zoom: ENQUADRAMENTO_ESPECIAL[chaveRegiao].zoom,
+      duration: 1200,
+      essential: true
+    });
+    return;
+  }
+
+  let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
+
+  function expandirCoords(coords) {
+    if (typeof coords[0] === 'number') {
+      const [lng, lat] = coords;
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    } else {
+      for (const c of coords) expandirCoords(c);
+    }
+  }
+
+  for (const f of featuresSelecionadas) {
+    if (f.geometry && f.geometry.coordinates) {
+      expandirCoords(f.geometry.coordinates);
+    }
+  }
+
+  if (isFinite(minLng) && isFinite(minLat) && isFinite(maxLng) && isFinite(maxLat)) {
+    map.fitBounds(
+      [[minLng, minLat], [maxLng, maxLat]],
+      {
+        padding: { top: 90, bottom: 70, left: 320, right: 340 },
+        maxZoom: 4.2,
+        duration: 1200,
+        essential: true
+      }
+    );
+  }
+}
+    
 window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
   if (!textoBruto) return;
   const reqAtual = ++window._reqIdSelecaoRegiao;
@@ -4791,11 +4848,6 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
   const regiaoObj = REGIOES_ATLAS[chaveEncontrada];
 
   abrirQuadroInformativoRegiao(regiaoObj);
-
-  const cameraAlvo = CENTROS_REGIOES_ATLAS[chaveEncontrada];
-  if (cameraAlvo && typeof map !== 'undefined' && map.flyTo) {
-    map.flyTo({ center: cameraAlvo.center, zoom: cameraAlvo.zoom, duration: 1300, essential: true });
-  }
 
   window.alternarCamadaPlacasTectonicas(false);
   ocultarCamadasVerdesAntigas();
@@ -4848,7 +4900,8 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
     }
 
     const filtrados = { type: 'FeatureCollection', features: featuresSelecionadas };
-
+    enquadrarRegiaoNoGlobo(featuresSelecionadas, chaveEncontrada);
+    
     // Remove a camada anterior caso tenha sido criada como fill-extrusion
     if (map.getLayer('atlas-destaque-regiao-fill') && map.getLayer('atlas-destaque-regiao-fill').type !== 'fill') {
       map.removeLayer('atlas-destaque-regiao-fill');
