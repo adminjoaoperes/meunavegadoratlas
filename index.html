@@ -4587,6 +4587,41 @@ function recortarFeicaoTranscontinental(feature, iso, ladoDesejado) {
 }
 
 // Remove qualquer camada fill verde nativa antiga para evitar sobreposição de quadrados escuros
+const CENTROS_REGIOES_ATLAS = {
+  'américa do norte': { center: [-100, 45], zoom: 2.3 },
+  'américa central': { center: [-85, 13], zoom: 4.5 },
+  'caribe': { center: [-74, 19], zoom: 4.5 },
+  'américa insular': { center: [-74, 19], zoom: 4.5 },
+  'américa do sul': { center: [-58, -16], zoom: 2.5 },
+  'europa ocidental': { center: [3, 48], zoom: 4.2 },
+  'europa setentrional': { center: [15, 62], zoom: 3.6 },
+  'europa meridional': { center: [14, 41], zoom: 4.2 },
+  'europa oriental': { center: [36, 52], zoom: 3.3 },
+  'oriente médio': { center: [45, 28], zoom: 3.6 },
+  'ásia setentrional': { center: [98, 62], zoom: 2.5 },
+  'sibéria': { center: [98, 62], zoom: 2.5 },
+  'ásia central': { center: [66, 43], zoom: 3.8 },
+  'ásia meridional': { center: [79, 22], zoom: 3.6 },
+  'sudeste asiático': { center: [112, 4], zoom: 3.5 },
+  'ásia oriental': { center: [114, 35], zoom: 3.4 },
+  'norte da áfrica': { center: [14, 26], zoom: 3.4 },
+  'áfrica ocidental': { center: [-4, 13], zoom: 4.0 },
+  'áfrica central': { center: [20, 1], zoom: 4.0 },
+  'áfrica oriental': { center: [38, 1], zoom: 3.8 },
+  'áfrica meridional': { center: [24, -24], zoom: 4.0 },
+  'áfrica austral': { center: [24, -24], zoom: 4.0 },
+  'australásia': { center: [142, -29], zoom: 3.5 },
+  'melanésia': { center: [158, -10], zoom: 4.3 },
+  'micronésia': { center: [156, 7], zoom: 4.0 },
+  'polinésia': { center: [-155, -16], zoom: 3.5 },
+  'américa': { center: [-76, 12], zoom: 1.8 },
+  'europa': { center: [24, 53], zoom: 2.7 },
+  'ásia': { center: [92, 38], zoom: 2.2 },
+  'áfrica': { center: [20, 2], zoom: 2.6 },
+  'oceania': { center: [145, -22], zoom: 2.8 },
+  'antártida': { center: [0, -78], zoom: 2.2 }
+};
+
 function ocultarCamadasVerdesAntigas() {
   if (typeof limparDestaqueEducacional === 'function') {
     try { limparDestaqueEducacional(); } catch (e) {}
@@ -4594,11 +4629,13 @@ function ocultarCamadasVerdesAntigas() {
   const estilo = map.getStyle();
   if (!estilo) return;
 
+  const fontesPermitidas = ['openmaptiles', 'maptiler_planet', 'atlas-destaque-regiao-verde', 'atlas-clima', 'atlas-vegetacao', 'atlas-populacao'];
+
   (estilo.layers || []).forEach(l => {
     if (l.type === 'fill' && l.id !== 'atlas-destaque-regiao-fill') {
-      const cor = JSON.stringify(l.paint || {});
-      // Oculta qualquer camada fill antiga que use tons de verde (#22c55e, #16a34a, #10b981, rgb(34,197,94))
-      if (cor.includes('22c55e') || cor.includes('16a34a') || cor.includes('10b981') || cor.includes('34, 197') || cor.includes('34,197') || l.id.includes('educacional') || l.id.includes('indice')) {
+      const src = l.source || '';
+      const ehPermitida = fontesPermitidas.some(p => src.includes(p) || l.id.includes(p));
+      if (!ehPermitida) {
         try { map.setLayoutProperty(l.id, 'visibility', 'none'); } catch (e) {}
       }
     }
@@ -4650,6 +4687,12 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
   const regiaoObj = REGIOES_ATLAS[chaveEncontrada];
 
   abrirQuadroInformativoRegiao(regiaoObj);
+
+  const cameraAlvo = CENTROS_REGIOES_ATLAS[chaveEncontrada];
+  if (cameraAlvo && typeof map !== 'undefined' && map.flyTo) {
+    map.flyTo({ center: cameraAlvo.center, zoom: cameraAlvo.zoom, duration: 1300, essential: true });
+  }
+
   window.alternarCamadaPlacasTectonicas(false);
   ocultarCamadasVerdesAntigas();
   setTimeout(ocultarCamadasVerdesAntigas, 60);
