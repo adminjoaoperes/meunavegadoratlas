@@ -4046,16 +4046,29 @@ limparDestaqueRegiao();
 });
 
 // 4. Evento de clique do botão: só agora ele abre o quadro informativo!
-document.getElementById('btn-mostrar-info-regiao')?.addEventListener('click', () => {
+document.addEventListener('click', (ev) => {
+  const btn = ev.target.closest('#btn-mostrar-info-regiao');
+  if (!btn) return;
+
+  ev.stopPropagation();
   const pendente = window._cliquePendenteAtlas;
   if (!pendente) return;
 
   window._feicaoTematicaAtual = pendente.feicaoTematica || null;
+  btn.style.display = 'none';
 
-  const btnMostrar = document.getElementById('btn-mostrar-info-regiao');
-  if (btnMostrar) btnMostrar.style.display = 'none';
+  // Garante que o container do painel lateral fique visível antes/depois de carregar os dados
+  const painel = document.querySelector('#painel-info, #info-panel, .painel-enciclopedico, .dk-painel-info, aside');
+  if (painel) {
+    painel.style.display = 'block';
+    painel.classList.remove('oculto', 'hidden', 'fechado');
+  }
 
-  inspecionarCoordenada(pendente.lng, pendente.lat);
+  if (typeof inspecionarCoordenada === 'function') {
+    inspecionarCoordenada(pendente.lng, pendente.lat);
+  } else {
+    console.error('Função inspecionarCoordenada não encontrada no escopo global.');
+  }
 });
 
     function enquadrarResultadoBusca(feat) {
@@ -4244,29 +4257,28 @@ document.getElementById('btn-mostrar-info-regiao')?.addEventListener('click', ()
         listaResultados.style.display = 'none';
       }
     });
-  </script>
   <button id="btn-mostrar-info-regiao" type="button" style="
   display: none;
   position: fixed;
-  bottom: 28px;
+  bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 1050;
+  z-index: 9999;
   background: #0f172a;
   color: #ffffff;
   border: 1px solid #334155;
   border-radius: 999px;
-  padding: 11px 22px;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.35);
+  padding: 6px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
   cursor: pointer;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
 ">
-  📍 MOSTRAR INFORMAÇÕES DA REGIÃO
+  📍 Exibir informações
 </button>
+  </script>
 </body>
 </html>
