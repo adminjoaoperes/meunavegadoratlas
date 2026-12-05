@@ -4311,7 +4311,7 @@ const REGIOES_ATLAS = {
   'europa meridional': {
     titulo: 'Europa Meridional (Mediterrânea)',
     tipo: 'Sub-região Continental (Europa)',
-    isos: ['PRT', 'ESP', 'ITA', 'GRC', 'ALB', 'MKD', 'SRB', 'MNE', 'BIH', 'HRV', 'SVN'],
+    isos: ['PRT', 'ESP', 'ITA', 'GRC', 'ALB', 'XKX', 'MKD', 'SRB', 'MNE', 'BIH', 'HRV', 'SVN'],
     recortes: { TUR: 'europa' },
     resumo: 'Composta pelas penínsulas Ibérica, Itálica e Balcânica (incluindo a Trácia turca) ao longo do Mar Mediterrâneo.'
   },
@@ -4439,7 +4439,7 @@ const REGIOES_ATLAS = {
   'europa': {
     titulo: 'Europa',
     tipo: 'Continente (Divisão Geográfica)',
-    isos: ['ISL','NOR','SWE','FIN','DNK','GBR','IRL','PRT','ESP','FRA','BEL','NLD','LUX','DEU','CHE','AUT','ITA','POL','CZE','SVK','HUN','ROU','BGR','GRC','ALB','MKD','SRB','MNE','BIH','HRV','SVN','EST','LVA','LTU','BLR','UKR','MDA','GEO','ARM','AZE'],
+    isos: ['ISL','NOR','SWE','FIN','DNK','GBR','IRL','PRT','ESP','FRA','BEL','NLD','XKX','LUX','DEU','CHE','AUT','ITA','POL','CZE','SVK','HUN','ROU','BGR','GRC','ALB','MKD','SRB','MNE','BIH','HRV','SVN','EST','LVA','LTU','BLR','UKR','MDA','GEO','ARM','AZE'],
     recortes: { RUS: 'europa', TUR: 'europa' },
     resumo: 'Delimita-se a leste pelos Montes Urais, Rio Ural, Mar Cáspio, Cordilheira do Cáucaso (incluindo Geórgia, Armênia e Azerbaijão), Mar Negro e Estreitos de Bósforo e Dardanelos.'
   },
@@ -4759,7 +4759,9 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
     for (const f of mundo.features) {
       const iso = (f.properties['ISO3166-1-Alpha-3'] || f.properties.ISO_A3 || f.id || '').toUpperCase();
       const nomePais = (f.properties.name || f.properties.ADMIN || '').toLowerCase();
-      const isoFinal = nomePais.includes('somaliland') ? 'SOL' : iso;
+      const isoFinal = nomePais.includes('somaliland') ? 'SOL'
+               : nomePais.includes('kosovo') ? 'XKX'
+               : iso;
 
       // Caso especial França (FRA contém tanto a França Européia quanto a Guiana Francesa no mesmo MultiPolygon)
       if (iso === 'FRA' && f.geometry.type === 'MultiPolygon') {
