@@ -4264,9 +4264,6 @@ document.addEventListener('click', (ev) => {
       }
     });
 
-// ============================================================================
-// MÓDULO LEVE E EXATO DO ÍNDICE DO ATLAS (DESTAQUE VERDE + QUADRO + PLACAS)
-// ============================================================================
 const REGIOES_ATLAS = {
   // Sub-regiões (avaliadas primeiro)
   'américa do norte': {
@@ -4315,39 +4312,42 @@ const REGIOES_ATLAS = {
     titulo: 'Europa Meridional (Mediterrânea)',
     tipo: 'Sub-região Continental (Europa)',
     isos: ['PRT', 'ESP', 'ITA', 'GRC', 'ALB', 'MKD', 'SRB', 'MNE', 'BIH', 'HRV', 'SVN'],
-    resumo: 'Composta pelas penínsulas Ibérica, Itálica e Balcânica ao longo do Mar Mediterrâneo, com dobramentos modernos e clima mediterrâneo.'
+    recortes: { TUR: 'europa' },
+    resumo: 'Composta pelas penínsulas Ibérica, Itálica e Balcânica (incluindo a Trácia turca) ao longo do Mar Mediterrâneo.'
   },
   'europa oriental': {
-    titulo: 'Europa Oriental',
+    titulo: 'Europa Oriental & Cáucaso',
     tipo: 'Sub-região Continental (Europa)',
-    isos: ['POL', 'CZE', 'SVK', 'HUN', 'ROU', 'BGR', 'BLR', 'UKR', 'MDA', 'GEO', 'ARM', 'AZE', 'RUS'],
-    resumo: 'Estende-se dos Cárpatos e da Planície Russa até os Montes Urais, drenada pelos rios Volga, Dnieper e Danúbio.'
+    isos: ['POL', 'CZE', 'SVK', 'HUN', 'ROU', 'BGR', 'BLR', 'UKR', 'MDA', 'GEO', 'ARM', 'AZE'],
+    recortes: { RUS: 'europa' },
+    resumo: 'Abrange Polônia, Tchéquia, Eslováquia, Hungria, Romênia, Bulgária, Belarus, Ucrânia, Moldávia, Rússia Europeia (até os Urais) e o Cáucaso (Geórgia, Armênia e Azerbaijão).'
   },
   'oriente médio': {
     titulo: 'Oriente Médio (Ásia Ocidental)',
     tipo: 'Sub-região Continental (Ásia)',
-    isos: ['TUR', 'SYR', 'LBN', 'ISR', 'PSE', 'JOR', 'IRQ', 'KWT', 'SAU', 'BHR', 'QAT', 'ARE', 'OMN', 'YEM', 'IRN'],
-    resumo: 'Encruzilhada entre Ásia, África e Europa, marcada por planaltos áridos, a planície da Mesopotâmia e grandes reservas petrolíferas.'
-  },
-  'ásia central': {
-    titulo: 'Ásia Central',
-    tipo: 'Sub-região Continental (Ásia)',
-    isos: ['KAZ', 'UZB', 'TKM', 'KGZ', 'TJK'],
-    resumo: 'Região interior sem saída oceânica, dominada por estepes, desertos (Karakum, Kyzylkum) e pelas cordilheiras do Pamir e Tian Shan.'
+    isos: ['SYR', 'LBN', 'ISR', 'PSE', 'JOR', 'IRQ', 'KWT', 'SAU', 'BHR', 'QAT', 'ARE', 'OMN', 'YEM', 'IRN'],
+    recortes: { TUR: 'asia', EGY: 'asia' },
+    resumo: 'Abrange a Anatólia (Turquia asiática), Península do Sinai (Egito asiático), Síria, Líbano, Israel, Palestina, Jordânia, Iraque, Irã, Kuwait, Arábia Saudita, Bahrein, Catar, Emirados Árabes Unidos, Omã e Iêmen.'
   },
   'ásia setentrional': {
     titulo: 'Ásia Setentrional (Sibéria)',
     tipo: 'Sub-região Continental (Ásia)',
     isos: [],
-    recortes: { RUS: 'asia' }, // Exclusivamente a porção asiática da Rússia (a leste dos Montes Urais)
-    resumo: 'Porção norte do continente asiático, estendendo-se dos Montes Urais ao Oceano Pacífico e do Ártico às estepes centro-asiáticas. Abrange a Sibéria e o Extremo Oriente Russo, marcada pela taiga, permafrost e grandes bacias fluviais (Ob, Ienissei, Lena).'
+    recortes: { RUS: 'asia' },
+    resumo: 'Porção norte do continente asiático, estendendo-se dos Montes Urais ao Oceano Pacífico e do Ártico às estepes centro-asiáticas (Sibéria e Extremo Oriente Russo).'
   },
   'sibéria': {
     titulo: 'Ásia Setentrional (Sibéria)',
     tipo: 'Sub-região Continental (Ásia)',
     isos: [],
     recortes: { RUS: 'asia' },
-    resumo: 'Porção norte do continente asiático, estendendo-se dos Montes Urais ao Oceano Pacífico e do Ártico às estepes centro-asiáticas. Abrange a Sibéria e o Extremo Oriente Russo, marcada pela taiga, permafrost e grandes bacias fluviais (Ob, Ienissei, Lena).'
+    resumo: 'Porção norte do continente asiático, estendendo-se dos Montes Urais ao Oceano Pacífico e do Ártico às estepes centro-asiáticas (Sibéria e Extremo Oriente Russo).'
+  },
+  'ásia central': {
+    titulo: 'Ásia Central',
+    tipo: 'Sub-região Continental (Ásia)',
+    isos: ['KAZ', 'UZB', 'TKM', 'KGZ', 'TJK'],
+    resumo: 'Região interior sem saída oceânica, dominada por estepes, desertos (Karakum, Kyzylkum) e pelas cordilheiras do Pamir e Tian Shan.'
   },
   'ásia meridional': {
     titulo: 'Ásia Meridional',
@@ -4370,8 +4370,9 @@ const REGIOES_ATLAS = {
   'norte da áfrica': {
     titulo: 'Norte da África (Saara & Magrebe)',
     tipo: 'Sub-região Continental (África)',
-    isos: ['MAR', 'DZA', 'TUN', 'LBY', 'EGY', 'ESH'],
-    resumo: 'Dominada pelo Deserto do Saara, pela Cadeia do Atlas a noroeste e pelo vale fértil do Rio Nilo a leste.'
+    isos: ['MAR', 'DZA', 'TUN', 'LBY', 'ESH'],
+    recortes: { EGY: 'africa' },
+    resumo: 'Dominada pelo Deserto do Saara, Cadeia do Atlas e o vale fértil do Rio Nilo até o Canal de Suez.'
   },
   'áfrica ocidental': {
     titulo: 'África Ocidental',
@@ -4438,20 +4439,23 @@ const REGIOES_ATLAS = {
   'europa': {
     titulo: 'Europa',
     tipo: 'Continente (Divisão Geográfica)',
-    isos: ['ISL','NOR','SWE','FIN','DNK','GBR','IRL','PRT','ESP','FRA','BEL','NLD','LUX','DEU', 'GEO', 'ARM', 'AZE', 'CHE','AUT','ITA','POL','CZE','SVK','HUN','ROU','BGR','GRC','ALB','MKD','SRB','MNE','BIH','HRV','SVN','EST','LVA','LTU','BLR','UKR','MDA','RUS'],
-    resumo: 'Península ocidental da Eurásia delimitada pelo Ártico, Atlântico, Mediterrâneo e Montes Urais.'
+    isos: ['ISL','NOR','SWE','FIN','DNK','GBR','IRL','PRT','ESP','FRA','BEL','NLD','LUX','DEU','CHE','AUT','ITA','POL','CZE','SVK','HUN','ROU','BGR','GRC','ALB','MKD','SRB','MNE','BIH','HRV','SVN','EST','LVA','LTU','BLR','UKR','MDA','GEO','ARM','AZE'],
+    recortes: { RUS: 'europa', TUR: 'europa' },
+    resumo: 'Delimita-se a leste pelos Montes Urais, Rio Ural, Mar Cáspio, Cordilheira do Cáucaso (incluindo Geórgia, Armênia e Azerbaijão), Mar Negro e Estreitos de Bósforo e Dardanelos.'
   },
   'ásia': {
     titulo: 'Ásia',
     tipo: 'Continente (Divisão Geográfica)',
-    isos: ['TUR','SYR','LBN','ISR','PSE','JOR','IRQ','KWT','SAU','BHR','QAT','ARE','OMN','YEM','IRN','KAZ','UZB','TKM','KGZ','TJK','AFG','PAK','IND','NPL','BTN','BGD','LKA','MDV','MMR','THA','LAO','VNM','KHM','MYS','SGP','IDN','BRN','PHL','TLS','CHN','MNG','PRK','KOR','JPN','TWN'],
-    resumo: 'Maior e mais populoso continente da Terra (~44,5 milhões de km²), abrigando a Cordilheira do Himalaia.'
+    isos: ['SYR','LBN','ISR','PSE','JOR','IRQ','KWT','SAU','BHR','QAT','ARE','OMN','YEM','IRN','KAZ','UZB','TKM','KGZ','TJK','AFG','PAK','IND','NPL','BTN','BGD','LKA','MDV','MMR','THA','LAO','VNM','KHM','MYS','SGP','IDN','BRN','PHL','TLS','CHN','MNG','PRK','KOR','JPN','TWN'],
+    recortes: { RUS: 'asia', TUR: 'asia', EGY: 'asia' },
+    resumo: 'Maior continente da Terra (~44,5 milhões de km²), abrangendo a Sibéria (Rússia asiática a leste dos Urais), a Anatólia (Turquia asiática) e a Península do Sinai (Egito asiático).'
   },
   'áfrica': {
     titulo: 'África',
     tipo: 'Continente (Divisão Geográfica)',
-    isos: ['MAR','DZA','TUN','LBY','EGY','ESH','MRT','MLI','NER','TCD','SDN','SSD','ERI','DJI','SOM','ETH','SEN','GMB','GNB','GIN','SLE','LBR','CIV','BFA','GHA','TGO','BEN','NGA','CMR','CAF','GNQ','GAB','COG','COD','UGA','KEN','RWA','BDI','TZA','AGO','ZMB','MWI','MOZ','NAM','BWA','ZWE','ZAF','LSO','SWZ','MDG'],
-    resumo: 'Terceiro maior continente (~30,3 milhões de km²), cortado pelo Equador e pelos dois Trópicos, com 54 países.'
+    isos: ['MAR','DZA','TUN','LBY','ESH','MRT','MLI','NER','TCD','SDN','SSD','ERI','DJI','SOM','ETH','SEN','GMB','GNB','GIN','SLE','LBR','CIV','BFA','GHA','TGO','BEN','NGA','CMR','CAF','GNQ','GAB','COG','COD','UGA','KEN','RWA','BDI','TZA','AGO','ZMB','MWI','MOZ','NAM','BWA','ZWE','ZAF','LSO','SWZ','MDG'],
+    recortes: { EGY: 'africa' },
+    resumo: 'Terceiro maior continente (~30,3 milhões de km²), separado da Ásia pelo Canal de Suez e Mar Vermelho (a Península do Sinai pertence à Ásia).'
   },
   'oceania': {
     titulo: 'Oceania',
@@ -4470,19 +4474,110 @@ const REGIOES_ATLAS = {
 window._geoJsonPaisesCache = null;
 window._reqIdSelecaoRegiao = 0;
 
-// Pré-carrega os polígonos dos países em segundo plano assim que o mapa abre (zero atraso ao clicar!)
 setTimeout(() => {
   fetch('https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson')
     .then(r => r.json())
     .then(data => { window._geoJsonPaisesCache = data; })
     .catch(() => {});
-}, 1500);
+}, 1000);
 
 async function obterGeoJsonPaisesAtlas() {
   if (window._geoJsonPaisesCache) return window._geoJsonPaisesCache;
   const resp = await fetch('https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson');
   window._geoJsonPaisesCache = await resp.json();
   return window._geoJsonPaisesCache;
+}
+
+// Recorta matematicamente Rússia (Urais 60°E), Turquia (Bósforo 29.05°E) e Egito (Canal de Suez 32.35°E)
+function recortarFeicaoTranscontinental(feature, iso, ladoDesejado) {
+  let minLng = -179.8, maxLng = 179.8;
+
+  if (iso === 'RUS') {
+    if (ladoDesejado === 'europa') { minLng = 19.0; maxLng = 60.0; }
+    if (ladoDesejado === 'asia')   { minLng = 60.0; maxLng = 179.8; }
+  } else if (iso === 'TUR') {
+    if (ladoDesejado === 'europa') { minLng = 25.5; maxLng = 29.05; }
+    if (ladoDesejado === 'asia')   { minLng = 29.05; maxLng = 45.0; }
+  } else if (iso === 'EGY') {
+    if (ladoDesejado === 'africa') { minLng = 24.5; maxLng = 32.35; }
+    if (ladoDesejado === 'asia')   { minLng = 32.35; maxLng = 35.0; }
+  }
+
+  function clipRing(ring) {
+    let out = ring.slice();
+    let temp = [];
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i + out.length - 1) % out.length];
+      const b = out[i];
+      const aIn = a[0] >= minLng;
+      const bIn = b[0] >= minLng;
+      if (bIn) {
+        if (!aIn) {
+          const t = (minLng - a[0]) / (b[0] - a[0]);
+          temp.push([minLng, a[1] + t * (b[1] - a[1])]);
+        }
+        temp.push(b);
+      } else if (aIn) {
+        const t = (minLng - a[0]) / (b[0] - a[0]);
+        temp.push([minLng, a[1] + t * (b[1] - a[1])]);
+      }
+    }
+    out = temp;
+    temp = [];
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i + out.length - 1) % out.length];
+      const b = out[i];
+      const aIn = a[0] <= maxLng;
+      const bIn = b[0] <= maxLng;
+      if (bIn) {
+        if (!aIn) {
+          const t = (maxLng - a[0]) / (b[0] - a[0]);
+          temp.push([maxLng, a[1] + t * (b[1] - a[1])]);
+        }
+        temp.push(b);
+      } else if (aIn) {
+        const t = (maxLng - a[0]) / (b[0] - a[0]);
+        temp.push([maxLng, a[1] + t * (b[1] - a[1])]);
+      }
+    }
+    if (temp.length < 3) return null;
+    if (temp[0][0] !== temp[temp.length - 1][0] || temp[0][1] !== temp[temp.length - 1][1]) {
+      temp.push([...temp[0]]);
+    }
+    return temp;
+  }
+
+  const geom = feature.geometry;
+  if (!geom) return null;
+
+  if (geom.type === 'Polygon') {
+    const novoAnel = clipRing(geom.coordinates[0]);
+    if (!novoAnel) return null;
+    return { type: 'Feature', properties: feature.properties, geometry: { type: 'Polygon', coordinates: [novoAnel] } };
+  }
+
+  if (geom.type === 'MultiPolygon') {
+    const novosPolis = [];
+    for (const poly of geom.coordinates) {
+      if (iso === 'RUS' && poly[0].some(pt => pt[0] < 0)) continue;
+      const novoAnel = clipRing(poly[0]);
+      if (novoAnel) novosPolis.push([novoAnel]);
+    }
+    if (novosPolis.length === 0) return null;
+    return { type: 'Feature', properties: feature.properties, geometry: { type: 'MultiPolygon', coordinates: novosPolis } };
+  }
+  return feature;
+}
+
+// Remove qualquer camada de destaque retangular nativa do código antigo para não sobrepor com duas camadas verdes
+function ocultarCamadasVerdesAntigas() {
+  if (typeof limparDestaqueEducacional === 'function') limparDestaqueEducacional();
+  const camadas = map.getStyle()?.layers || [];
+  camadas.forEach(l => {
+    if (l.type === 'fill' && l.id !== 'atlas-destaque-regiao-fill' && (l.id.includes('educacional') || l.id.includes('indice') || l.id.includes('regiao-destaque'))) {
+      map.setLayoutProperty(l.id, 'visibility', 'none');
+    }
+  });
 }
 
 function abrirQuadroInformativoRegiao(regiaoObj) {
@@ -4495,6 +4590,7 @@ function abrirQuadroInformativoRegiao(regiaoObj) {
     document.body.appendChild(quadro);
   }
   quadro.style.display = 'block';
+  const totalTerritorios = regiaoObj.isos.length + (regiaoObj.recortes ? Object.keys(regiaoObj.recortes).length : 0);
   quadro.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#f0fdf4;border-bottom:1px solid #bbf7d0;">
       <span style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#15803d;">${regiaoObj.tipo}</span>
@@ -4504,7 +4600,7 @@ function abrirQuadroInformativoRegiao(regiaoObj) {
       <h3 style="margin:0 0 8px 0;font-size:17px;font-weight:800;color:#0f172a;">${regiaoObj.titulo}</h3>
       <p style="margin:0 0 12px 0;font-size:12.5px;line-height:1.55;color:#334155;">${regiaoObj.resumo}</p>
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;font-size:11px;color:#475569;">
-        <strong>Abrangência política:</strong> ${regiaoObj.isos.length} territórios destacados no globo.
+        <strong>Abrangência política:</strong> ${totalTerritorios} territórios destacados no globo.
       </div>
     </div>
   `;
@@ -4514,7 +4610,6 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
   if (!textoBruto) return;
   const reqAtual = ++window._reqIdSelecaoRegiao;
 
-  // Normaliza texto (inclusive "Destacar todo o continente (África)" -> "áfrica")
   let textoLimpo = textoBruto.toLowerCase();
   const matchParenteses = textoLimpo.match(/\(([^)]+)\)/);
   if (textoLimpo.includes('destacar todo o continente') && matchParenteses) {
@@ -4529,24 +4624,28 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
 
   const regiaoObj = REGIOES_ATLAS[chaveEncontrada];
 
-  // Abre o quadro informativo IMEDIATAMENTE (sem esperar o GeoJSON)
   abrirQuadroInformativoRegiao(regiaoObj);
-
   window.alternarCamadaPlacasTectonicas(false);
-  if (typeof limparDestaqueEducacional === 'function') limparDestaqueEducacional();
-  setTimeout(() => { if (typeof limparDestaqueEducacional === 'function') limparDestaqueEducacional(); }, 50);
+  ocultarCamadasVerdesAntigas();
+  setTimeout(ocultarCamadasVerdesAntigas, 60);
+  setTimeout(ocultarCamadasVerdesAntigas, 180);
 
   try {
     const mundo = await obterGeoJsonPaisesAtlas();
     if (reqAtual !== window._reqIdSelecaoRegiao) return;
 
-    const filtrados = {
-      type: 'FeatureCollection',
-      features: mundo.features.filter(f => {
-        const iso = (f.properties['ISO3166-1-Alpha-3'] || f.properties.ISO_A3 || f.id || '').toUpperCase();
-        return regiaoObj.isos.includes(iso);
-      })
-    };
+    const featuresSelecionadas = [];
+    for (const f of mundo.features) {
+      const iso = (f.properties['ISO3166-1-Alpha-3'] || f.properties.ISO_A3 || f.id || '').toUpperCase();
+      if (regiaoObj.isos.includes(iso)) {
+        featuresSelecionadas.push(f);
+      } else if (regiaoObj.recortes && regiaoObj.recortes[iso]) {
+        const recortado = recortarFeicaoTranscontinental(f, iso, regiaoObj.recortes[iso]);
+        if (recortado) featuresSelecionadas.push(recortado);
+      }
+    }
+
+    const filtrados = { type: 'FeatureCollection', features: featuresSelecionadas };
 
     if (map.getSource('atlas-destaque-regiao-verde')) {
       map.getSource('atlas-destaque-regiao-verde').setData(filtrados);
@@ -4575,7 +4674,7 @@ window.limparDestaqueRegiaoVerde = function() {
     map.getSource('atlas-destaque-regiao-verde').setData({ type: 'FeatureCollection', features: [] });
   }
 };
-
+    
 // ============================================================================
 // PLACAS TECTÔNICAS
 // ============================================================================
