@@ -4865,6 +4865,23 @@ window.limparDestaqueRegiaoVerde = function() {
     map.setLayoutProperty('atlas-destaque-regiao-borda', 'visibility', 'none');
   }
 };
+
+// Garante barra de rolagem e z-index acima da rosa dos ventos no Quadro Informativo de País/Estado/Cidade
+setInterval(() => {
+  const divs = document.querySelectorAll('div');
+  for (const el of divs) {
+    if (el.children.length >= 2 && el.textContent && el.textContent.includes('QUADRO POLÍTICO & ADMINISTRATIVO')) {
+      const st = window.getComputedStyle(el);
+      if (st.position === 'fixed' || st.position === 'absolute') {
+        el.style.maxHeight = 'calc(100vh - 96px)';
+        el.style.overflowY = 'auto';
+        el.style.overflowX = 'hidden';
+        el.style.zIndex = '10000';
+        break;
+      }
+    }
+  }
+}, 400);
     
 // ============================================================================
 // PLACAS TECTÔNICAS
