@@ -3662,6 +3662,7 @@ const guiaEducacionalAtlas = [
     subregioes: [
       { nome: 'Oriente Médio (Ásia Ocidental)', desc: 'Arábia Saudita, Turquia, Irã, Iraque, Israel, Jordânia, Líbano, Síria, Emirados e Golfo.', coords: [45, 29], zoom: 4.1, isos: ['SA','TR','IR','IQ','IL','PS','JO','LB','SY','KW','BH','QA','AE','OM','YE','GE','AM','AZ'] },
       { nome: 'Ásia Central', desc: 'Cazaquistão, Uzbequistão, Turcomenistão, Quirguistão e Tajiquistão.', coords: [66, 43], zoom: 4.2, isos: ['KZ','UZ','TM','KG','TJ'] },
+      { nome: 'Ásia Setentrional (Sibéria)', desc: 'Rússia Asiática (Sibéria e Extremo Oriente Russo, a leste dos Montes Urais).', lng: 95.0, lat: 62.0, zoom: 2.8},
       { nome: 'Sul da Ásia (Subcontinente Indiano)', desc: 'Índia, Paquistão, Bangladesh, Nepal, Butão, Sri Lanka, Afeganistão e Maldivas.', coords: [79, 22], zoom: 4.1, isos: ['IN','PK','BD','NP','BT','LK','AF','MV'] },
       { nome: 'Leste Asiático (Extremo Oriente)', desc: 'China, Japão, Coreia do Sul, Coreia do Norte, Taiwan e Mongólia.', coords: [115, 36], zoom: 3.6, isos: ['CN','JP','KR','KP','TW','MN','HK','MO'] },
       { nome: 'Sudeste Asiático', desc: 'Indonésia, Tailândia, Vietnã, Filipinas, Malásia, Mianmar, Camboja, Laos e Singapura.', coords: [112, 4], zoom: 3.9, isos: ['ID','TH','VN','PH','MY','MM','KH','LA','SG','BN','TL'] }
@@ -4319,7 +4320,7 @@ const REGIOES_ATLAS = {
   'europa oriental': {
     titulo: 'Europa Oriental',
     tipo: 'Sub-região Continental (Europa)',
-    isos: ['POL', 'CZE', 'SVK', 'HUN', 'ROU', 'BGR', 'BLR', 'UKR', 'MDA', 'RUS'],
+    isos: ['POL', 'CZE', 'SVK', 'HUN', 'ROU', 'BGR', 'BLR', 'UKR', 'MDA', 'GEO', 'ARM', 'AZE', 'RUS'],
     resumo: 'Estende-se dos Cárpatos e da Planície Russa até os Montes Urais, drenada pelos rios Volga, Dnieper e Danúbio.'
   },
   'oriente médio': {
@@ -4333,6 +4334,20 @@ const REGIOES_ATLAS = {
     tipo: 'Sub-região Continental (Ásia)',
     isos: ['KAZ', 'UZB', 'TKM', 'KGZ', 'TJK'],
     resumo: 'Região interior sem saída oceânica, dominada por estepes, desertos (Karakum, Kyzylkum) e pelas cordilheiras do Pamir e Tian Shan.'
+  },
+  'ásia setentrional': {
+    titulo: 'Ásia Setentrional (Sibéria)',
+    tipo: 'Sub-região Continental (Ásia)',
+    isos: [],
+    recortes: { RUS: 'asia' }, // Exclusivamente a porção asiática da Rússia (a leste dos Montes Urais)
+    resumo: 'Porção norte do continente asiático, estendendo-se dos Montes Urais ao Oceano Pacífico e do Ártico às estepes centro-asiáticas. Abrange a Sibéria e o Extremo Oriente Russo, marcada pela taiga, permafrost e grandes bacias fluviais (Ob, Ienissei, Lena).'
+  },
+  'sibéria': {
+    titulo: 'Ásia Setentrional (Sibéria)',
+    tipo: 'Sub-região Continental (Ásia)',
+    isos: [],
+    recortes: { RUS: 'asia' },
+    resumo: 'Porção norte do continente asiático, estendendo-se dos Montes Urais ao Oceano Pacífico e do Ártico às estepes centro-asiáticas. Abrange a Sibéria e o Extremo Oriente Russo, marcada pela taiga, permafrost e grandes bacias fluviais (Ob, Ienissei, Lena).'
   },
   'ásia meridional': {
     titulo: 'Ásia Meridional',
@@ -4423,13 +4438,13 @@ const REGIOES_ATLAS = {
   'europa': {
     titulo: 'Europa',
     tipo: 'Continente (Divisão Geográfica)',
-    isos: ['ISL','NOR','SWE','FIN','DNK','GBR','IRL','PRT','ESP','FRA','BEL','NLD','LUX','DEU','CHE','AUT','ITA','POL','CZE','SVK','HUN','ROU','BGR','GRC','ALB','MKD','SRB','MNE','BIH','HRV','SVN','EST','LVA','LTU','BLR','UKR','MDA','RUS'],
+    isos: ['ISL','NOR','SWE','FIN','DNK','GBR','IRL','PRT','ESP','FRA','BEL','NLD','LUX','DEU', 'GEO', 'ARM', 'AZE', 'CHE','AUT','ITA','POL','CZE','SVK','HUN','ROU','BGR','GRC','ALB','MKD','SRB','MNE','BIH','HRV','SVN','EST','LVA','LTU','BLR','UKR','MDA','RUS'],
     resumo: 'Península ocidental da Eurásia delimitada pelo Ártico, Atlântico, Mediterrâneo e Montes Urais.'
   },
   'ásia': {
     titulo: 'Ásia',
     tipo: 'Continente (Divisão Geográfica)',
-    isos: ['TUR','SYR','LBN','ISR','PSE','JOR','IRQ','KWT','SAU','BHR','QAT','ARE','OMN','YEM','IRN','ARM','AZE','GEO','KAZ','UZB','TKM','KGZ','TJK','AFG','PAK','IND','NPL','BTN','BGD','LKA','MDV','MMR','THA','LAO','VNM','KHM','MYS','SGP','IDN','BRN','PHL','TLS','CHN','MNG','PRK','KOR','JPN','TWN'],
+    isos: ['TUR','SYR','LBN','ISR','PSE','JOR','IRQ','KWT','SAU','BHR','QAT','ARE','OMN','YEM','IRN','KAZ','UZB','TKM','KGZ','TJK','AFG','PAK','IND','NPL','BTN','BGD','LKA','MDV','MMR','THA','LAO','VNM','KHM','MYS','SGP','IDN','BRN','PHL','TLS','CHN','MNG','PRK','KOR','JPN','TWN'],
     resumo: 'Maior e mais populoso continente da Terra (~44,5 milhões de km²), abrigando a Cordilheira do Himalaia.'
   },
   'áfrica': {
