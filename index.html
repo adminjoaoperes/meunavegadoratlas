@@ -2084,12 +2084,26 @@ function gerarParalelos() {
 
     const map = new maptilersdk.Map({
       container: 'map',
-      maxTileCacheSize: 50,
       style: `https://api.maptiler.com/maps/${mapId}/style.json?key=${apiKey}`,
       center: [-20, 10],
       zoom: 2.1,
-      projection: 'globe'
-    });
+      projection: 'globe',
+      scrollZoom: {
+      around: 'center'
+  },
+
+  // 2. Arrasto (pan) mais leve, rápido e com desaceleração fluida
+    dragPan: {
+    linearity: 0.35,       // Padrão é 0.3 (quanto maior, mais imediato acompanha o mouse)
+    maxSpeed: 2800,        // Padrão é 1400 px/s (dobra a velocidade máxima de deslize)
+    deceleration: 3200     // Padrão é 2500 (para com firmeza sem ficar "patinando")
+  },
+
+  // 3. Otimizações de GPU e memória de tiles
+  maxTileCacheSize: 250,   // Mantém mais blocos em cache na RAM para não recarregar ao voltar
+  fadeDuration: 120,       // Transição mais rápida de rótulos (padrão é 300ms)
+  refreshExpiredTiles: false
+});
 
     // Barra de escala métrica no canto inferior esquerdo
     map.addControl(new maptilersdk.ScaleControl({
@@ -2097,6 +2111,10 @@ function gerarParalelos() {
       unit: 'metric'
     }), 'bottom-right');
 
+    // Aumenta a resposta da rodinha do mouse (zoom mais rápido sem precisar girar várias vezes)
+  map.scrollZoom.setWheelZoomRate(1 / 180); // Padrão é 1/450 (2.5x mais rápido)
+  map.scrollZoom.setZoomRate(1 / 45);       // Padrão é 1/100 (mais ágil no trackpad/pinça)
+    
     // Gira a Rosa dos Ventos em sincronia caso o usuário rotacione o mapa
     const rosaVentosEl = document.getElementById('dk-rosa-ventos');
     map.on('rotate', () => {
