@@ -3576,21 +3576,22 @@ const indiceGeograficoDK = [
 ];
 
 // === CATÁLOGO EDUCACIONAL: CONTINENTES, SUB-REGIÕES & OCEANOS ===
+// === CATÁLOGO EDUCACIONAL COM CÓDIGOS ISO REAIS (CONTORNO EXATO DE FRONTEIRAS E LITORAL) ===
 const guiaEducacionalAtlas = [
   {
     id: 'america',
     titulo: '🌎 América',
     tipo: 'Continente',
     cor: '#2563eb',
-    resumo: 'Segundo maior continente em extensão territorial (42,5 mi km²), estende-se do Ártico ao extremo sul subantártico.',
-    coords: [-80, 10],
-    zoom: 2.1,
-    poligono: [[-168, 72], [-52, 72], [-34, -56], [-82, -56], [-125, 25], [-168, 55], [-168, 72]],
+    resumo: 'Segundo maior continente (42,5 mi km²), estende-se do Ártico ao extremo sul subantártico.',
+    coords: [-80, 12],
+    zoom: 2.0,
+    isos: ['CA','US','MX','GL','BZ','CR','SV','GT','HN','NI','PA','AG','BS','BB','CU','DM','DO','GD','HT','JM','KN','LC','VC','TT','PR','AR','BO','BR','CL','CO','EC','GY','PY','PE','SR','UY','VE','GF','FK'],
     subregioes: [
-      { nome: 'América do Norte', desc: 'Canadá, Estados Unidos, México e Groenlândia.', coords: [-102, 42], zoom: 2.8, poligono: [[-168, 72], [-52, 72], [-80, 16], [-118, 16], [-168, 55], [-168, 72]] },
-      { nome: 'América Central (Ístmica)', desc: 'Ponte continental estreita entre o México e a Colômbia (7 países).', coords: [-85, 13], zoom: 5.2, poligono: [[-92.5, 18], [-77.5, 18], [-77.5, 7], [-92.5, 7], [-92.5, 18]] },
-      { nome: 'Caribe (América Insular)', desc: 'Grandes e Pequenas Antilhas e Bahamas no Mar do Caribe.', coords: [-74, 19], zoom: 4.8, poligono: [[-85, 27], [-59, 27], [-59, 10], [-85, 10], [-85, 27]] },
-      { nome: 'América do Sul', desc: '12 países soberanos, Cordilheira dos Andes e Bacia Amazônica.', coords: [-58, -16], zoom: 2.7, poligono: [[-82, 12.5], [-34.5, 12.5], [-34.5, -56], [-82, -56], [-82, 12.5]] }
+      { nome: 'América do Norte', desc: 'Canadá, Estados Unidos, México e Groenlândia.', coords: [-102, 44], zoom: 2.7, isos: ['CA','US','MX','GL','BM','PM'] },
+      { nome: 'América Central (Ístmica)', desc: 'Guatemala, Belize, Honduras, El Salvador, Nicarágua, Costa Rica e Panamá.', coords: [-85, 13], zoom: 5.1, isos: ['BZ','CR','SV','GT','HN','NI','PA'] },
+      { nome: 'Caribe (América Insular)', desc: 'Cuba, Haiti, Rep. Dominicana, Jamaica, Porto Rico, Bahamas e Antilhas.', coords: [-74, 19.5], zoom: 4.7, isos: ['AG','BS','BB','CU','DM','DO','GD','HT','JM','KN','LC','VC','TT','PR','AW','CW','KY','TC','VG','VI','GP','MQ'] },
+      { nome: 'América do Sul', desc: '12 países soberanos, Cordilheira dos Andes e Bacia Amazônica.', coords: [-58, -16], zoom: 2.6, isos: ['AR','BO','BR','CL','CO','EC','GY','PY','PE','SR','UY','VE','GF','FK'] }
     ]
   },
   {
@@ -3601,12 +3602,12 @@ const guiaEducacionalAtlas = [
     resumo: 'Península ocidental da Eurásia (~10,2 mi km²), marcada por recortes costeiros, mares interiores e alta densidade urbana.',
     coords: [15, 51],
     zoom: 3.3,
-    poligono: [[-11, 36], [60, 36], [60, 71], [-11, 71], [-11, 36]],
+    isos: ['AL','AD','AT','BY','BE','BA','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','XK','LV','LI','LT','LU','MT','MD','MC','ME','NL','MK','NO','PL','PT','RO','SM','RS','SK','SI','ES','SE','CH','UA','GB','VA','FO','GI','IM','JE','GG'],
     subregioes: [
-      { nome: 'Europa Ocidental', desc: 'França, Alemanha, Países Baixos, Bélgica, Suíça e Áustria.', coords: [5, 48.5], zoom: 4.8, poligono: [[-5, 42], [17, 42], [17, 55], [-5, 55], [-5, 42]] },
-      { nome: 'Europa Setentrional (Nórdica & Báltica)', desc: 'Escandinávia, Islândia, Ilhas Britânicas e Países Bálticos.', coords: [12, 61], zoom: 3.8, poligono: [[-24, 50], [32, 50], [32, 71], [-24, 71], [-24, 50]] },
-      { nome: 'Europa Meridional (Mediterrânea)', desc: 'Penínsulas Ibérica, Itálica e Balcânica (Portugal, Espanha, Itália, Grécia).', coords: [12, 41], zoom: 4.5, poligono: [[-9.5, 36], [28, 36], [28, 46.5], [-9.5, 46.5], [-9.5, 36]] },
-      { nome: 'Europa Oriental', desc: 'Planície Russa, Ucrânia, Polônia, Belarus e bacia do Volga.', coords: [35, 53], zoom: 3.8, poligono: [[17, 45], [60, 45], [60, 68], [17, 68], [17, 45]] }
+      { nome: 'Europa Ocidental', desc: 'França, Alemanha, Países Baixos, Bélgica, Luxemburgo, Suíça e Áustria.', coords: [5.5, 48.5], zoom: 4.8, isos: ['FR','DE','NL','BE','LU','CH','AT','LI','MC'] },
+      { nome: 'Europa Setentrional (Nórdica & Báltica)', desc: 'Escandinávia, Islândia, Ilhas Britânicas e Países Bálticos.', coords: [12, 60], zoom: 3.7, isos: ['SE','NO','FI','DK','IS','GB','IE','EE','LV','LT','FO'] },
+      { nome: 'Europa Meridional (Mediterrânea)', desc: 'Penínsulas Ibérica, Itálica e Balcânica.', coords: [13, 41.5], zoom: 4.5, isos: ['PT','ES','AD','IT','SM','VA','MT','GR','HR','SI','BA','RS','ME','AL','MK','XK'] },
+      { nome: 'Europa Oriental', desc: 'Ucrânia, Polônia, Romênia, Belarus, Hungria, Tchéquia, Eslováquia, Bulgária e Moldávia.', coords: [26, 50], zoom: 4.1, isos: ['PL','UA','RO','BY','HU','CZ','SK','BG','MD'] }
     ]
   },
   {
@@ -3614,17 +3615,16 @@ const guiaEducacionalAtlas = [
     titulo: '⛩️ Ásia',
     tipo: 'Continente',
     cor: '#dc2626',
-    resumo: 'Maior continente da Terra (44,6 mi km²) e lar de cerca de 60% da população mundial, do Himalaia às ilhas do Pacífico.',
+    resumo: 'Maior continente da Terra (44,6 mi km²) e lar de ~60% da população mundial, do Himalaia às ilhas do Pacífico.',
     coords: [92, 34],
     zoom: 2.2,
-    poligono: [[26, -10], [175, -10], [175, 76], [26, 76], [26, -10]],
+    isos: ['AF','AM','AZ','BH','BD','BT','BN','KH','CN','GE','IN','ID','IR','IQ','IL','JP','JO','KZ','KW','KG','LA','LB','MY','MV','MN','MM','NP','KP','OM','PK','PS','PH','QA','RU','SA','SG','KR','LK','SY','TW','TJ','TH','TL','TR','TM','AE','UZ','VN','YE'],
     subregioes: [
-      { nome: 'Oriente Médio (Ásia Ocidental)', desc: 'Península Arábica, Levante, Anatólia e Planalto Iraniano.', coords: [45, 29], zoom: 4.1, poligono: [[26, 12], [63, 12], [63, 42], [26, 42], [26, 12]] },
-      { nome: 'Ásia Central', desc: 'Cazaquistão, Uzbequistão, Turcomenistão, Quirguistão e Tajiquistão.', coords: [66, 43], zoom: 4.2, poligono: [[46, 35], [87, 35], [87, 55], [46, 55], [46, 35]] },
-      { nome: 'Sul da Ásia (Subcontinente Indiano)', desc: 'Índia, Paquistão, Bangladesh, Nepal, Sri Lanka e Himalaia.', coords: [79, 22], zoom: 4.1, poligono: [[61, 6], [97, 6], [97, 36], [61, 36], [61, 6]] },
-      { nome: 'Leste Asiático (Extremo Oriente)', desc: 'China, Japão, Coreia do Sul, Coreia do Norte, Taiwan e Mongólia.', coords: [115, 36], zoom: 3.6, poligono: [[88, 20], [146, 20], [146, 53], [88, 53], [88, 20]] },
-      { nome: 'Sudeste Asiático', desc: 'Indochina e arquipélagos da Indonésia, Filipinas e Malásia.', coords: [112, 4], zoom: 3.9, poligono: [[92, -10], [141, -10], [141, 24], [92, 24], [92, -10]] },
-      { nome: 'Ásia Setentrional (Sibéria)', desc: 'Porção asiática da Rússia, da cordilheira dos Urais ao Estreito de Bering.', coords: [105, 62], zoom: 3.0, poligono: [[60, 50], [178, 50], [178, 76], [60, 76], [60, 50]] }
+      { nome: 'Oriente Médio (Ásia Ocidental)', desc: 'Arábia Saudita, Turquia, Irã, Iraque, Israel, Jordânia, Líbano, Síria, Emirados e Golfo.', coords: [45, 29], zoom: 4.1, isos: ['SA','TR','IR','IQ','IL','PS','JO','LB','SY','KW','BH','QA','AE','OM','YE','GE','AM','AZ'] },
+      { nome: 'Ásia Central', desc: 'Cazaquistão, Uzbequistão, Turcomenistão, Quirguistão e Tajiquistão.', coords: [66, 43], zoom: 4.2, isos: ['KZ','UZ','TM','KG','TJ'] },
+      { nome: 'Sul da Ásia (Subcontinente Indiano)', desc: 'Índia, Paquistão, Bangladesh, Nepal, Butão, Sri Lanka, Afeganistão e Maldivas.', coords: [79, 22], zoom: 4.1, isos: ['IN','PK','BD','NP','BT','LK','AF','MV'] },
+      { nome: 'Leste Asiático (Extremo Oriente)', desc: 'China, Japão, Coreia do Sul, Coreia do Norte, Taiwan e Mongólia.', coords: [115, 36], zoom: 3.6, isos: ['CN','JP','KR','KP','TW','MN','HK','MO'] },
+      { nome: 'Sudeste Asiático', desc: 'Indonésia, Tailândia, Vietnã, Filipinas, Malásia, Mianmar, Camboja, Laos e Singapura.', coords: [112, 4], zoom: 3.9, isos: ['ID','TH','VN','PH','MY','MM','KH','LA','SG','BN','TL'] }
     ]
   },
   {
@@ -3632,16 +3632,16 @@ const guiaEducacionalAtlas = [
     titulo: '🦁 África',
     tipo: 'Continente',
     cor: '#d97706',
-    resumo: 'Terceiro maior continente (30,3 mi km²), cortado pelo Equador e por ambos os Trópicos, com 54 países soberanos.',
+    resumo: 'Terceiro maior continente (30,3 mi km²), cortado pelo Equador e por ambos os Trópicos, com 54 países.',
     coords: [21, 3],
     zoom: 2.7,
-    poligono: [[-18, -35], [52, -35], [52, 37.5], [-18, 37.5], [-18, -35]],
+    isos: ['DZ','AO','BJ','BW','BF','BI','CV','CM','CF','TD','KM','CG','CD','CI','DJ','EG','GQ','ER','SZ','ET','GA','GM','GH','GN','GW','KE','LS','LR','LY','MG','MW','ML','MR','MU','MA','MZ','NA','NE','NG','RW','ST','SN','SC','SL','SO','ZA','SS','SD','TZ','TG','TN','UG','ZM','ZW','EH'],
     subregioes: [
-      { nome: 'Norte da África (Saara & Magrebe)', desc: 'Egito, Líbia, Tunísia, Argélia, Marrocos e Sudão.', coords: [15, 26], zoom: 3.7, poligono: [[-17, 15], [37, 15], [37, 37.5], [-17, 37.5], [-17, 15]] },
-      { nome: 'África Ocidental', desc: 'Nigéria, Gana, Senegal, Costa do Marfim, Mali e bacia do Níger.', coords: [-3, 12], zoom: 4.3, poligono: [[-18, 4], [15, 4], [15, 22], [-18, 22], [-18, 4]] },
-      { nome: 'África Central', desc: 'Bacia do Rio Congo, Camarões, Gabão, Chade e Angola.', coords: [20, 1], zoom: 4.2, poligono: [[9, -13], [31, -13], [31, 16], [9, 16], [9, -13]] },
-      { nome: 'África Oriental', desc: 'Chifre da África, Grandes Lagos, Vale do Rift, Etiópia, Quênia e Tanzânia.', coords: [38, 1], zoom: 4.0, poligono: [[29, -12], [51.5, -12], [51.5, 15], [29, 15], [29, -12]] },
-      { nome: 'África Austral', desc: 'África do Sul, Namíbia, Botsuana, Zimbábue, Moçambique e Madagascar.', coords: [26, -24], zoom: 4.1, poligono: [[11.5, -35], [50.5, -35], [50.5, -11], [11.5, -11], [11.5, -35]] }
+      { nome: 'Norte da África (Saara & Magrebe)', desc: 'Egito, Líbia, Tunísia, Argélia, Marrocos e Sudão.', coords: [15, 26], zoom: 3.7, isos: ['EG','LY','TN','DZ','MA','SD','EH'] },
+      { nome: 'África Ocidental', desc: 'Nigéria, Gana, Senegal, Costa do Marfim, Mali, Níger, Burquina Faso e Guiné.', coords: [-3, 12], zoom: 4.3, isos: ['NG','GH','SN','CI','ML','NE','BF','GN','BJ','TG','SL','LR','MR','GM','GW','CV'] },
+      { nome: 'África Central', desc: 'RD Congo, Rep. do Congo, Camarões, Chade, Rep. Centro-Africana, Gabão e Angola.', coords: [20, 1], zoom: 4.2, isos: ['CD','CG','CM','TD','CF','GA','GQ','AO','ST'] },
+      { nome: 'África Oriental', desc: 'Etiópia, Quênia, Tanzânia, Uganda, Somália, Ruanda, Burundi, Eritreia e Djibuti.', coords: [38, 1], zoom: 4.0, isos: ['ET','KE','TZ','UG','SO','RW','BI','ER','DJ','SS'] },
+      { nome: 'África Austral', desc: 'África do Sul, Namíbia, Botsuana, Zimbábue, Zâmbia, Moçambique, Maláui e Madagascar.', coords: [26, -24], zoom: 4.1, isos: ['ZA','NA','BW','ZW','ZM','MZ','MW','MG','LS','SZ','MU','KM','SC'] }
     ]
   },
   {
@@ -3649,15 +3649,15 @@ const guiaEducacionalAtlas = [
     titulo: '🦘 Oceania',
     tipo: 'Continente',
     cor: '#0d9488',
-    resumo: 'Menor massa continental (8,5 mi km²), composta pela Austrália, Nova Zelândia e milhares de ilhas do Pacífico.',
+    resumo: 'Menor massa continental (8,5 mi km²), composta pela Austrália, Nova Zelândia e arquipélagos do Pacífico.',
     coords: [142, -22],
     zoom: 2.9,
-    poligono: [[112, -48], [179, -48], [179, 5], [112, 5], [112, -48]],
+    isos: ['AU','NZ','PG','FJ','SB','VU','NC','PF','WS','KI','TO','FM','MH','PW','NR','TV','GU'],
     subregioes: [
-      { nome: 'Australásia', desc: 'Austrália e Nova Zelândia.', coords: [143, -30], zoom: 3.5, poligono: [[112, -47.5], [179, -47.5], [179, -10], [112, -10], [112, -47.5]] },
-      { nome: 'Melanésia', desc: 'Papua-Nova Guiné, Fiji, Ilhas Salomão e Vanuatu.', coords: [156, -9], zoom: 4.6, poligono: [[130, -23], [179, -23], [179, 0], [130, 0], [130, -23]] },
-      { nome: 'Micronésia', desc: 'Arquipélagos ao norte do Equador (Palau, Guam, Ilhas Marshall, Kiribati).', coords: [155, 8], zoom: 4.3, poligono: [[132, 0], [178, 0], [178, 18], [132, 18], [132, 0]] },
-      { nome: 'Polinésia', desc: 'Triângulo polinésio entre Havaí, Nova Zelândia e Ilha de Páscoa.', coords: [-155, -15], zoom: 3.1, poligono: [[-178, -28], [-130, -28], [-130, 22], [-178, 22], [-178, -28]] }
+      { nome: 'Australásia', desc: 'Austrália e Nova Zelândia.', coords: [143, -30], zoom: 3.5, isos: ['AU','NZ'] },
+      { nome: 'Melanésia', desc: 'Papua-Nova Guiné, Fiji, Ilhas Salomão, Vanuatu e Nova Caledônia.', coords: [156, -11], zoom: 4.6, isos: ['PG','FJ','SB','VU','NC'] },
+      { nome: 'Micronésia', desc: 'Palau, Estados Federados da Micronésia, Ilhas Marshall, Kiribati, Nauru e Guam.', coords: [155, 8], zoom: 4.3, isos: ['PW','FM','MH','KI','NR','GU'] },
+      { nome: 'Polinésia', desc: 'Samoa, Tonga, Tuvalu e Polinésia Francesa.', coords: [-158, -16], zoom: 3.4, isos: ['WS','TO','TV','PF'] }
     ]
   },
   {
@@ -3665,13 +3665,13 @@ const guiaEducacionalAtlas = [
     titulo: '🧊 Antártida',
     tipo: 'Continente',
     cor: '#0284c7',
-    resumo: 'Quarto maior continente (14,2 mi km²), coberto por calota glacial que armazena ~70% da água doce do planeta.',
+    resumo: 'Quarto maior continente (14,2 mi km²), coberto por calota glacial que armazena ~70% da água doce da Terra.',
     coords: [0, -78],
     zoom: 2.1,
-    poligono: [[-179, -85], [179, -85], [179, -63], [-179, -63], [-179, -85]],
+    isos: ['AQ'],
     subregioes: [
-      { nome: 'Antártida Oriental', desc: 'Planalto polar elevado voltado para os oceanos Índico e Atlântico.', coords: [75, -75], zoom: 2.7, poligono: [[0, -85], [165, -85], [165, -65], [0, -65], [0, -85]] },
-      { nome: 'Antártida Ocidental & Península Antártica', desc: 'Região próxima à América do Sul, Mares de Ross e Weddell.', coords: [-95, -74], zoom: 2.9, poligono: [[-165, -85], [-30, -85], [-30, -63], [-165, -63], [-165, -85]] }
+      { nome: 'Antártida Oriental', desc: 'Planalto polar elevado voltado para os oceanos Índico e Atlântico.', coords: [75, -75], zoom: 2.7, isos: ['AQ'] },
+      { nome: 'Antártida Ocidental & Península Antártica', desc: 'Região próxima à América do Sul, Mares de Ross e Weddell.', coords: [-95, -74], zoom: 2.9, isos: ['AQ'] }
     ]
   },
   {
@@ -3682,22 +3682,56 @@ const guiaEducacionalAtlas = [
     resumo: 'Os 5 grandes oceanos cobrem cerca de 71% da superfície terrestre e regulam o clima global.',
     coords: [-30, 0],
     zoom: 1.5,
-    poligono: null,
+    isos: null,
     subregioes: [
-      { nome: 'Oceano Pacífico', desc: 'Maior e mais profundo oceano (~165 mi km²), abriga a Fossa das Marianas.', coords: [-155, 0], zoom: 1.5, poligono: [[120, -60], [179, -60], [179, 60], [120, 60], [120, -60]] },
-      { nome: 'Oceano Atlântico', desc: 'Segundo maior oceano (~106 mi km²), separa Américas de Europa e África.', coords: [-30, 8], zoom: 1.8, poligono: [[-75, -58], [18, -58], [18, 65], [-75, 65], [-75, -58]] },
-      { nome: 'Oceano Índico', desc: 'Terceiro maior oceano (~70,5 mi km²), banha África Oriental, Sul da Ásia e Austrália.', coords: [78, -16], zoom: 2.2, poligono: [[22, -58], [116, -58], [116, 25], [22, 25], [22, -58]] },
-      { nome: 'Oceano Glacial Ártico', desc: 'Menor e mais raso oceano (~14 mi km²), centrado no Polo Norte.', coords: [0, 78], zoom: 2.2, poligono: [[-179, 66], [179, 66], [179, 89], [-179, 89], [-179, 66]] },
-      { nome: 'Oceano Antártico (Austral)', desc: 'Massa oceânica circumpolar ao sul da latitude 60° S ao redor da Antártida.', coords: [0, -66], zoom: 2.0, poligono: [[-179, -76], [179, -76], [179, -60], [-179, -60], [-179, -76]] }
+      { nome: 'Oceano Pacífico', desc: 'Maior e mais profundo oceano (~165 mi km²), entre Ásia/Oceania e Américas.', coords: [-155, 0], zoom: 1.5, poligono: [[142, -55], [179.5, -55], [179.5, 58], [142, 58], [142, -55]] },
+      { nome: 'Oceano Atlântico', desc: 'Segundo maior oceano (~106 mi km²), entre Américas e Europa/África.', coords: [-30, 8], zoom: 1.8, poligono: [[-65, -55], [-10, -55], [-10, 62], [-65, 62], [-65, -55]] },
+      { nome: 'Oceano Índico', desc: 'Terceiro maior oceano (~70,5 mi km²), entre África, Ásia e Austrália.', coords: [78, -16], zoom: 2.2, poligono: [[38, -50], [112, -50], [112, 18], [38, 18], [38, -50]] },
+      { nome: 'Oceano Glacial Ártico', desc: 'Menor e mais raso oceano (~14 mi km²), centrado no Polo Norte.', coords: [0, 78], zoom: 2.2, poligono: [[-179, 71], [179, 71], [179, 89], [-179, 89], [-179, 71]] },
+      { nome: 'Oceano Antártico (Austral)', desc: 'Massa oceânica circumpolar ao sul da latitude 60° S ao redor da Antártida.', coords: [0, -64], zoom: 2.0, poligono: [[-179, -70], [179, -70], [179, -60], [-179, -60], [-179, -70]] }
     ]
   }
 ];
 
 function destacarRegiaoEducacional(item, corDestaque = '#2563eb') {
   if (!item) return;
+  limparDestaqueEducacional();
 
-  // Cria ou atualiza a camada de destaque no mapa
-  if (item.poligono) {
+  // MODO A: Destaque vetorial exato pelas fronteiras e litoral dos países (Continentes e Sub-regiões)
+  if (Array.isArray(item.isos) && item.isos.length > 0) {
+    const camadas = map.getStyle()?.layers || [];
+    // Procura a camada vetorial de países/polígonos administrativos do mapa base
+    const camadaPais = camadas.find(l =>
+      l.type === 'fill' &&
+      (l['source-layer'] === 'administrative' || l['source-layer'] === 'boundary' || l.id.includes('country') || l.id.includes('admin'))
+    );
+
+    if (camadaPais && camadaPais.source) {
+      const filtroISO = [
+        'any',
+        ['in', ['get', 'iso_a2'], ['literal', item.isos]],
+        ['in', ['get', 'iso_3166_1'], ['literal', item.isos]],
+        ['in', ['get', 'iso_3166_1_alpha_2'], ['literal', item.isos]]
+      ];
+
+      // Insere logo abaixo das linhas de fronteira e textos para não cobrir nomes nem divisas
+      const primeiraLinhaOuTexto = camadas.find(l => l.type === 'symbol' || l.id.includes('border') || l.id.includes('boundary'));
+
+      map.addLayer({
+        id: 'atlas-destaque-paises-fill',
+        type: 'fill',
+        source: camadaPais.source,
+        'source-layer': camadaPais['source-layer'],
+        filter: camadaPais.filter ? ['all', camadaPais.filter, filtroISO] : filtroISO,
+        paint: {
+          'fill-color': corDestaque,
+          'fill-opacity': 0.34
+        }
+      }, primeiraLinhaOuTexto ? primeiraLinhaOuTexto.id : undefined);
+    }
+  }
+  // MODO B: Polígono oceânico (para os 5 oceanos)
+  else if (item.poligono) {
     const geojsonDestaque = {
       type: 'FeatureCollection',
       features: [{
@@ -3707,25 +3741,18 @@ function destacarRegiaoEducacional(item, corDestaque = '#2563eb') {
       }]
     };
 
-    if (map.getSource('atlas-destaque-edu-src')) {
-      map.getSource('atlas-destaque-edu-src').setData(geojsonDestaque);
-    } else {
-      map.addSource('atlas-destaque-edu-src', { type: 'geojson', data: geojsonDestaque });
-      map.addLayer({
-        id: 'atlas-destaque-edu-fill',
-        type: 'fill',
-        source: 'atlas-destaque-edu-src',
-        paint: { 'fill-color': ['get', 'cor'], 'fill-opacity': 0.22 }
-      });
-      map.addLayer({
-        id: 'atlas-destaque-edu-line',
-        type: 'line',
-        source: 'atlas-destaque-edu-src',
-        paint: { 'line-color': ['get', 'cor'], 'line-width': 2.5, 'line-dasharray': [2, 1] }
-      });
-    }
-    if (map.getLayer('atlas-destaque-edu-fill')) map.setLayoutProperty('atlas-destaque-edu-fill', 'visibility', 'visible');
-    if (map.getLayer('atlas-destaque-edu-line')) map.setLayoutProperty('atlas-destaque-edu-line', 'visibility', 'visible');
+    const camadaTerra = (map.getStyle()?.layers || []).find(l =>
+      l.type === 'fill' && (l.id.includes('land') || l['source-layer'] === 'landcover' || l['source-layer'] === 'administrative')
+    );
+
+    map.addSource('atlas-destaque-edu-src', { type: 'geojson', data: geojsonDestaque });
+    // Coloca ABAIXO da camada de terra para que o destaque oceânico nunca invada os continentes!
+    map.addLayer({
+      id: 'atlas-destaque-edu-fill',
+      type: 'fill',
+      source: 'atlas-destaque-edu-src',
+      paint: { 'fill-color': ['get', 'cor'], 'fill-opacity': 0.25 }
+    }, camadaTerra ? camadaTerra.id : undefined);
   }
 
   // Enquadra a região no globo
@@ -3733,10 +3760,11 @@ function destacarRegiaoEducacional(item, corDestaque = '#2563eb') {
     map.flyTo({ center: item.coords, zoom: item.zoom || 3, pitch: 0, speed: 1.35, essential: true });
   }
 
-  // Mostra cartão didático no topo da lista do Índice
+  // Mostra cartão didático no topo da lista
   const cardResumo = document.getElementById('edu-resumo-ativo');
   if (cardResumo) {
     cardResumo.style.display = 'block';
+    cardResumo.style.flexShrink = '0';
     cardResumo.style.borderLeft = `4px solid ${corDestaque}`;
     cardResumo.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
@@ -3750,14 +3778,32 @@ function destacarRegiaoEducacional(item, corDestaque = '#2563eb') {
 }
 
 function limparDestaqueEducacional() {
-  if (map.getLayer('atlas-destaque-edu-fill')) map.setLayoutProperty('atlas-destaque-edu-fill', 'visibility', 'none');
-  if (map.getLayer('atlas-destaque-edu-line')) map.setLayoutProperty('atlas-destaque-edu-line', 'visibility', 'none');
+  if (map.getLayer('atlas-destaque-paises-fill')) map.removeLayer('atlas-destaque-paises-fill');
+  if (map.getLayer('atlas-destaque-edu-fill')) map.removeLayer('atlas-destaque-edu-fill');
+  if (map.getLayer('atlas-destaque-edu-line')) map.removeLayer('atlas-destaque-edu-line');
+  if (map.getSource('atlas-destaque-edu-src')) map.removeSource('atlas-destaque-edu-src');
   const cardResumo = document.getElementById('edu-resumo-ativo');
   if (cardResumo) cardResumo.style.display = 'none';
 }
 
 function renderizarIndiceDK() {
   const lista = document.getElementById('dk-indice-lista');
+  // Esconde os botões de filtro antigos (Todos, Relevos, Rios...) para liberar espaço
+  const filtrosAntigos = document.querySelector('#dk-indice-modal .indice-filtros, #dk-indice-filtros');
+  if (filtrosAntigos) filtrosAntigos.style.display = 'none';
+  // Caso os botões antigos estejam no irmão anterior de dk-indice-lista:
+  if (lista.previousElementSibling && lista.previousElementSibling.querySelector('button')) {
+    lista.previousElementSibling.style.display = 'none';
+  }
+
+  lista.style.cssText = `
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 56vh;
+    overflow-y: auto;
+    padding-right: 4px;
+  `;
   if (!lista) return;
 
   lista.style.display = 'flex';
@@ -3773,6 +3819,7 @@ function renderizarIndiceDK() {
 
   guiaEducacionalAtlas.forEach(grupo => {
     const wrapper = document.createElement('div');
+    wrapper.style.cssText = 'flex-shrink: 0; border:1px solid #e2e8f0; border-radius:8px; overflow:hidden; background:#ffffff;';
     wrapper.style.cssText = 'border:1px solid #e2e8f0; border-radius:8px; overflow:hidden; background:#ffffff;';
 
     // Cabeçalho clicável do Acordeão (Continente ou Oceanos)
