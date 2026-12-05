@@ -4258,52 +4258,220 @@ document.addEventListener('click', (ev) => {
       }
     });
 
-  // ============================================================================
-// 1. DESTAQUE DE CONTINENTES / SUB-REGIÕES PELAS FRONTEIRAS (VERDE TRANSLÚCIDO)
 // ============================================================================
-const REGIOES_ISO3 = {
-  // Continentes completos
-  'américa': ['CAN','USA','MEX','GRL','GTM','BLZ','HND','SLV','NIC','CRI','PAN','CUB','HTI','DOM','JAM','PRI','BHS','TTO','BRB','LCA','VCT','GRD','ATG','DMA','KNA','COL','VEN','GUY','SUR','GUF','BRA','ECU','PER','BOL','PRY','CHL','ARG','URY'],
-  'europa': ['ISL','NOR','SWE','FIN','DNK','GBR','IRL','PRT','ESP','FRA','BEL','NLD','LUX','DEU','CHE','AUT','ITA','POL','CZE','SVK','HUN','ROU','BGR','GRC','ALB','MKD','SRB','MNE','BIH','HRV','SVN','EST','LVA','LTU','BLR','UKR','MDA','RUS'],
-  'ásia': ['TUR','SYR','LBN','ISR','PSE','JOR','IRQ','KWT','SAU','BHR','QAT','ARE','OMN','YEM','IRN','ARM','AZE','GEO','KAZ','UZB','TKM','KGZ','TJK','AFG','PAK','IND','NPL','BTN','BGD','LKA','MDV','MMR','THA','LAO','VNM','KHM','MYS','SGP','IDN','BRN','PHL','TLS','CHN','MNG','PRK','KOR','JPN','TWN'],
-  'áfrica': ['MAR','DZA','TUN','LBY','EGY','ESH','MRT','MLI','NER','TCD','SDN','SSD','ERI','DJI','SOM','ETH','SEN','GMB','GNB','GIN','SLE','LBR','CIV','BFA','GHA','TGO','BEN','NGA','CMR','CAF','GNQ','GAB','COG','COD','UGA','KEN','RWA','BDI','TZA','AGO','ZMB','MWI','MOZ','NAM','BWA','ZWE','ZAF','LSO','SWZ','MDG'],
-  'oceania': ['AUS','NZL','PNG','FJI','SLB','VUT','NCL','PYF','WSM','TON','KIR','FSM','MHL','PLW','NRU','TUV'],
-  'antártida': ['ATA'],
+// MÓDULO CONTROLADO DO ÍNDICE DO ATLAS (REGIÕES, PLACAS TECTÔNICAS E LIMPEZA)
+// ============================================================================
+const REGIOES_ATLAS = {
+  // Sub-regiões específicas (avaliadas ANTES dos continentes inteiros)
+  'américa do norte': {
+    titulo: 'América do Norte',
+    tipo: 'Sub-região Continental (América)',
+    centro: [-100, 45],
+    isos: ['CAN', 'USA', 'MEX', 'GRL'],
+    resumo: 'Porção setentrional do continente americano, estendendo-se do Ártico ao Istmo de Tehuantepec. Abrange Canadá, Estados Unidos, México e Groenlândia, marcada pelas Montanhas Rochosas, Grandes Planícies e Escudo Canadense.'
+  },
+  'américa central': {
+    titulo: 'América Central (Ístmica)',
+    tipo: 'Sub-região Continental (América)',
+    centro: [-85, 13],
+    isos: ['GTM', 'BLZ', 'HND', 'SLV', 'NIC', 'CRI', 'PAN'],
+    resumo: 'Estreita faixa continental (istmo) que conecta a América do Norte à América do Sul e separa o Oceano Pacífico do Mar do Caribe. Caracterizada por intenso vulcanismo, sismicidade (Placa de Cocos/Caribe) e biodiversidade tropical.'
+  },
+  'caribe': {
+    titulo: 'Caribe (América Insular)',
+    tipo: 'Sub-região Insular (América)',
+    centro: [-75, 19],
+    isos: ['CUB', 'HTI', 'DOM', 'JAM', 'PRI', 'BHS', 'TTO', 'BRB', 'LCA', 'VCT', 'GRD', 'ATG', 'DMA', 'KNA'],
+    resumo: 'Conjunto de arquipélagos banhados pelo Mar do Caribe e Oceano Atlântico, dividido em Grandes Antilhas (Cuba, Hispaniola, Jamaica, Porto Rico), Pequenas Antilhas e Bahamas.'
+  },
+  'américa insular': {
+    titulo: 'Caribe (América Insular)',
+    tipo: 'Sub-região Insular (América)',
+    centro: [-75, 19],
+    isos: ['CUB', 'HTI', 'DOM', 'JAM', 'PRI', 'BHS', 'TTO', 'BRB', 'LCA', 'VCT', 'GRD', 'ATG', 'DMA', 'KNA'],
+    resumo: 'Conjunto de arquipélagos banhados pelo Mar do Caribe e Oceano Atlântico, dividido em Grandes Antilhas, Pequenas Antilhas e Bahamas.'
+  },
+  'américa do sul': {
+    titulo: 'América do Sul',
+    tipo: 'Sub-região Continental (América)',
+    centro: [-58, -15],
+    isos: ['COL', 'VEN', 'GUY', 'SUR', 'GUF', 'BRA', 'ECU', 'PER', 'BOL', 'PRY', 'CHL', 'ARG', 'URY'],
+    resumo: 'Porção meridional da América, compreendendo 12 países soberanos e a Guiana Francesa. Destaca-se pela Cordilheira dos Andes a oeste, a Bacia Amazônica ao norte e o Planalto Brasileiro a leste.'
+  },
+  'europa ocidental': {
+    titulo: 'Europa Ocidental',
+    tipo: 'Sub-região Continental (Europa)',
+    centro: [3, 48],
+    isos: ['FRA', 'BEL', 'NLD', 'LUX', 'DEU', 'CHE', 'AUT', 'GBR', 'IRL'],
+    resumo: 'Região atlântica e alpina da Europa, caracterizada por planícies sedimentares férteis, cadeia dos Alpes e elevado grau de urbanização e integração econômica.'
+  },
+  'europa setentrional': {
+    titulo: 'Europa Setentrional (Nórdica e Báltica)',
+    tipo: 'Sub-região Continental (Europa)',
+    centro: [15, 62],
+    isos: ['ISL', 'NOR', 'SWE', 'FIN', 'DNK', 'EST', 'LVA', 'LTU'],
+    resumo: 'Abrange a Escandinávia, Islândia e países bálticos, marcada por fiordes glaciais, escudos cristalinos antigos e climas temperado frio e subpolar.'
+  },
+  'europa meridional': {
+    titulo: 'Europa Meridional (Mediterrânea)',
+    tipo: 'Sub-região Continental (Europa)',
+    centro: [12, 41],
+    isos: ['PRT', 'ESP', 'ITA', 'GRC', 'ALB', 'MKD', 'SRB', 'MNE', 'BIH', 'HRV', 'SVN'],
+    resumo: 'Composta pelas penínsulas Ibérica, Itálica e Balcânica ao longo do Mar Mediterrâneo, com relevo montanhoso jovem (Pireneus, Apeninos, Alpes Dináricos) e clima mediterrâneo.'
+  },
+  'europa oriental': {
+    titulo: 'Europa Oriental',
+    tipo: 'Sub-região Continental (Europa)',
+    centro: [32, 52],
+    isos: ['POL', 'CZE', 'SVK', 'HUN', 'ROU', 'BGR', 'BLR', 'UKR', 'MDA', 'RUS'],
+    resumo: 'Estende-se dos Cárpatos e da Planície Russa até os Montes Urais, atravessada por grandes bacias hidrográficas como as dos rios Volga, Dnieper e Danúbio.'
+  },
+  'oriente médio': {
+    titulo: 'Oriente Médio (Ásia Ocidental)',
+    tipo: 'Sub-região Continental (Ásia)',
+    centro: [45, 29],
+    isos: ['TUR', 'SYR', 'LBN', 'ISR', 'PSE', 'JOR', 'IRQ', 'KWT', 'SAU', 'BHR', 'QAT', 'ARE', 'OMN', 'YEM', 'IRN'],
+    resumo: 'Ponto de encontro entre Ásia, África e Europa, marcado por planaltos áridos, a planície da Mesopotâmia e importantes reservas energéticas.'
+  },
+  'ásia central': {
+    titulo: 'Ásia Central',
+    tipo: 'Sub-região Continental (Ásia)',
+    centro: [66, 44],
+    isos: ['KAZ', 'UZB', 'TKM', 'KGZ', 'TJK'],
+    resumo: 'Região interior sem saída para o oceano, dominada por estepes, desertos (Kyzylkum, Karakum) e pelas cordilheiras do Pamir e Tian Shan.'
+  },
+  'ásia meridional': {
+    titulo: 'Ásia Meridional (Subcontinente Indiano)',
+    tipo: 'Sub-região Continental (Ásia)',
+    centro: [78, 22],
+    isos: ['AFG', 'PAK', 'IND', 'NPL', 'BTN', 'BGD', 'LKA', 'MDV'],
+    resumo: 'Delimitada ao norte pela Cordilheira do Himalaia e banhada pelo Oceano Índico, fortemente influenciada pelo regime climático das monções.'
+  },
+  'sudeste asiático': {
+    titulo: 'Sudeste Asiático',
+    tipo: 'Sub-região Continental e Insular (Ásia)',
+    centro: [110, 5],
+    isos: ['MMR', 'THA', 'LAO', 'VNM', 'KHM', 'MYS', 'SGP', 'IDN', 'BRN', 'PHL', 'TLS'],
+    resumo: 'Dividido entre a Península da Indochina e o Arquipélago Malaio-Filipino, situado no Círculo de Fogo do Pacífico com intenso vulcanismo e florestas equatoriais.'
+  },
+  'ásia oriental': {
+    titulo: 'Ásia Oriental (Extremo Oriente)',
+    tipo: 'Sub-região Continental e Insular (Ásia)',
+    centro: [112, 35],
+    isos: ['CHN', 'MNG', 'PRK', 'KOR', 'JPN', 'TWN'],
+    resumo: 'Inclui grandes planaltos interiores (Tibete, Mongólia), as bacias dos rios Amarelo e Azul e arcos insulares tectônicos no Pacífico.'
+  },
+  'norte da áfrica': {
+    titulo: 'Norte da África (África Setentrional)',
+    tipo: 'Sub-região Continental (África)',
+    centro: [15, 27],
+    isos: ['MAR', 'DZA', 'TUN', 'LBY', 'EGY', 'ESH'],
+    resumo: 'Região dominada pelo Deserto do Saara, pela Cadeia do Atlas a noroeste e pelo vale fértil do Rio Nilo a leste.'
+  },
+  'áfrica ocidental': {
+    titulo: 'África Ocidental',
+    tipo: 'Sub-região Continental (África)',
+    centro: [-4, 13],
+    isos: ['MRT', 'MLI', 'NER', 'SEN', 'GMB', 'GNB', 'GIN', 'SLE', 'LBR', 'CIV', 'BFA', 'GHA', 'TGO', 'BEN', 'NGA'],
+    resumo: 'Estende-se da faixa semiárida do Sahel até o Golfo da Guiné, drenada pela bacia do Rio Níger.'
+  },
+  'áfrica central': {
+    titulo: 'África Central',
+    tipo: 'Sub-região Continental (África)',
+    centro: [20, 1],
+    isos: ['TCD', 'CMR', 'CAF', 'GNQ', 'GAB', 'COG', 'COD'],
+    resumo: 'Centrada na Bacia Hidrográfica do Rio Congo, abriga a segunda maior floresta tropical contínua do planeta.'
+  },
+  'áfrica oriental': {
+    titulo: 'África Oriental',
+    tipo: 'Sub-região Continental (África)',
+    centro: [37, 2],
+    isos: ['SDN', 'SSD', 'ERI', 'DJI', 'SOM', 'ETH', 'UGA', 'KEN', 'RWA', 'BDI', 'TZA', 'MDG'],
+    resumo: 'Marcada pelo Grande Vale do Rift, pelos Grandes Lagos Africanos (Vitória, Tanganica) e pelos maciços vulcânicos Kilimanjaro e Quênia.'
+  },
+  'áfrica meridional': {
+    titulo: 'África Meridional (Austral)',
+    tipo: 'Sub-região Continental (África)',
+    centro: [24, -25],
+    isos: ['AGO', 'ZMB', 'MWI', 'MOZ', 'NAM', 'BWA', 'ZWE', 'ZAF', 'LSO', 'SWZ'],
+    resumo: 'Planalto elevado delimitado pela Grande Escarpa, incluindo os desertos do Kalahari e da Namíbia e as bacias dos rios Zambeze e Orange.'
+  },
+  'australásia': {
+    titulo: 'Australásia',
+    tipo: 'Sub-região (Oceania)',
+    centro: [138, -28],
+    isos: ['AUS', 'NZL'],
+    resumo: 'Compreende a massa continental da Austrália e o arquipélago tectônico da Nova Zelândia.'
+  },
+  'melanésia': {
+    titulo: 'Melanésia',
+    tipo: 'Sub-região Insular (Oceania)',
+    centro: [158, -11],
+    isos: ['PNG', 'FJI', 'SLB', 'VUT', 'NCL'],
+    resumo: 'Arco de ilhas montanhosas e vulcânicas a nordeste da Austrália, incluindo Nova Guiné, Fiji e Ilhas Salomão.'
+  },
+  'micronésia': {
+    titulo: 'Micronésia',
+    tipo: 'Sub-região Insular (Oceania)',
+    centro: [158, 7],
+    isos: ['FSM', 'MHL', 'PLW', 'NRU', 'KIR'],
+    resumo: 'Milhares de pequenas ilhas e atóis de coral dispersos pelo Pacífico Ocidental ao norte do Equador.'
+  },
+  'polinésia': {
+    titulo: 'Polinésia',
+    tipo: 'Sub-região Insular (Oceania)',
+    centro: [-155, -15],
+    isos: ['PYF', 'WSM', 'TON', 'TUV'],
+    resumo: 'Vasto triângulo oceânico no Pacífico Central e Meridional formado por ilhas vulcânicas e atóis.'
+  },
 
-  // Sub-regiões das Américas
-  'américa do norte': ['CAN','USA','MEX','GRL'],
-  'américa central': ['GTM','BLZ','HND','SLV','NIC','CRI','PAN'],
-  'caribe': ['CUB','HTI','DOM','JAM','PRI','BHS','TTO','BRB','LCA','VCT','GRD','ATG','DMA','KNA'],
-  'américa do sul': ['COL','VEN','GUY','SUR','GUF','BRA','ECU','PER','BOL','PRY','CHL','ARG','URY'],
-
-  // Sub-regiões da Europa
-  'europa ocidental': ['FRA','BEL','NLD','LUX','DEU','CHE','AUT','GBR','IRL'],
-  'europa setentrional': ['ISL','NOR','SWE','FIN','DNK','EST','LVA','LTU'],
-  'europa meridional': ['PRT','ESP','ITA','GRC','ALB','MKD','SRB','MNE','BIH','HRV','SVN'],
-  'europa oriental': ['POL','CZE','SVK','HUN','ROU','BGR','BLR','UKR','MDA','RUS'],
-
-  // Sub-regiões da Ásia
-  'oriente médio': ['TUR','SYR','LBN','ISR','PSE','JOR','IRQ','KWT','SAU','BHR','QAT','ARE','OMN','YEM','IRN'],
-  'ásia central': ['KAZ','UZB','TKM','KGZ','TJK'],
-  'ásia meridional': ['AFG','PAK','IND','NPL','BTN','BGD','LKA','MDV'],
-  'sudeste asiático': ['MMR','THA','LAO','VNM','KHM','MYS','SGP','IDN','BRN','PHL','TLS'],
-  'ásia oriental': ['CHN','MNG','PRK','KOR','JPN','TWN'],
-
-  // Sub-regiões da África
-  'norte da áfrica': ['MAR','DZA','TUN','LBY','EGY','ESH'],
-  'áfrica ocidental': ['MRT','MLI','NER','SEN','GMB','GNB','GIN','SLE','LBR','CIV','BFA','GHA','TGO','BEN','NGA'],
-  'áfrica central': ['TCD','CMR','CAF','GNQ','GAB','COG','COD'],
-  'áfrica oriental': ['SDN','SSD','ERI','DJI','SOM','ETH','UGA','KEN','RWA','BDI','TZA','MDG'],
-  'áfrica meridional': ['AGO','ZMB','MWI','MOZ','NAM','BWA','ZWE','ZAF','LSO','SWZ'],
-
-  // Sub-regiões da Oceania
-  'australásia': ['AUS','NZL'],
-  'melanésia': ['PNG','FJI','SLB','VUT','NCL'],
-  'micronésia': ['FSM','MHL','PLW','NRU','KIR'],
-  'polinésia': ['PYF','WSM','TON','TUV']
+  // Continentes completos (avaliados apenas quando o clique for no continente inteiro)
+  'américa': {
+    titulo: 'Continente Americano',
+    tipo: 'Continente (Divisão Geográfica)',
+    centro: [-75, 10],
+    isos: ['CAN','USA','MEX','GRL','GTM','BLZ','HND','SLV','NIC','CRI','PAN','CUB','HTI','DOM','JAM','PRI','BHS','TTO','BRB','LCA','VCT','GRD','ATG','DMA','KNA','COL','VEN','GUY','SUR','GUF','BRA','ECU','PER','BOL','PRY','CHL','ARG','URY'],
+    resumo: 'Segundo maior continente do mundo em extensão territorial (~42,5 milhões de km²), estendendo-se de norte a sul por todas as zonas climáticas da Terra, subdividido em América do Norte, Central, Insular e do Sul.'
+  },
+  'europa': {
+    titulo: 'Europa',
+    tipo: 'Continente (Divisão Geográfica)',
+    centro: [15, 50],
+    isos: ['ISL','NOR','SWE','FIN','DNK','GBR','IRL','PRT','ESP','FRA','BEL','NLD','LUX','DEU','CHE','AUT','ITA','POL','CZE','SVK','HUN','ROU','BGR','GRC','ALB','MKD','SRB','MNE','BIH','HRV','SVN','EST','LVA','LTU','BLR','UKR','MDA','RUS'],
+    resumo: 'Península ocidental da Eurásia delimitada pelo Oceano Ártico, Atlântico, Mar Mediterrâneo e Montes Urais, com litoral altamente recortado e cerca de 50 países.'
+  },
+  'ásia': {
+    titulo: 'Ásia',
+    tipo: 'Continente (Divisão Geográfica)',
+    centro: [95, 36],
+    isos: ['TUR','SYR','LBN','ISR','PSE','JOR','IRQ','KWT','SAU','BHR','QAT','ARE','OMN','YEM','IRN','ARM','AZE','GEO','KAZ','UZB','TKM','KGZ','TJK','AFG','PAK','IND','NPL','BTN','BGD','LKA','MDV','MMR','THA','LAO','VNM','KHM','MYS','SGP','IDN','BRN','PHL','TLS','CHN','MNG','PRK','KOR','JPN','TWN'],
+    resumo: 'Maior e mais populoso continente da Terra (~44,5 milhões de km²), abrigando os pontos mais elevados do planeta (Himalaia/Everest) e grandes civilizações fluviais.'
+  },
+  'áfrica': {
+    titulo: 'África',
+    tipo: 'Continente (Divisão Geográfica)',
+    centro: [20, 2],
+    isos: ['MAR','DZA','TUN','LBY','EGY','ESH','MRT','MLI','NER','TCD','SDN','SSD','ERI','DJI','SOM','ETH','SEN','GMB','GNB','GIN','SLE','LBR','CIV','BFA','GHA','TGO','BEN','NGA','CMR','CAF','GNQ','GAB','COG','COD','UGA','KEN','RWA','BDI','TZA','AGO','ZMB','MWI','MOZ','NAM','BWA','ZWE','ZAF','LSO','SWZ','MDG'],
+    resumo: 'Segundo continente mais populoso e terceiro maior em área (~30,3 milhões de km²), cortado tanto pelo Equador quanto pelos dois Trópicos, formado majoritariamente por antigos planaltos cristalinos.'
+  },
+  'oceania': {
+    titulo: 'Oceania',
+    tipo: 'Continente (Divisão Geográfica)',
+    centro: [145, -20],
+    isos: ['AUS','NZL','PNG','FJI','SLB','VUT','NCL','PYF','WSM','TON','KIR','FSM','MHL','PLW','NRU','TUV'],
+    resumo: 'Continente insular composto pela Austrália, Nova Zelândia, Nova Guiné e milhares de ilhas distribuídas pelas regiões da Australásia, Melanésia, Micronésia e Polinésia.'
+  },
+  'antártida': {
+    titulo: 'Antártida',
+    tipo: 'Continente Polar',
+    centro: [0, -80],
+    isos: ['ATA'],
+    resumo: 'Continente mais austral, frio e ventoso da Terra, coberto por um manto de gelo que concentra cerca de 70% da água doce do planeta, regido pelo Tratado da Antártida.'
+  }
 };
 
 window._geoJsonPaisesCache = null;
+window._reqIdSelecaoRegiao = 0;
 
 async function obterGeoJsonPaisesAtlas() {
   if (window._geoJsonPaisesCache) return window._geoJsonPaisesCache;
@@ -4312,28 +4480,73 @@ async function obterGeoJsonPaisesAtlas() {
   return window._geoJsonPaisesCache;
 }
 
-window.destacarRegiaoFronteiraVerde = async function(nomeRegiao) {
-  if (!nomeRegiao) return;
-  const chave = nomeRegiao
+// Abre o quadro informativo com os dados enciclopédicos do continente ou sub-região
+function abrirQuadroInformativoRegiao(regiaoObj) {
+  if (!regiaoObj) return;
+  const painel = document.querySelector('#painel-info, #info-panel, #dk-info-panel, .painel-enciclopedico, .dk-painel-info, aside');
+  if (!painel) return;
+
+  painel.style.display = 'block';
+  painel.classList.remove('oculto', 'hidden', 'fechado');
+
+  const conteudo = painel.querySelector('#painel-info-conteudo, #dk-info-body, .painel-conteudo, .info-body') || painel;
+  // Preserva botão de fechar se estiver dentro do mesmo container
+  const btnFechar = painel.querySelector('button[id*="fechar"], .btn-fechar');
+  const htmlQuadro = `
+    <div style="padding: 14px 16px; font-family: inherit; color: #0f172a;">
+      <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #16a34a; margin-bottom: 4px;">
+        ${regiaoObj.tipo}
+      </div>
+      <h3 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 800; color: #0f172a; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px;">
+        ${regiaoObj.titulo}
+      </h3>
+      <p style="margin: 0 0 12px 0; font-size: 12.5px; line-height: 1.55; color: #334155;">
+        ${regiaoObj.resumo}
+      </p>
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #475569;">
+        <strong>Territórios integrados:</strong> ${regiaoObj.isos.length} unidades políticas destacadas no mapa.
+      </div>
+    </div>
+  `;
+
+  if (conteudo !== painel) {
+    conteudo.innerHTML = htmlQuadro;
+  } else {
+    painel.innerHTML = (btnFechar ? btnFechar.outerHTML : '') + htmlQuadro;
+  }
+}
+
+window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
+  if (!textoBruto) return;
+  const reqAtual = ++window._reqIdSelecaoRegiao;
+
+  const textoLimpo = textoBruto
     .toLowerCase()
     .replace(/\(.*?\)/g, '')
+    .replace(/[▸►•▼▲]/g, '')
     .trim();
 
-  // Procura correspondência exata ou parcial no dicionário de regiões
-  let codigos = REGIOES_ISO3[chave];
-  if (!codigos) {
-    const entrada = Object.entries(REGIOES_ISO3).find(([k]) => chave.includes(k) || k.includes(chave));
-    if (entrada) codigos = entrada[1];
-  }
-  if (!codigos) return;
+  // Ordena chaves da mais específica (mais longa) para a mais curta para NUNCA confundir sub-região com continente inteiro
+  const chavesOrdenadas = Object.keys(REGIOES_ATLAS).sort((a, b) => b.length - a.length);
+  const chaveEncontrada = chavesOrdenadas.find(k => textoLimpo === k || textoLimpo.startsWith(k));
+
+  if (!chaveEncontrada) return;
+  const regiaoObj = REGIOES_ATLAS[chaveEncontrada];
+
+  // Desliga modo de placas tectônicas se estiver ativo e limpa seleção anterior imediatamente
+  window.alternarCamadaPlacasTectonicas(false);
+  window.limparDestaqueRegiaoVerde();
 
   try {
     const mundo = await obterGeoJsonPaisesAtlas();
+    // Se o usuário já clicou em outra região enquanto carregava, cancela esta requisição antiga
+    if (reqAtual !== window._reqIdSelecaoRegiao) return;
+
     const filtrados = {
       type: 'FeatureCollection',
       features: mundo.features.filter(f => {
         const iso = (f.properties['ISO3166-1-Alpha-3'] || f.properties.ISO_A3 || f.id || '').toUpperCase();
-        return codigos.includes(iso);
+        return regiaoObj.isos.includes(iso);
       })
     };
 
@@ -4342,31 +4555,32 @@ window.destacarRegiaoFronteiraVerde = async function(nomeRegiao) {
     } else {
       map.addSource('atlas-destaque-regiao-verde', { type: 'geojson', data: filtrados });
 
-      // Preenchimento verde bem leve e transparente
       map.addLayer({
         id: 'atlas-destaque-regiao-fill',
         type: 'fill',
         source: 'atlas-destaque-regiao-verde',
         paint: {
           'fill-color': '#22c55e',
-          'fill-opacity': 0.22
+          'fill-opacity': 0.24
         }
       });
 
-      // Contorno verde suave acompanhando as fronteiras
       map.addLayer({
         id: 'atlas-destaque-regiao-line',
         type: 'line',
         source: 'atlas-destaque-regiao-verde',
         paint: {
-          'line-color': '#16a34a',
+          'line-color': '#15803d',
           'line-width': 1.8,
-          'line-opacity': 0.75
+          'line-opacity': 0.8
         }
       });
     }
+
+    // Abre o quadro informativo da região selecionada
+    abrirQuadroInformativoRegiao(regiaoObj);
   } catch (err) {
-    console.warn('Não foi possível carregar polígonos da região:', err);
+    console.warn('Erro ao destacar fronteiras da região:', err);
   }
 };
 
@@ -4377,25 +4591,41 @@ window.limparDestaqueRegiaoVerde = function() {
 };
 
 // ============================================================================
-// 2. CAMADA DE PLACAS TECTÔNICAS (FRONTEIRAS VERMELHAS + RÓTULOS DO MAPA REF.)
+// PLACAS TECTÔNICAS (SEM LINHAS RETAS CRUZANDO O GLOBO E SEM CONFLITO COM TRÓPICOS)
 // ============================================================================
 const PLACAS_TECTONICAS_GEOJSON = {
   type: 'FeatureCollection',
   features: [
-    // Limites principais das placas (estilo mapa de referência)
-    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-30,82],[-28,72],[-18,65],[-28,53],[-32,40],[-42,25],[-45,12],[-32,8],[-16,0],[-14,-15],[-14,-35],[-10,-52],[0,-55]] } }, // Dorsal Mesoatlântica
-    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-105,20],[-108,8],[-102,-5],[-108,-20],[-112,-35],[-115,-52],[-90,-56],[-76,-46],[-72,-30],[-71,-18],[-81,-5],[-79,8]] } }, // Placa de Nazca e Dorsal do Pacífico Leste
-    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-105,20],[-94,15],[-85,10],[-79,8]] } }, // Placa de Cocos
-    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-88,16],[-75,19],[-62,17],[-60,11],[-72,11],[-83,9]] } }, // Placa do Caribe
-    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-125,50],[-122,40],[-115,32],[-105,20]] } }, // Costa Oeste América do Norte / San Andreas
-    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-125,50],[-145,59],[-168,54],[170,53],[160,55],[145,44],[142,35],[135,32],[128,26],[122,22],[121,14],[126,6],[132,2]] } }, // Arco Aleutas-Japão-Filipinas
-    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[135,32],[142,25],[146,15],[142,6],[132,2]] } }, // Placa das Filipinas (borda leste)
-    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-32,40],[-10,36],[5,36],[15,38],[25,35],[36,36],[44,38],[56,27],[66,25],[78,32],[92,28],[98,18],[96,6],[105,-6],[120,-9],[132,-5],[148,-6],[165,-12],[178,-18],[-175,-25],[-177,-38],[172,-45],[155,-56],[125,-52],[85,-44],[68,-35],[65,-20],[55,-25],[42,-42],[20,-48],[0,-55]] } }, // Cinturão Alpino-Himalaio + Índico
-    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[36,36],[36,28],[40,18],[44,12],[54,14],[65,20]] } }, // Placa Arábica (Mar Vermelho / Golfo de Áden)
-    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[44,38],[52,37],[60,36],[66,30],[66,25]] } }, // Subplaca do Irã (como no mapa de referência)
-    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[0,-55],[30,-60],[75,-62],[125,-62],[165,-63],[-150,-62],[-115,-52]] } }, // Contorno Placa Antártica
+    // Dorsal Mesoatlântica
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-30,82],[-28,72],[-18,65],[-28,53],[-32,40],[-42,25],[-45,12],[-32,8],[-16,0],[-14,-15],[-14,-35],[-10,-52],[0,-55]] } },
+    // Placa de Nazca e Dorsal do Pacífico Leste
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-105,20],[-108,8],[-102,-5],[-108,-20],[-112,-35],[-115,-52],[-90,-56],[-76,-46],[-72,-30],[-71,-18],[-81,-5],[-79,8]] } },
+    // Placa de Cocos
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-105,20],[-94,15],[-85,10],[-79,8]] } },
+    // Placa do Caribe
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-88,16],[-75,19],[-62,17],[-60,11],[-72,11],[-83,9]] } },
+    // Costa Oeste América do Norte / Falha de San Andreas
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-125,50],[-122,40],[-115,32],[-105,20]] } },
+    // Arco Aleutas (lado oeste, até -179.9° sem cruzar o antimeridiano em linha reta)
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-125,50],[-145,59],[-168,54],[-179.9,52]] } },
+    // Arco Aleutas-Japão-Filipinas (lado leste, a partir de 179.9°)
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[179.9,52],[160,55],[145,44],[142,35],[135,32],[128,26],[122,22],[121,14],[126,6],[132,2]] } },
+    // Placa das Filipinas (borda leste)
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[135,32],[142,25],[146,15],[142,6],[132,2]] } },
+    // Cinturão Alpino-Himalaio-Indonésia-Tonga (lado leste, até 179.9°)
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-32,40],[-10,36],[5,36],[15,38],[25,35],[36,36],[44,38],[56,27],[66,25],[78,32],[92,28],[98,18],[96,6],[105,-6],[120,-9],[132,-5],[148,-6],[165,-12],[179.9,-18]] } },
+    // Continuação Tonga-Kermadec-Nova Zelândia-Índico (lado oeste de -179.9° + retorno para Índico)
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-179.9,-18],[-175,-25],[-177,-38],[-179.9,-43]] } },
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[179.9,-43],[172,-45],[155,-56],[125,-52],[85,-44],[68,-35],[65,-20],[55,-25],[42,-42],[20,-48],[0,-55]] } },
+    // Placa Arábica
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[36,36],[36,28],[40,18],[44,12],[54,14],[65,20]] } },
+    // Subplaca do Irã
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[44,38],[52,37],[60,36],[66,30],[66,25]] } },
+    // Contorno Placa Antártica (dividido no antimeridiano para não riscar o globo)
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[0,-55],[30,-60],[75,-62],[125,-62],[179.9,-63]] } },
+    { type: 'Feature', properties: { tipo: 'limite' }, geometry: { type: 'LineString', coordinates: [[-179.9,-63],[-150,-62],[-115,-52]] } },
 
-    // Rótulos das Placas Tectônicas (idênticos ao mapa de referência)
+    // Rótulos das Placas Tectônicas
     { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa Norte-Americana' }, geometry: { type: 'Point', coordinates: [-100, 44] } },
     { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa Sul-Americana' }, geometry: { type: 'Point', coordinates: [-58, -16] } },
     { type: 'Feature', properties: { tipo: 'rotulo', nome: 'Placa de Nazca' }, geometry: { type: 'Point', coordinates: [-92, -18] } },
@@ -4421,13 +4651,16 @@ window.alternarCamadaPlacasTectonicas = function(mostrar) {
     return;
   }
 
+  // Ao ativar Placas Tectônicas, limpa seleção verde e qualquer destaque educacional anterior (Trópicos/Meridianos)
+  window.limparDestaqueRegiaoVerde();
+  if (typeof limparDestaqueEducacional === 'function') limparDestaqueEducacional();
+
   if (!map.getSource('atlas-placas-tectonicas')) {
     map.addSource('atlas-placas-tectonicas', {
       type: 'geojson',
       data: PLACAS_TECTONICAS_GEOJSON
     });
 
-    // Linhas vermelhas fortes das fronteiras das placas
     map.addLayer({
       id: 'atlas-placas-linhas',
       type: 'line',
@@ -4440,7 +4673,6 @@ window.alternarCamadaPlacasTectonicas = function(mostrar) {
       }
     });
 
-    // Rótulos com os nomes das placas em português
     const camadas = map.getStyle()?.layers || [];
     const camadaTextoRef = camadas.find(l => l.type === 'symbol' && l.layout && l.layout['text-font']);
     const fonteTexto = camadaTextoRef ? camadaTextoRef.layout['text-font'] : ['Noto Sans Regular'];
@@ -4470,41 +4702,74 @@ window.alternarCamadaPlacasTectonicas = function(mostrar) {
   }
 };
 
+// Desliga TODAS as funções visuais do Índice (verde de região, placas tectônicas e linhas educacionais)
+window.desligarTudoDoIndiceAtlas = function() {
+  window._reqIdSelecaoRegiao++;
+  window.limparDestaqueRegiaoVerde();
+  window.alternarCamadaPlacasTectonicas(false);
+  if (typeof limparDestaqueEducacional === 'function') limparDestaqueEducacional();
+};
+
+// ============================================================================
+// CONTROLE CENTRALIZADO DE CLIQUES DO ÍNDICE E DO RESTANTE DO ATLAS
+// ============================================================================
 document.addEventListener('click', (ev) => {
-  // 1. Quando clicar nas abas superiores do Índice (Continentes, Paralelos, Placas Tectônicas, Hemisférios)
+  const modalIndice = document.getElementById('dk-indice-modal');
+
+  // 1. Clicou no botão X de fechar o Índice -> desliga tudo do índice
+  if (ev.target.closest('#btn-fechar-indice')) {
+    window.desligarTudoDoIndiceAtlas();
+    return;
+  }
+
+  // 2. Clicou nas abas internas do Índice (Continentes, Paralelos & Meridianos, Placas Tectônicas, Hemisférios)
   const abaIdx = ev.target.closest('.dk-filtro-idx');
   if (abaIdx) {
+    window.desligarTudoDoIndiceAtlas();
     const cat = (abaIdx.dataset.cat || abaIdx.textContent || '').toLowerCase();
     if (cat.includes('placa')) {
       window.alternarCamadaPlacasTectonicas(true);
-    } else {
-      window.alternarCamadaPlacasTectonicas(false);
     }
     return;
   }
 
-  // 2. Quando clicar em qualquer item da lista do Índice do Atlas (ex: América do Sul, Europa, Placa Sul-Americana...)
-  const itemIdx = ev.target.closest('#dk-indice-modal li, #dk-indice-modal [data-lat], #dk-indice-modal .dk-item-indice, #dk-indice-lista > div');
-  if (itemIdx && document.getElementById('dk-indice-modal')?.contains(itemIdx)) {
-    // Pega apenas o título principal do item clicado (primeira linha de texto)
-    const tituloItem = (itemIdx.querySelector('strong, b, .titulo')?.textContent || itemIdx.innerText.split('\n')[0] || '')
-      .replace(/[▸►•]/g, '')
-      .trim();
+  // 3. Clicou em um item específico dentro do Índice do Atlas
+  if (modalIndice && modalIndice.contains(ev.target)) {
+    // Pega o card/botão/linha exata mais interna que possui texto próprio (evita pegar o container pai da América inteira)
+    const candidatos = Array.from(modalIndice.querySelectorAll('li, button, [data-lat], [onclick], div'))
+      .filter(el => el.contains(ev.target) && el.innerText && el.innerText.trim().length > 0);
+    const itemMaisInterno = candidatos[candidatos.length - 1];
 
-    if (tituloItem.toLowerCase().includes('placa')) {
-      window.limparDestaqueRegiaoVerde();
-      window.alternarCamadaPlacasTectonicas(true);
-    } else {
-      window.destacarRegiaoFronteiraVerde(tituloItem);
+    if (itemMaisInterno) {
+      const primeiraLinha = (itemMaisInterno.querySelector('strong, b, .titulo')?.textContent || itemMaisInterno.innerText.split('\n')[0] || '')
+        .replace(/[▸►•▼▲]/g, '')
+        .trim();
+
+      if (primeiraLinha.toLowerCase().includes('placa')) {
+        window.alternarCamadaPlacasTectonicas(true);
+      } else {
+        window.destacarRegiaoFronteiraVerde(primeiraLinha);
+      }
+    }
+    return;
+  }
+
+  // 4. Clicou em qualquer botão externo ao Índice (Político, Relevo, Clima, Vegetação, População, Régua, Busca)
+  // ou clicou fora do modal do Índice -> desliga as funções visuais do índice
+  const clicouBotaoIndiceTop = ev.target.closest('#btn-indice-atlas, [data-tool="indice"]');
+  if (!clicouBotaoIndiceTop) {
+    const clicouEmPranchaOuFerramenta = ev.target.closest('header button, nav button, .toolbar button, .prancha-btn, .top-bar button');
+    if (clicouEmPranchaOuFerramenta) {
+      window.desligarTudoDoIndiceAtlas();
     }
   }
-
-  // 3. Ao fechar o Índice do Atlas (botão X), limpa o destaque verde e oculta as placas
-  if (ev.target.closest('#btn-fechar-indice')) {
-    window.limparDestaqueRegiaoVerde();
-    window.alternarCamadaPlacasTectonicas(false);
-  }
 });
+
+// Também desliga tudo do índice ao clicar diretamente no mapa (fora do modal)
+map.on('click', () => {
+  window.desligarTudoDoIndiceAtlas();
+});
+    
   </script>
     <button id="btn-mostrar-info-regiao" type="button" style="
   display: none;
