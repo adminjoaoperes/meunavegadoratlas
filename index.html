@@ -3697,40 +3697,66 @@ function destacarRegiaoEducacional(item, corDestaque = '#2563eb') {
   if (!item) return;
   limparDestaqueEducacional();
 
-  // MODO A: Destaque vetorial exato pelas fronteiras e litoral dos países (Continentes e Sub-regiões)
+  // MODO A: Destaque vetorial exato (preenchimento + bordas) pelas fronteiras e litoral dos países
   if (Array.isArray(item.isos) && item.isos.length > 0) {
     const camadas = map.getStyle()?.layers || [];
-    // Procura a camada vetorial de países/polígonos administrativos do mapa base
-    const camadaPais = camadas.find(l =>
-      l.type === 'fill' &&
-      (l['source-layer'] === 'administrative' || l['source-layer'] === 'boundary' || l.id.includes('country') || l.id.includes('admin'))
+    // Procura qualquer camada (line ou fill) que use a source-layer de fronteiras/países do MapTiler
+    const camadaAdmin = camadas.find(l =>
+      l.source &&
+      (l['source-layer'] === 'administrative' ||
+       l['source-layer'] === 'boundary' ||
+       l['source-layer'] === 'country' ||
+       l.id.toLowerCase().includes('country') ||
+       l.id.toLowerCase().includes('boundary') ||
+       l.id.toLowerCase().includes('admin'))
     );
 
-    if (camadaPais && camadaPais.source) {
+    if (camadaAdmin) {
+      const srcLayer = camadaAdmin['source-layer'] || 'administrative';
       const filtroISO = [
         'any',
         ['in', ['get', 'iso_a2'], ['literal', item.isos]],
         ['in', ['get', 'iso_3166_1'], ['literal', item.isos]],
-        ['in', ['get', 'iso_3166_1_alpha_2'], ['literal', item.isos]]
+        ['in', ['get', 'iso_3166_1_alpha_2'], ['literal', item.isos]],
+        ['in', ['get', 'adm0_a3'], ['literal', item.isos]]
       ];
 
-      // Insere logo abaixo das linhas de fronteira e textos para não cobrir nomes nem divisas
-      const primeiraLinhaOuTexto = camadas.find(l => l.type === 'symbol' || l.id.includes('border') || l.id.includes('boundary'));
+      // Filtra apenas polígonos de país (admin_level 0) quando disponível na camada
+      const filtroPais = srcLayer === 'administrative'
+        ? ['all', ['==', ['get', 'admin_level'], 0], filtroISO]
+        : filtroISO;
 
+      const camadaTexto = camadas.find(l => l.type === 'symbol');
+
+      // 1. Preenchimento suave dentro das fronteiras
       map.addLayer({
         id: 'atlas-destaque-paises-fill',
         type: 'fill',
-        source: camadaPais.source,
-        'source-layer': camadaPais['source-layer'],
-        filter: camadaPais.filter ? ['all', camadaPais.filter, filtroISO] : filtroISO,
+        source: camadaAdmin.source,
+        'source-layer': srcLayer,
+        filter: filtroPais,
         paint: {
           'fill-color': corDestaque,
-          'fill-opacity': 0.34
+          'fill-opacity': 0.28
         }
-      }, primeiraLinhaOuTexto ? primeiraLinhaOuTexto.id : undefined);
+      }, camadaTexto ? camadaTexto.id : undefined);
+
+      // 2. Borda destacada contornando os países e a costa
+      map.addLayer({
+        id: 'atlas-destaque-paises-line',
+        type: 'line',
+        source: camadaAdmin.source,
+        'source-layer': srcLayer,
+        filter: filtroPais,
+        paint: {
+          'line-color': corDestaque,
+          'line-width': 2.6,
+          'line-opacity': 0.95
+        }
+      }, camadaTexto ? camadaTexto.id : undefined);
     }
   }
-  // MODO B: Polígono oceânico (para os 5 oceanos)
+  // MODO B: Polígono oceânico recortado abaixo da camada de terra (para os 5 oceanos)
   else if (item.poligono) {
     const geojsonDestaque = {
       type: 'FeatureCollection',
@@ -3746,21 +3772,25 @@ function destacarRegiaoEducacional(item, corDestaque = '#2563eb') {
     );
 
     map.addSource('atlas-destaque-edu-src', { type: 'geojson', data: geojsonDestaque });
-    // Coloca ABAIXO da camada de terra para que o destaque oceânico nunca invada os continentes!
     map.addLayer({
       id: 'atlas-destaque-edu-fill',
       type: 'fill',
       source: 'atlas-destaque-edu-src',
-      paint: { 'fill-color': ['get', 'cor'], 'fill-opacity': 0.25 }
+      paint: { 'fill-color': ['get', 'cor'], 'fill-opacity': 0.24 }
+    }, camadaTerra ? camadaTerra.id : undefined);
+
+    map.addLayer({
+      id: 'atlas-destaque-edu-line',
+      type: 'line',
+      source: 'atlas-destaque-edu-src',
+      paint: { 'line-color': ['get', 'cor'], 'line-width': 2.2, 'line-dasharray': [3, 2] }
     }, camadaTerra ? camadaTerra.id : undefined);
   }
 
-  // Enquadra a região no globo
   if (item.coords) {
     map.flyTo({ center: item.coords, zoom: item.zoom || 3, pitch: 0, speed: 1.35, essential: true });
   }
 
-  // Mostra cartão didático no topo da lista
   const cardResumo = document.getElementById('edu-resumo-ativo');
   if (cardResumo) {
     cardResumo.style.display = 'block';
@@ -3778,44 +3808,45 @@ function destacarRegiaoEducacional(item, corDestaque = '#2563eb') {
 }
 
 function limparDestaqueEducacional() {
-  if (map.getLayer('atlas-destaque-paises-fill')) map.removeLayer('atlas-destaque-paises-fill');
-  if (map.getLayer('atlas-destaque-edu-fill')) map.removeLayer('atlas-destaque-edu-fill');
-  if (map.getLayer('atlas-destaque-edu-line')) map.removeLayer('atlas-destaque-edu-line');
+  ['atlas-destaque-paises-fill', 'atlas-destaque-paises-line', 'atlas-destaque-edu-fill', 'atlas-destaque-edu-line'].forEach(id => {
+    if (map.getLayer(id)) map.removeLayer(id);
+  });
   if (map.getSource('atlas-destaque-edu-src')) map.removeSource('atlas-destaque-edu-src');
   const cardResumo = document.getElementById('edu-resumo-ativo');
   if (cardResumo) cardResumo.style.display = 'none';
 }
-
+    
 function renderizarIndiceDK() {
+  const modal = document.getElementById('dk-indice-modal');
   const lista = document.getElementById('dk-indice-lista');
-  // Esconde os botões de filtro antigos (Todos, Relevos, Rios...) para liberar espaço
-  const filtrosAntigos = document.querySelector('#dk-indice-modal .indice-filtros, #dk-indice-filtros');
-  if (filtrosAntigos) filtrosAntigos.style.display = 'none';
-  // Caso os botões antigos estejam no irmão anterior de dk-indice-lista:
-  if (lista.previousElementSibling && lista.previousElementSibling.querySelector('button')) {
-    lista.previousElementSibling.style.display = 'none';
+  if (!lista) return;
+
+  if (modal) {
+    modal.style.maxHeight = '76vh';
+    modal.style.overflow = 'hidden';
   }
 
   lista.style.cssText = `
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-height: 56vh;
+    flex: 1;
+    min-height: 0;
+    max-height: 62vh;
     overflow-y: auto;
-    padding-right: 4px;
+    padding: 4px 6px 8px 2px;
   `;
-  if (!lista) return;
-
-  lista.style.display = 'flex';
-  lista.style.flexDirection = 'column';
-  lista.style.gap = '6px';
 
   lista.innerHTML = `
-    <div style="font-size:11px; color:#475569; background:#f1f5f9; padding:8px 10px; border-radius:6px; line-height:1.4;">
+    <div style="flex-shrink:0; font-size:11px; color:#475569; background:#f1f5f9; padding:8px 10px; border-radius:6px; line-height:1.4;">
       🎓 <strong>Guia Didático de Regiões & Oceanos:</strong> expanda um continente para explorar suas sub-regiões ou clique para destacar a área no globo.
     </div>
-    <div id="edu-resumo-ativo" style="display:none; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:8px 10px;"></div>
+    <div id="edu-resumo-ativo" style="display:none; flex-shrink:0; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:8px 10px;"></div>
   `;
+
+  guiaEducacionalAtlas.forEach(grupo => {
+    const wrapper = document.createElement('div');
+    wrapper.style.cssText = 'flex-shrink:0; border:1px solid #e2e8f0; border-radius:8px; overflow:hidden; background:#ffffff;';
 
   guiaEducacionalAtlas.forEach(grupo => {
     const wrapper = document.createElement('div');
