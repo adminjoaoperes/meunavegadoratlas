@@ -4479,41 +4479,58 @@ async function obterGeoJsonPaisesAtlas() {
   window._geoJsonPaisesCache = await resp.json();
   return window._geoJsonPaisesCache;
 }
-
-// Abre o quadro informativo com os dados enciclopédicos do continente ou sub-região
+    
+// ============================================================================
+// QUADRO INFORMATIVO AUTÔNOMO DE CONTINENTE / SUB-REGIÃO (CANTO DIREITO)
+// ============================================================================
 function abrirQuadroInformativoRegiao(regiaoObj) {
   if (!regiaoObj) return;
-  const painel = document.querySelector('#painel-info, #info-panel, #dk-info-panel, .painel-enciclopedico, .dk-painel-info, aside');
-  if (!painel) return;
 
-  painel.style.display = 'block';
-  painel.classList.remove('oculto', 'hidden', 'fechado');
+  let quadro = document.getElementById('atlas-quadro-regiao-modal');
+  if (!quadro) {
+    quadro = document.createElement('div');
+    quadro.id = 'atlas-quadro-regiao-modal';
+    quadro.style.cssText = `
+      position: fixed;
+      top: 76px;
+      right: 20px;
+      width: 320px;
+      max-width: calc(100vw - 40px);
+      background: rgba(255, 255, 255, 0.97);
+      backdrop-filter: blur(8px);
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+      z-index: 1200;
+      font-family: inherit;
+      color: #0f172a;
+      overflow: hidden;
+    `;
+    document.body.appendChild(quadro);
+  }
 
-  const conteudo = painel.querySelector('#painel-info-conteudo, #dk-info-body, .painel-conteudo, .info-body') || painel;
-  // Preserva botão de fechar se estiver dentro do mesmo container
-  const btnFechar = painel.querySelector('button[id*="fechar"], .btn-fechar');
-  const htmlQuadro = `
-    <div style="padding: 14px 16px; font-family: inherit; color: #0f172a;">
-      <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #16a34a; margin-bottom: 4px;">
+  quadro.style.display = 'block';
+  quadro.innerHTML = `
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; background: #f0fdf4; border-bottom: 1px solid #bbf7d0;">
+      <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: #15803d;">
         ${regiaoObj.tipo}
-      </div>
-      <h3 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 800; color: #0f172a; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px;">
+      </span>
+      <button type="button" onclick="document.getElementById('atlas-quadro-regiao-modal').style.display='none'" style="
+        background: transparent; border: none; color: #475569; font-size: 16px; font-weight: 700; cursor: pointer; line-height: 1; padding: 2px 6px;
+      " title="Fechar quadro">✕</button>
+    </div>
+    <div style="padding: 14px 16px;">
+      <h3 style="margin: 0 0 8px 0; font-size: 17px; font-weight: 800; color: #0f172a;">
         ${regiaoObj.titulo}
       </h3>
       <p style="margin: 0 0 12px 0; font-size: 12.5px; line-height: 1.55; color: #334155;">
         ${regiaoObj.resumo}
       </p>
       <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #475569;">
-        <strong>Territórios integrados:</strong> ${regiaoObj.isos.length} unidades políticas destacadas no mapa.
+        <strong>Abrangência política:</strong> ${regiaoObj.isos.length} territórios destacados no globo.
       </div>
     </div>
   `;
-
-  if (conteudo !== painel) {
-    conteudo.innerHTML = htmlQuadro;
-  } else {
-    painel.innerHTML = (btnFechar ? btnFechar.outerHTML : '') + htmlQuadro;
-  }
 }
 
 window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
@@ -4523,23 +4540,27 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
   const textoLimpo = textoBruto
     .toLowerCase()
     .replace(/\(.*?\)/g, '')
-    .replace(/[▸►•▼▲]/g, '')
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
     .trim();
 
-  // Ordena chaves da mais específica (mais longa) para a mais curta para NUNCA confundir sub-região com continente inteiro
   const chavesOrdenadas = Object.keys(REGIOES_ATLAS).sort((a, b) => b.length - a.length);
   const chaveEncontrada = chavesOrdenadas.find(k => textoLimpo === k || textoLimpo.startsWith(k));
 
   if (!chaveEncontrada) return;
   const regiaoObj = REGIOES_ATLAS[chaveEncontrada];
 
-  // Desliga modo de placas tectônicas se estiver ativo e limpa seleção anterior imediatamente
+  // Limpa placas tectônicas e o polígono antigo do índice original (que fazia a linha reta verde!)
   window.alternarCamadaPlacasTectonicas(false);
   window.limparDestaqueRegiaoVerde();
+  if (typeof limparDestaqueEducacional === 'function') limparDestaqueEducacional();
+
+  // Agenda uma segunda limpeza rápida logo após o clique original terminar para apagar a caixa reta nativa
+  setTimeout(() => {
+    if (typeof limparDestaqueEducacional === 'function') limparDestaqueEducacional();
+  }, 60);
 
   try {
     const mundo = await obterGeoJsonPaisesAtlas();
-    // Se o usuário já clicou em outra região enquanto carregava, cancela esta requisição antiga
     if (reqAtual !== window._reqIdSelecaoRegiao) return;
 
     const filtrados = {
@@ -4550,11 +4571,16 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
       })
     };
 
+    // Descobre a primeira camada de linha de fronteira do estilo para inserir o preenchimento verde ABAIXO das fronteiras reais
+    const camadas = map.getStyle()?.layers || [];
+    const primeiraLinhaFronteira = camadas.find(l => l['source-layer'] === 'boundary' && l.type === 'line')?.id;
+
     if (map.getSource('atlas-destaque-regiao-verde')) {
       map.getSource('atlas-destaque-regiao-verde').setData(filtrados);
     } else {
       map.addSource('atlas-destaque-regiao-verde', { type: 'geojson', data: filtrados });
 
+      // Apenas preenchimento verde suave por baixo das fronteiras reais (sem linha duplicada desalinhada!)
       map.addLayer({
         id: 'atlas-destaque-regiao-fill',
         type: 'fill',
@@ -4563,30 +4589,13 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
           'fill-color': '#22c55e',
           'fill-opacity': 0.24
         }
-      });
-
-      map.addLayer({
-        id: 'atlas-destaque-regiao-line',
-        type: 'line',
-        source: 'atlas-destaque-regiao-verde',
-        paint: {
-          'line-color': '#15803d',
-          'line-width': 1.8,
-          'line-opacity': 0.8
-        }
-      });
+      }, primeiraLinhaFronteira);
     }
 
-    // Abre o quadro informativo da região selecionada
+    // Abre o quadro informativo no canto superior direito
     abrirQuadroInformativoRegiao(regiaoObj);
   } catch (err) {
     console.warn('Erro ao destacar fronteiras da região:', err);
-  }
-};
-
-window.limparDestaqueRegiaoVerde = function() {
-  if (map.getSource('atlas-destaque-regiao-verde')) {
-    map.getSource('atlas-destaque-regiao-verde').setData({ type: 'FeatureCollection', features: [] });
   }
 };
 
@@ -4708,6 +4717,8 @@ window.desligarTudoDoIndiceAtlas = function() {
   window.limparDestaqueRegiaoVerde();
   window.alternarCamadaPlacasTectonicas(false);
   if (typeof limparDestaqueEducacional === 'function') limparDestaqueEducacional();
+  const quadro = document.getElementById('atlas-quadro-regiao-modal');
+  if (quadro) quadro.style.display = 'none';
 };
 
 // ============================================================================
