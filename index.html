@@ -4530,14 +4530,14 @@ function recortarFeicaoTranscontinental(feature, iso, ladoDesejado) {
       [26.15, 40.02],
       [25.70, 39.4]
     ],
-    // Canal de Suez (Port Said -> Lagos Amargos -> Golfo de Suez)
+// Canal de Suez (Port Said -> Lagos Amargos -> Golfo de Suez -> Mar Vermelho até 37°E)
     SUEZ: [
-      [32.30, 31.6],
+      [32.30, 31.60],
       [32.31, 31.26],
       [32.36, 30.60],
       [32.56, 29.93],
-      [33.15, 28.50],
-      [34.10, 27.5]
+      [33.85, 27.80],
+      [37.20, 22.00]
     ]
   };
 
@@ -4799,20 +4799,25 @@ window.destacarRegiaoFronteiraVerde = async function(textoBruto) {
       map.removeLayer('atlas-destaque-regiao-fill');
     }
 
-    if (map.getSource('atlas-destaque-regiao-verde')) {
+if (map.getSource('atlas-destaque-regiao-verde')) {
       map.getSource('atlas-destaque-regiao-verde').setData(filtrados);
     } else {
-      map.addSource('atlas-destaque-regiao-verde', { type: 'geojson', data: filtrados });
+      map.addSource('atlas-destaque-regiao-verde', {
+        type: 'geojson',
+        data: filtrados,
+        tolerance: 0,
+        buffer: 0
+      });
     }
 
-if (!map.getLayer('atlas-destaque-regiao-fill')) {
+    if (!map.getLayer('atlas-destaque-regiao-fill')) {
       map.addLayer({
         id: 'atlas-destaque-regiao-fill',
         type: 'fill',
         source: 'atlas-destaque-regiao-verde',
         paint: {
-          'fill-color': '#22c55e',
-          'fill-opacity': 0.16,
+          'fill-color': '#16a34a',
+          'fill-opacity': 0.13,
           'fill-antialias': false
         }
       });
@@ -4822,14 +4827,13 @@ if (!map.getLayer('atlas-destaque-regiao-fill')) {
         type: 'line',
         source: 'atlas-destaque-regiao-verde',
         paint: {
-          'line-color': '#16a34a',
-          'line-width': 1.2,
-          'line-opacity': 0.45
+          'line-color': '#15803d',
+          'line-width': 1.3,
+          'line-opacity': 0.55
         }
       });
     } else {
-      map.setPaintProperty('atlas-destaque-regiao-fill', 'fill-opacity', 0.16);
-      map.setPaintProperty('atlas-destaque-regiao-fill', 'fill-antialias', false);
+      map.setPaintProperty('atlas-destaque-regiao-fill', 'fill-opacity', 0.13);
       map.setLayoutProperty('atlas-destaque-regiao-fill', 'visibility', 'visible');
       if (map.getLayer('atlas-destaque-regiao-borda')) {
         map.setLayoutProperty('atlas-destaque-regiao-borda', 'visibility', 'visible');
