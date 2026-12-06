@@ -2563,10 +2563,10 @@ window.inicializarCamadaCapitaisOficiais = function() {
       paint: {
         'circle-radius': [
           'match', ['get', 'nivel'],
-          0, 5.5, // Capital Nacional (Azul)
-          1, 4.6, // Capital de Estado / Província / Região Nível 1 (Vermelho)
-          2, 3.8, // Capital Regional Nível 2 (Laranja)
-          3.2     // Capital Regional Nível 3 (Amarelo)
+          0, 3.8, // Capital Nacional (Azul)
+          1, 3.1, // Capital de Estado / Província / Região Nível 1 (Vermelho)
+          2, 2.5, // Capital Regional Nível 2 (Laranja)
+          2.0     // Capital Regional Nível 3 (Amarelo)
         ],
         'circle-color': [
           'match', ['get', 'nivel'],
@@ -2577,9 +2577,9 @@ window.inicializarCamadaCapitaisOficiais = function() {
         ],
         'circle-stroke-width': [
           'match', ['get', 'nivel'],
-          0, 1.8,
-          1, 1.6,
-          1.4
+          0, 1.2,
+          1, 1.0,
+          0.9
         ],
         'circle-stroke-color': '#000000'
       }
