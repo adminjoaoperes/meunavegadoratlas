@@ -730,6 +730,26 @@
       max-width: 100% !important;
     }
 
+    /* Evita que "PRANCHA POLÍTICA • PROJEÇÃO GLOBO" cubra o botão LEGENDAS */
+    #dk-prancha-badge {
+      bottom: 52px !important;
+      left: 10px !important;
+      top: auto !important;
+      right: auto !important;
+      font-size: 9px !important;
+      padding: 4px 8px !important;
+      z-index: 9001 !important;
+      pointer-events: none !important;
+    }
+
+    /* Mantém o botão LEGENDAS visível e clicável no canto inferior esquerdo */
+    #btn-legendas,
+    #legendas-container,
+    .dk-legendas-btn,
+    [id*="legenda"] {
+      z-index: 9005 !important;
+    }
+    
     /* Apenas a fileira de botões de camadas rola horizontalmente */
     #atlas-toolbar .camadas-menu {
       display: flex !important;
@@ -5275,11 +5295,13 @@ document.addEventListener('click', (ev) => {
   const painelInfo = document.getElementById('painel-info');
   if (!btn || !painelInfo) return;
 
+  // Ao clicar em "📍 Exibir informações", abre o quadro enciclopédico detalhado (#painel-info)
   btn.onclick = function() {
     painelInfo.dataset.liberadoPeloUsuario = 'true';
     painelInfo.classList.add('aberto');
   };
 
+  // Quando o usuário fechar o #painel-info no botão X, reseta a trava para a próxima seleção
   const btnFechar = document.getElementById('btn-fechar');
   if (btnFechar) {
     btnFechar.addEventListener('click', () => {
@@ -5287,6 +5309,7 @@ document.addEventListener('click', (ev) => {
     });
   }
 
+  // Intercepta abertura automática no celular e exibe o botão imediatamente
   const obsPais = new MutationObserver(() => {
     if (window.innerWidth > 768) return;
     if (painelInfo.classList.contains('aberto') && painelInfo.dataset.liberadoPeloUsuario !== 'true') {
@@ -5294,8 +5317,42 @@ document.addEventListener('click', (ev) => {
       btn.style.display = 'inline-flex';
     }
   });
-
   obsPais.observe(painelInfo, { attributes: true, attributeFilter: ['class'] });
+
+  // Resposta instantânea no primeiro toque no globo (sem precisar tocar duas vezes)
+  const mapEl = document.getElementById('map');
+  if (mapEl) {
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartTime = 0;
+
+    mapEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        touchStartTime = Date.now();
+      }
+    }, { passive: true });
+
+    mapEl.addEventListener('touchend', (e) => {
+      if (window.innerWidth > 768 || e.changedTouches.length !== 1) return;
+      const dx = Math.abs(e.changedTouches[0].clientX - touchStartX);
+      const dy = Math.abs(e.changedTouches[0].clientY - touchStartY);
+      const dt = Date.now() - touchStartTime;
+
+      // Se foi um toque rápido no mapa (e não um arraste para girar o globo), prepara e exibe o botão na hora
+      if (dx < 12 && dy < 12 && dt < 350) {
+        delete painelInfo.dataset.liberadoPeloUsuario;
+        setTimeout(() => {
+          const temPopup = document.querySelector('.maplibregl-popup, .maptiler-popup');
+          const temPino = document.querySelector('.maplibregl-marker, .maptiler-marker');
+          if (temPopup || temPino) {
+            btn.style.display = 'inline-flex';
+          }
+        }, 120);
+      }
+    }, { passive: true });
+  }
 })();
     
   </script>
