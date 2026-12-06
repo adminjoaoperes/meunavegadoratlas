@@ -2424,20 +2424,22 @@ window.inicializarCamadaCapitaisOficiais = function() {
         'any',
         ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.5]],
         ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.5]],
-        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5]]
+        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5]],
+        ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.5]]
       ],
       paint: {
         'circle-radius': [
           'interpolate', ['linear'], ['zoom'],
-          3.5, ['match', ['get', 'nivel'], 0, 2.3, 1, 1.9, 1.5],
-          7.0, ['match', ['get', 'nivel'], 0, 3.0, 1, 2.5, 2.0],
-          11.0, ['match', ['get', 'nivel'], 0, 3.8, 1, 3.2, 2.6]
+          3.5, ['match', ['get', 'nivel'], 0, 2.3, 1, 1.9, 2, 1.5, 1.3],
+          7.0, ['match', ['get', 'nivel'], 0, 3.0, 1, 2.5, 2, 2.0, 1.6],
+          11.0, ['match', ['get', 'nivel'], 0, 3.8, 1, 3.2, 2, 2.6, 2.1]
         ],
         'circle-color': [
           'match', ['get', 'nivel'],
           0, '#003da5', // Azul (Capital Nacional)
           1, '#ff0000', // Vermelho (Nível 1)
-          '#d97706'     // Laranja (Nível 2)
+          2, '#d97706', // Laranja (Nível 2)
+          '#facc15'     // Amarelo (Nível 3)
         ],
         'circle-stroke-width': [
           'match', ['get', 'nivel'],
