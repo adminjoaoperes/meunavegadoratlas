@@ -2391,11 +2391,13 @@ document.querySelectorAll('.btn-camada').forEach(btn => {
       window.modoAtualAtlas = modo;
       if (badgePrancha && nomesPranchas[modo]) {
         badgePrancha.textContent = nomesPranchas[modo];
-        if (typeof window.alternarVisibilidadeCapitaisOficiais === 'function') {
+      }
+      if (typeof window.alternarVisibilidadeCapitaisOficiais === 'function') {
         window.alternarVisibilidadeCapitaisOficiais(modo === 'politico');
       }
     }
   });
+});
 
 // ============================================================================
 // MOTOR ONLINE DE CAPITAIS ADMINISTRATIVAS VIA WIKIDATA (TEMPO REAL)
