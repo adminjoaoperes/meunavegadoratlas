@@ -2438,14 +2438,15 @@ window.inicializarCamadaCapitaisOficiais = function() {
           'match', ['get', 'nivel'],
           0, '#003da5', // Azul (Capital Nacional)
           1, '#ff0000', // Vermelho (Nível 1)
-          2, '#d97706', // Laranja (Nível 2)
-          '#facc15'     // Amarelo (Nível 3)
+          2, '#ea580c', // Laranja mais forte (Nível 2)
+          '#ffe600'     // Amarelo vivo (Nível 3)
         ],
         'circle-stroke-width': [
           'match', ['get', 'nivel'],
           0, 1.0,
           1, 0.9,
-          0.8
+          2, 0.8,
+          0.6           // Borda mais fina no Nível 3 para não escurecer o amarelo
         ],
         'circle-stroke-color': '#000000'
       }
