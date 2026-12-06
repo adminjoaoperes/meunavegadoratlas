@@ -3844,7 +3844,6 @@ const indiceGeograficoDK = [
   { nome: 'Deserto de Gobi', cat: 'deserto', detalhe: 'Mongólia / China • Planalto árido asiático', coords: [103.4, 42.5], zoom: 5 }
 ];
 
-// === CATÁLOGO EDUCACIONAL: CONTINENTES, SUB-REGIÕES & OCEANOS ===
 // === CATÁLOGO EDUCACIONAL: 6 CONTINENTES E SUB-REGIÕES ===
 const guiaEducacionalAtlas = [
   {
@@ -4445,19 +4444,26 @@ document.addEventListener('click', (ev) => {
       } catch (e) {}
     }
 
-    function selecionarResultadoBusca(feat) {
+      function selecionarResultadoBusca(feat) {
       const [lng, lat] = feat.center;
       const nome = feat.text_pt || feat.text || '';
       const zoomAlvo = obterZoomPorTipo(feat.place_type || []);
 
       inputBusca.value = nome;
+      inputBusca.blur(); // Fecha o teclado virtual no celular para liberar o globo
       listaResultados.style.display = 'none';
 
       enquadrarResultadoBusca(feat);
-
-      destacarRegiaoPorNome(nome, { lng: lng, lat: lat });
-
       inspecionarCoordenada(lng, lat, zoomAlvo);
+
+      // Tenta destacar imediatamente e reforça assim que o globo terminar de voar e carregar os tiles do país
+      destacarRegiaoPorNome(nome, { lng: lng, lat: lat });
+      map.once('moveend', () => {
+        destacarRegiaoPorNome(nome, { lng: lng, lat: lat });
+        map.once('idle', () => {
+          destacarRegiaoPorNome(nome, { lng: lng, lat: lat });
+        });
+      });
     }
 
     inputBusca.addEventListener('input', () => {
@@ -5245,10 +5251,16 @@ window.desligarTudoDoIndiceAtlas = function() {
 // ============================================================================
 document.addEventListener('click', (ev) => {
   const modalIndice = document.getElementById('dk-indice-modal');
+  const isMobile = window.innerWidth <= 768;
 
-  // 1. Fechar o índice ou clicar em "Limpar mapa"
+  // 1. Fechar o índice no botão X:
+  // No celular, apenas recolhe o modal mantendo Placas Tectônicas / Paralelos visíveis no mapa
   if (ev.target.closest('#btn-fechar-indice')) {
-    window.desligarTudoDoIndiceAtlas();
+    if (isMobile && modalIndice) {
+      modalIndice.style.display = 'none';
+    } else {
+      window.desligarTudoDoIndiceAtlas();
+    }
     return;
   }
 
@@ -5263,8 +5275,14 @@ document.addEventListener('click', (ev) => {
     return;
   }
 
-  // 3. Clique em item dentro do Índice (leitura direta e rápida do elemento clicado)
+  // 3. Clique em item dentro do Índice
   if (modalIndice && modalIndice.contains(ev.target)) {
+    // Se clicou no cabeçalho do acordeão de continente (que possui .seta-acordeao), NÃO seleciona nada e NÃO fecha o índice: apenas deixa o acordeão abrir/fechar!
+    const btnAcordeao = ev.target.closest('button');
+    if (btnAcordeao && btnAcordeao.querySelector('.seta-acordeao')) {
+      return;
+    }
+
     const alvo = ev.target.closest('[data-lat], [onclick], li, button, .dk-item-indice') || ev.target;
     const texto = (alvo.querySelector('strong, b')?.textContent || alvo.innerText?.split('\n')[0] || '').trim();
     if (!texto) return;
@@ -5273,15 +5291,17 @@ document.addEventListener('click', (ev) => {
       window.desligarTudoDoIndiceAtlas();
     } else if (texto.toLowerCase().includes('placa')) {
       window.alternarCamadaPlacasTectonicas(true);
+      if (isMobile) modalIndice.style.display = 'none';
     } else {
       window.destacarRegiaoFronteiraVerde(texto);
+      if (isMobile) modalIndice.style.display = 'none';
     }
     return;
   }
 
   // 4. Clique em botões externos (Político, Relevo, Climas, Vegetação, População, Régua)
-  if (!ev.target.closest('#btn-indice-atlas, [data-tool="indice"], #atlas-quadro-regiao-modal')) {
-    if (ev.target.closest('header button, nav button, .toolbar button, .prancha-btn, .top-bar button')) {
+  if (!ev.target.closest('#btn-indice-dk, #btn-indice-atlas, [data-tool="indice"], #atlas-quadro-regiao-modal')) {
+    if (ev.target.closest('#atlas-toolbar .btn-camada, header button, nav button, .toolbar button, .prancha-btn, .top-bar button')) {
       window.desligarTudoDoIndiceAtlas();
     }
   }
