@@ -2391,14 +2391,245 @@ document.querySelectorAll('.btn-camada').forEach(btn => {
       window.modoAtualAtlas = modo;
       if (badgePrancha && nomesPranchas[modo]) {
         badgePrancha.textContent = nomesPranchas[modo];
+        if (typeof window.alternarVisibilidadeCapitaisOficiais === 'function') {
+        window.alternarVisibilidadeCapitaisOficiais(modo === 'politico');
       }
     }
   });
 });
+
+// ============================================================================
+// MOTOR ONLINE DE CAPITAIS ADMINISTRATIVAS VIA WIKIDATA (TEMPO REAL)
+// Nível 0: Capitais Nacionais (carregadas ao abrir)
+// Níveis 1, 2 e 3: Capitais Regionais/Locais (carregadas sob demanda por área visível)
+// ============================================================================
+const CACHE_CAPITAIS_ONLINE = new Map();
+const REQUISICOES_BBOX_FEITAS = new Set();
+
+function atualizarFonteCapitaisOnline() {
+  if (!map || !map.getSource('capitais-oficiais-src')) return;
+  map.getSource('capitais-oficiais-src').setData({
+    type: 'FeatureCollection',
+    features: Array.from(CACHE_CAPITAIS_ONLINE.values())
+  });
+}
+
+function extrairCoordWKT(wkt) {
+  const m = String(wkt || '').match(/Point\(([-\d.]+)\s+([-\d.]+)\)/i);
+  return m ? [parseFloat(m[1]), parseFloat(m[2])] : null;
+}
+
+// 1. Busca ao vivo todas as Capitais Nacionais vigentes no Wikidata (~195 países)
+async function carregarCapitaisNacionaisWikidata() {
+  const sparql = `
+    SELECT DISTINCT ?pais ?paisLabel ?capital ?capitalLabel ?coord WHERE {
+      ?pais wdt:P31 wd:Q3624078 .
+      FILTER NOT EXISTS { ?pais wdt:P576 ?dissolvido. }
+      ?pais p:P36 ?stmt .
+      ?stmt ps:P36 ?capital .
+      FILTER NOT EXISTS { ?stmt pq:P582 ?fim. }
+      ?capital wdt:P625 ?coord .
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,pt-br,en". }
+    }
+  `;
+
+  try {
+    const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`;
+    const resp = await fetch(url, { headers: { 'Accept': 'application/sparql-results+json' } });
+    const json = await resp.json();
+
+    for (const row of (json.results?.bindings || [])) {
+      const coords = extrairCoordWKT(row.coord?.value);
+      const nome = row.capitalLabel?.value;
+      const pais = row.paisLabel?.value;
+      const qid = row.capital?.value || nome;
+      if (!coords || !nome || /^Q\d+$/.test(nome)) continue;
+
+      CACHE_CAPITAIS_ONLINE.set(qid, {
+        type: 'Feature',
+        properties: {
+          nome,
+          pais,
+          nivel: 0,
+          tipo: 'Capital Nacional'
+        },
+        geometry: { type: 'Point', coordinates: coords }
+      });
+    }
+    atualizarFonteCapitaisOnline();
+  } catch (err) {
+    console.warn('Falha ao consultar capitais nacionais online no Wikidata:', err);
+  }
+}
+
+// 2. Busca sob demanda capitais de Estados/Províncias (Nível 1) e Níveis 2/3 na área visível do mapa
+async function carregarCapitaisRegionaisWikidata() {
+  if (!map || window.modoAtualAtlas !== 'politico') return;
+  const zoom = map.getZoom();
+  if (zoom < 4.5) return;
+
+  const b = map.getBounds();
+  // Arredonda a grade em 2 graus para reaproveitar cache e evitar excesso de chamadas
+  const s = Math.floor(b.getSouth() / 2) * 2;
+  const w = Math.floor(b.getWest() / 2) * 2;
+  const n = Math.ceil(b.getNorth() / 2) * 2;
+  const e = Math.ceil(b.getEast() / 2) * 2;
+  const nivelMax = zoom >= 7.5 ? 2 : 1;
+  const chaveGrade = `${s},${w},${n},${e}_L${nivelMax}`;
+
+  if (REQUISICOES_BBOX_FEITAS.has(chaveGrade)) return;
+  REQUISICOES_BBOX_FEITAS.add(chaveGrade);
+
+  const classesAdmin = nivelMax === 2
+    ? 'wd:Q10864048 wd:Q13220204' // Nível 1 (Estados/Províncias) e Nível 2 (Condados/Departamentos/Distritos)
+    : 'wd:Q10864048';            // Apenas Nível 1
+
+  const sparql = `
+    SELECT DISTINCT ?divisao ?classeAdmin ?capital ?capitalLabel ?coord WHERE {
+      VALUES ?classeAdmin { ${classesAdmin} }
+      ?divisao wdt:P31/wdt:P279* ?classeAdmin .
+      FILTER NOT EXISTS { ?divisao wdt:P576 ?fimDiv. }
+      ?divisao p:P36 ?stmt .
+      ?stmt ps:P36 ?capital .
+      FILTER NOT EXISTS { ?stmt pq:P582 ?fimCap. }
+      SERVICE wikibase:around {
+        ?capital wdt:P625 ?coord .
+        bd:serviceParam wikibase:center "Point(${((w + e) / 2).toFixed(2)} ${((s + n) / 2).toFixed(2)})"^^geo:wktLiteral .
+        bd:serviceParam wikibase:radius "${Math.min(1800, Math.max(250, Math.round(1400 / Math.pow(1.3, zoom - 4))))}" .
+      }
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,pt-br,en". }
+    } LIMIT 250
+  `;
+
+  try {
+    const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`;
+    const resp = await fetch(url, { headers: { 'Accept': 'application/sparql-results+json' } });
+    const json = await resp.json();
+
+    for (const row of (json.results?.bindings || [])) {
+      const qid = row.capital?.value;
+      if (!qid || CACHE_CAPITAIS_ONLINE.has(qid)) continue; // Não rebaixa capital nacional (Nível 0)
+
+      const coords = extrairCoordWKT(row.coord?.value);
+      const nome = row.capitalLabel?.value;
+      if (!coords || !nome || /^Q\d+$/.test(nome)) continue;
+
+      const ehNivel2 = (row.classeAdmin?.value || '').endsWith('Q13220204');
+      CACHE_CAPITAIS_ONLINE.set(qid, {
+        type: 'Feature',
+        properties: {
+          nome,
+          nivel: ehNivel2 ? 2 : 1,
+          tipo: ehNivel2 ? 'Sede Regional (Nível 2)' : 'Capital Estadual / Provincial'
+        },
+        geometry: { type: 'Point', coordinates: coords }
+      });
+    }
+    atualizarFonteCapitaisOnline();
+  } catch (err) {
+    REQUISICOES_BBOX_FEITAS.delete(chaveGrade);
+  }
+}
+
+window.inicializarCamadaCapitaisOficiais = function() {
+  if (!map || !map.isStyleLoaded()) return;
+
+  if (!map.getSource('capitais-oficiais-src')) {
+    map.addSource('capitais-oficiais-src', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] }
+    });
+  }
+
+  if (!map.getLayer('capitais-oficiais-halo')) {
+    map.addLayer({
+      id: 'capitais-oficiais-halo',
+      type: 'circle',
+      source: 'capitais-oficiais-src',
+      minzoom: 2,
+      paint: {
+        'circle-radius': ['match', ['get', 'nivel'], 0, 6.5, 1, 5.0, 3.8],
+        'circle-color': '#ffffff',
+        'circle-stroke-width': ['match', ['get', 'nivel'], 0, 2.0, 1, 1.5, 1.0],
+        'circle-stroke-color': ['match', ['get', 'nivel'], 0, '#b91c1c', 1, '#1d4ed8', '#475569']
+      }
+    });
+  }
+
+  if (!map.getLayer('capitais-oficiais-ponto')) {
+    map.addLayer({
+      id: 'capitais-oficiais-ponto',
+      type: 'circle',
+      source: 'capitais-oficiais-src',
+      minzoom: 2,
+      paint: {
+        'circle-radius': ['match', ['get', 'nivel'], 0, 2.8, 1, 2.2, 1.6],
+        'circle-color': ['match', ['get', 'nivel'], 0, '#dc2626', 1, '#2563eb', '#334155']
+      }
+    });
+  }
+
+  if (!map.getLayer('capitais-oficiais-label')) {
+    map.addLayer({
+      id: 'capitais-oficiais-label',
+      type: 'symbol',
+      source: 'capitais-oficiais-src',
+      minzoom: 2.3,
+      layout: {
+        'text-field': ['get', 'nome'],
+        'text-font': ['Noto Sans Bold', 'Open Sans Bold', 'Arial Unicode MS Bold'],
+        'text-size': ['match', ['get', 'nivel'], 0, 11.5, 1, 10.5, 9.5],
+        'text-offset': [0, 1.05],
+        'text-anchor': 'top',
+        'text-allow-overlap': false,
+        'symbol-sort-key': ['get', 'nivel']
+      },
+      paint: {
+        'text-color': ['match', ['get', 'nivel'], 0, '#7f1d1d', 1, '#1e3a8a', '#334155'],
+        'text-halo-color': 'rgba(255, 255, 255, 0.94)',
+        'text-halo-width': 1.8
+      }
+    });
+  }
+
+  ['capitais-oficiais-halo', 'capitais-oficiais-label'].forEach(layerId => {
+    map.on('click', layerId, (e) => {
+      if (!e.features || !e.features.length) return;
+      e.preventDefault();
+      const feat = e.features[0];
+      const [lng, lat] = feat.geometry.coordinates;
+      const props = feat.properties || {};
+
+      inspecionarCoordenada(lng, lat, 9.5, {
+        text_pt: props.nome,
+        place_type: ['municipality'],
+        center: [lng, lat]
+      });
+    });
+
+    map.on('mouseenter', layerId, () => { map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', layerId, () => { map.getCanvas().style.cursor = ''; });
+  });
+
+  // Carrega capitais nacionais imediatamente e ativa atualização sob demanda ao mover/dar zoom
+  carregarCapitaisNacionaisWikidata();
+  map.on('moveend', carregarCapitaisRegionaisWikidata);
+};
+
+window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
+  const estado = visivel ? 'visible' : 'none';
+  ['capitais-oficiais-halo', 'capitais-oficiais-ponto', 'capitais-oficiais-label'].forEach(id => {
+    if (map && map.getLayer(id)) {
+      map.setLayoutProperty(id, 'visibility', estado);
+    }
+  });
+};
     
     map.on('load', () => {
       map.setProjection({ type: 'globe' });
 
+      window.inicializarCamadaCapitaisOficiais();
+      
       const layers = map.getStyle().layers;
       let camadaAgua;
       let firstSymbolId;
