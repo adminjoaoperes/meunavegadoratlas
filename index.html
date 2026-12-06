@@ -2463,6 +2463,96 @@ async function carregarCapitaisNacionaisWikidata() {
   }
 }
 
+// 2. Busca sob demanda capitais de Nível 1, 2 e 3 ancorada primeiro na área visível (ultra-rápida)
+async function carregarCapitaisRegionaisWikidata() {
+  if (!map || window.modoAtualAtlas !== 'politico') return;
+  const zoom = map.getZoom();
+  if (zoom < 4.5) return;
+
+  const b = map.getBounds();
+  const s = Math.floor(b.getSouth() * 2) / 2;
+  const w = Math.floor(b.getWest() * 2) / 2;
+  const n = Math.ceil(b.getNorth() * 2) / 2;
+  const e = Math.ceil(b.getEast() * 2) / 2;
+  const nivelMax = zoom >= 8.5 ? 3 : (zoom >= 6.5 ? 2 : 1);
+  const chaveGrade = `${s},${w},${n},${e}_L${nivelMax}`;
+
+  if (REQUISICOES_BBOX_FEITAS.has(chaveGrade)) return;
+  REQUISICOES_BBOX_FEITAS.add(chaveGrade);
+
+  const centroLng = ((w + e) / 2).toFixed(3);
+  const centroLat = ((s + n) / 2).toFixed(3);
+  const raioKm = Math.min(1200, Math.max(60, Math.round(900 / Math.pow(1.38, zoom - 4))));
+
+  // Ancora PRIMEIRO nas coordenadas da tela (wikibase:around no topo) para evitar timeout no SPARQL
+  const sparql = `
+    SELECT DISTINCT ?capital ?capitalLabel ?coord ?divisao ?classeDiv WHERE {
+      SERVICE wikibase:around {
+        ?capital wdt:P625 ?coord .
+        bd:serviceParam wikibase:center "Point(${centroLng} ${centroLat})"^^geo:wktLiteral .
+        bd:serviceParam wikibase:radius "${raioKm}" .
+      }
+      ?divisao p:P36 ?stmt .
+      ?stmt ps:P36 ?capital .
+      FILTER NOT EXISTS { ?stmt pq:P582 ?fimCap. }
+      FILTER NOT EXISTS { ?divisao wdt:P576 ?fimDiv. }
+      OPTIONAL { ?divisao wdt:P31 ?classeDiv . }
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,pt-br,en". }
+    } LIMIT 500
+  `;
+
+  try {
+    const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`;
+    const resp = await fetch(url, { headers: { 'Accept': 'application/sparql-results+json' } });
+    const json = await resp.json();
+
+    // Classes conhecidas do Wikidata para Nível 1 e Nível 2
+    const classesN1 = new Set([
+      'Q10864048', 'Q36784', 'Q1221156', 'Q10742', 'Q150093', 'Q83057',
+      'Q485258', 'Q271669', 'Q16110', 'Q1352230', 'Q50337', 'Q192611'
+    ]);
+    const classesN2 = new Set([
+      'Q13220204', 'Q6465', 'Q106658', 'Q162620', 'Q13410522',
+      'Q174844', 'Q15063167', 'Q47168', 'Q180673', 'Q211690'
+    ]);
+
+    for (const row of (json.results?.bindings || [])) {
+      const qid = row.capital?.value;
+      if (!qid) continue;
+
+      const classeQid = (row.classeDiv?.value || '').split('/').pop();
+      let nivelDetectado = 3;
+      if (classesN1.has(classeQid)) nivelDetectado = 1;
+      else if (classesN2.has(classeQid)) nivelDetectado = 2;
+
+      if (nivelDetectado > nivelMax) continue;
+
+      // Mantém sempre a hierarquia mais alta (0 > 1 > 2 > 3)
+      const existente = CACHE_CAPITAIS_ONLINE.get(qid);
+      if (existente && existente.properties.nivel <= nivelDetectado) continue;
+
+      const coords = extrairCoordWKT(row.coord?.value);
+      const nome = row.capitalLabel?.value;
+      if (!coords || !nome || /^Q\d+$/.test(nome)) continue;
+
+      CACHE_CAPITAIS_ONLINE.set(qid, {
+        type: 'Feature',
+        properties: {
+          nome,
+          nivel: nivelDetectado,
+          tipo: nivelDetectado === 1
+            ? 'Capital de Estado / Província / Região de nível 1'
+            : (nivelDetectado === 2 ? 'Capital Regional de nível 2' : 'Capital Regional de nível 3')
+        },
+        geometry: { type: 'Point', coordinates: coords }
+      });
+    }
+    atualizarFonteCapitaisOnline();
+  } catch (err) {
+    REQUISICOES_BBOX_FEITAS.delete(chaveGrade);
+  }
+}
+  
 window.inicializarCamadaCapitaisOficiais = function() {
   if (!map || !map.isStyleLoaded()) return;
 
@@ -2530,6 +2620,7 @@ window.inicializarCamadaCapitaisOficiais = function() {
 
   carregarCapitaisNacionaisWikidata();
   map.on('moveend', carregarCapitaisRegionaisWikidata);
+  carregarCapitaisRegionaisWikidata();
 };
 
 window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
