@@ -2404,12 +2404,11 @@ document.querySelectorAll('.btn-camada').forEach(btn => {
 // Nível 0: Capitais Nacionais (carregadas ao abrir)
 // Níveis 1, 2 e 3: Capitais Regionais/Locais (carregadas sob demanda por área visível)
 // ============================================================================
-// ============================================================================
-// MOTOR ONLINE DE CAPITAIS ADMINISTRATIVAS VIA WIKIDATA (PRECISÃO HIERÁRQUICA)
+// MOTOR ONLINE DE CAPITAIS ADMINISTRATIVAS VIA WIKIDATA (NÍVEIS 0, 1 E 2)
 // ============================================================================
 const CACHE_CAPITAIS_ONLINE = new Map();
 const REQUISICOES_BBOX_FEITAS = new Set();
-const CHAVE_STORAGE_CAPITAIS_N0 = 'atlas_capitais_n0_v2';
+const CHAVE_STORAGE_CAPITAIS_N0 = 'atlas_capitais_n0_v3';
 let timerDebounceCapitais = null;
 
 function atualizarFonteCapitaisOnline() {
@@ -2445,7 +2444,7 @@ async function carregarCapitaisNacionaisWikidata() {
   } catch (_) {}
 
   const sparql = `
-    SELECT DISTINCT ?capital ?label ?coord WHERE {
+    SELECT DISTINCT ?capital ?label (SAMPLE(?coord) AS ?coordUnica) WHERE {
       VALUES ?tipoPais { wd:Q3624078 wd:Q6256 }
       ?pais wdt:P31 ?tipoPais ;
             p:P36 ?stmt .
@@ -2456,7 +2455,7 @@ async function carregarCapitaisNacionaisWikidata() {
       ?capital wdt:P625 ?coord ;
                rdfs:label ?label .
       FILTER(LANG(?label) = "pt" || LANG(?label) = "en")
-    }
+    } GROUP BY ?capital ?label
   `;
 
   try {
@@ -2473,7 +2472,7 @@ async function carregarCapitaisNacionaisWikidata() {
     const listaParaSalvar = [];
     for (const row of (json.results?.bindings || [])) {
       const qid = row.capital?.value;
-      const coords = extrairCoordWKT(row.coord?.value);
+      const coords = extrairCoordWKT(row.coordUnica?.value);
       const nome = row.label?.value;
       const lang = row.label?.['xml:lang'];
       if (!qid || !coords || !nome) continue;
@@ -2509,7 +2508,7 @@ async function carregarCapitaisNacionaisWikidata() {
   }
 }
 
-// 2. Busca sob demanda capitais de Nível 1, 2 e 3 cobrindo 100% da tela visível
+// 2. Busca sob demanda APENAS Nível 1 (filha direta de País via P150) e Nível 2 (filha direta de Nível 1 via P150)
 function agendarCargaCapitaisRegionais() {
   clearTimeout(timerDebounceCapitais);
   timerDebounceCapitais = setTimeout(carregarCapitaisRegionaisWikidata, 350);
@@ -2525,13 +2524,12 @@ async function carregarCapitaisRegionaisWikidata() {
   const w = Math.floor(b.getWest() * 2) / 2;
   const n = Math.ceil(b.getNorth() * 2) / 2;
   const e = Math.ceil(b.getEast() * 2) / 2;
-  const nivelMax = zoom >= 8.5 ? 3 : (zoom >= 6.5 ? 2 : 1);
-  const chaveGrade = `${s},${w},${n},${e}_L${nivelMax}`;
+  const incluirNivel2 = zoom >= 6.5;
+  const chaveGrade = `${s},${w},${n},${e}_N2_${incluirNivel2 ? 1 : 0}`;
 
   if (REQUISICOES_BBOX_FEITAS.has(chaveGrade)) return;
   REQUISICOES_BBOX_FEITAS.add(chaveGrade);
 
-  // Calcula o raio real da diagonal da tela (em km) para não cortar capitais nas bordas (ex: Ruão)
   const centroLngNum = (w + e) / 2;
   const centroLatNum = (s + n) / 2;
   const dLatKm = Math.abs(n - s) * 111.32;
@@ -2539,22 +2537,44 @@ async function carregarCapitaisRegionaisWikidata() {
   const raioDiagonalKm = Math.ceil(Math.sqrt(dLatKm * dLatKm + dLngKm * dLngKm) / 2 * 1.15);
   const raioKm = Math.min(950, Math.max(60, raioDiagonalKm));
 
+  // Exige vínculo hierárquico real com um País soberano vigente (P150 = subdivisão oficial)
+  const blocoNivel2 = incluirNivel2 ? `
+      UNION
+      {
+        ?pais wdt:P31 wd:Q3624078 .
+        FILTER NOT EXISTS { ?pais wdt:P576 ?diss2 . }
+        ?pais wdt:P150 ?div1 .
+        FILTER NOT EXISTS { ?div1 wdt:P576 ?fimD1 . }
+        ?div1 wdt:P150 ?div2 .
+        FILTER NOT EXISTS { ?div2 wdt:P576 ?fimD2 . }
+        ?div2 p:P36 ?stmt2 .
+        ?stmt2 ps:P36 ?capital .
+        FILTER NOT EXISTS { ?stmt2 pq:P582 ?fimCap2 . }
+        BIND(2 AS ?nivel)
+      }
+  ` : '';
+
   const sparql = `
-    SELECT DISTINCT ?capital ?label ?coord ?classeDiv WHERE {
+    SELECT DISTINCT ?capital ?label ?nivel (SAMPLE(?coord) AS ?coordUnica) WHERE {
       SERVICE wikibase:around {
         ?capital wdt:P625 ?coord .
         bd:serviceParam wikibase:center "Point(${centroLngNum.toFixed(3)} ${centroLatNum.toFixed(3)})"^^geo:wktLiteral .
         bd:serviceParam wikibase:radius "${raioKm}" .
       }
-      ?divisao p:P36 ?stmt .
-      ?stmt ps:P36 ?capital .
-      FILTER NOT EXISTS { ?stmt pq:P582 ?fimCap . }
-      FILTER NOT EXISTS { ?divisao wdt:P576 ?fimDiv . }
-      FILTER NOT EXISTS { ?divisao wdt:P31 wd:Q3024240 . }
-      ?divisao wdt:P31 ?classeDiv .
+      {
+        ?pais wdt:P31 wd:Q3624078 .
+        FILTER NOT EXISTS { ?pais wdt:P576 ?diss1 . }
+        ?pais wdt:P150 ?div1 .
+        FILTER NOT EXISTS { ?div1 wdt:P576 ?fimD1 . }
+        ?div1 p:P36 ?stmt1 .
+        ?stmt1 ps:P36 ?capital .
+        FILTER NOT EXISTS { ?stmt1 pq:P582 ?fimCap1 . }
+        BIND(1 AS ?nivel)
+      }
+      ${blocoNivel2}
       ?capital rdfs:label ?label .
       FILTER(LANG(?label) = "pt" || LANG(?label) = "en")
-    } LIMIT 600
+    } GROUP BY ?capital ?label ?nivel LIMIT 500
   `;
 
   try {
@@ -2568,65 +2588,15 @@ async function carregarCapitaisRegionaisWikidata() {
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const json = await resp.json();
 
-    // Apenas divisões administrativas reais de Nível 1 (sem classes genéricas como Q82794)
-    const classesN1 = new Set([
-      'Q10864048', // first-level administrative division
-      'Q36784',    // region of France
-      'Q1221156',  // state of Germany
-      'Q10742',    // autonomous community of Spain
-      'Q150093',   // voivodeship of Poland
-      'Q83057',    // region of Belgium
-      'Q485258',   // state of Brazil
-      'Q35657',    // U.S. state
-      'Q11828004', // province of Canada
-      'Q16110',    // region of Italy
-      'Q1352230',  // canton of Switzerland
-      'Q50337',    // prefecture of Japan
-      'Q192611',   // constituency / administrative division
-      'Q3336843',  // constituent country of the UK
-      'Q134390',   // province of the Netherlands
-      'Q28575',    // oblast of Russia
-      'Q15623966'  // federal subject of Russia
-    ]);
-
-    // Divisões administrativas de Nível 2 (departamentos, províncias secundárias, condados)
-    const classesN2 = new Set([
-      'Q13220204', // second-level administrative division
-      'Q6465',     // department of France
-      'Q106658',   // Kreis / district of Germany
-      'Q162620',   // province of Spain
-      'Q13410522', // province of Italy
-      'Q174844',   // county / district
-      'Q15063167', // district
-      'Q47168',    // county of the United States
-      'Q180673',   // ceremonial county of England
-      'Q211690'    // municipality / county level
-    ]);
-
-    // Divisões administrativas de Nível 3 (arrondissements, distritos terciários)
-    const classesN3 = new Set([
-      'Q13221722', // third-level administrative division
-      'Q194203',   // arrondissement of France
-      'Q2198484',  // comarca of Spain
-      'Q640364'    // municipality / district level 3
-    ]);
-
     for (const row of (json.results?.bindings || [])) {
       const qid = row.capital?.value;
-      const coords = extrairCoordWKT(row.coord?.value);
+      const coords = extrairCoordWKT(row.coordUnica?.value);
       const nome = row.label?.value;
       const lang = row.label?.['xml:lang'];
-      if (!qid || !coords || !nome) continue;
+      const nivelDetectado = parseInt(row.nivel?.value, 10);
+      if (!qid || !coords || !nome || (nivelDetectado !== 1 && nivelDetectado !== 2)) continue;
 
-      const classeQid = (row.classeDiv?.value || '').split('/').pop();
-      let nivelDetectado = null;
-      if (classesN1.has(classeQid)) nivelDetectado = 1;
-      else if (classesN2.has(classeQid)) nivelDetectado = 2;
-      else if (classesN3.has(classeQid)) nivelDetectado = 3;
-
-      // Ignora qualquer entidade que não seja divisão administrativa reconhecida (evita pontos falsos!)
-      if (nivelDetectado === null || nivelDetectado > nivelMax) continue;
-
+      // Mantém sempre o nível hierárquico mais alto (0 > 1 > 2)
       const existente = CACHE_CAPITAIS_ONLINE.get(qid);
       if (existente) {
         if (existente.properties.nivel < nivelDetectado) continue;
@@ -2642,7 +2612,7 @@ async function carregarCapitaisRegionaisWikidata() {
           nivel: nivelDetectado,
           tipo: nivelDetectado === 1
             ? 'Capital de Estado / Província / Região de nível 1'
-            : (nivelDetectado === 2 ? 'Capital Regional de nível 2' : 'Capital Regional de nível 3')
+            : 'Capital Regional de nível 2'
         },
         geometry: { type: 'Point', coordinates: coords }
       });
@@ -2674,22 +2644,20 @@ window.inicializarCamadaCapitaisOficiais = function() {
         'any',
         ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.5]],
         ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.5]],
-        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5]],
-        ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.5]]
+        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5]]
       ],
       paint: {
         'circle-radius': [
           'interpolate', ['linear'], ['zoom'],
-          3.5, ['match', ['get', 'nivel'], 0, 2.4, 1, 2.0, 2, 1.6, 1.4],
-          7.0, ['match', ['get', 'nivel'], 0, 3.2, 1, 2.7, 2, 2.2, 1.8],
-          11.0, ['match', ['get', 'nivel'], 0, 4.0, 1, 3.4, 2, 2.8, 2.3]
+          3.5, ['match', ['get', 'nivel'], 0, 2.3, 1, 1.9, 1.5],
+          7.0, ['match', ['get', 'nivel'], 0, 3.0, 1, 2.5, 2.0],
+          11.0, ['match', ['get', 'nivel'], 0, 3.8, 1, 3.2, 2.6]
         ],
         'circle-color': [
           'match', ['get', 'nivel'],
           0, '#003da5', // Azul (Capital Nacional)
           1, '#ff0000', // Vermelho (Nível 1)
-          2, '#d97706', // Laranja (Nível 2)
-          '#facc15'     // Amarelo (Nível 3)
+          '#d97706'     // Laranja (Nível 2)
         ],
         'circle-stroke-width': [
           'match', ['get', 'nivel'],
