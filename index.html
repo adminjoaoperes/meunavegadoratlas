@@ -3610,7 +3610,7 @@ if (tipoFicha === 'populacao') {
   }
 }
     // Função unificada que inspeciona qualquer coordenada (usada tanto pelo Clique no Mapa quanto pela Busca)
-    async function inspecionarCoordenada(lng, lat, zoomForcado = null) {
+     async function inspecionarCoordenada(lng, lat, zoomForcado = null, featBusca = null) {
       if (marcadorAtual) marcadorAtual.remove();
       marcadorAtual = new maptilersdk.Marker({ color: '#e11d48' })
         .setLngLat([lng, lat])
@@ -3737,13 +3737,41 @@ if (tipoFicha === 'populacao') {
         document.getElementById('tab-estado').disabled = !estadoReal;
         document.getElementById('tab-cidade').disabled = !cidade;
 
-        const zoomRef = zoomForcado !== null ? zoomForcado : map.getZoom();
+const zoomRef = zoomForcado !== null ? zoomForcado : map.getZoom();
         let nivelInicial = 'pais';
-        if (zoomRef >= 7 && cidade) nivelInicial = 'cidade';
-        else if (zoomRef >= 3.5 && estadoReal) nivelInicial = 'estado';
-        else if (pais) nivelInicial = 'pais';
-        else if (estadoReal) nivelInicial = 'estado';
-        else if (cidade) nivelInicial = 'cidade';
+
+        if (featBusca) {
+          // Quando vier da barra de busca, respeita EXATAMENTE a categoria e o nome do resultado pesquisado
+          const tiposBusca = featBusca.place_type || [];
+          const nomeBusca = (featBusca.text_pt || featBusca.text || '').trim();
+
+          if (tiposBusca.includes('country')) {
+            if (nomeBusca) pais = nomeBusca;
+            nivelInicial = 'pais';
+          } else if (tiposBusca.includes('region') || tiposBusca.includes('subregion') || tiposBusca.includes('county')) {
+            if (nomeBusca) estadoReal = nomeBusca;
+            nivelInicial = 'estado';
+          } else if (tiposBusca.includes('municipality') || tiposBusca.includes('place') || tiposBusca.includes('locality')) {
+            if (nomeBusca) cidade = nomeBusca;
+            nivelInicial = 'cidade';
+          } else {
+            nivelInicial = pais ? 'pais' : (estadoReal ? 'estado' : 'cidade');
+          }
+
+          contextoAtual.pais = pais;
+          contextoAtual.estado = estadoReal;
+          contextoAtual.cidade = cidade;
+          document.getElementById('tab-pais').disabled = !pais;
+          document.getElementById('tab-estado').disabled = !estadoReal;
+          document.getElementById('tab-cidade').disabled = !cidade;
+        } else {
+          // Quando vier da agulha (clique livre no globo), mantém a lógica original por zoom e ponto clicado
+          if (zoomRef >= 7 && cidade) nivelInicial = 'cidade';
+          else if (zoomRef >= 3.5 && estadoReal) nivelInicial = 'estado';
+          else if (pais) nivelInicial = 'pais';
+          else if (estadoReal) nivelInicial = 'estado';
+          else if (cidade) nivelInicial = 'cidade';
+        }
 
         const feicaoFisicaLocal = features.find(f => (f.place_type || []).some(t => ['mountain', 'peak', 'volcano', 'river', 'lake', 'desert', 'valley', 'plain', 'island', 'peninsula', 'glacier'].includes(t)));
 
@@ -4454,7 +4482,7 @@ document.addEventListener('click', (ev) => {
       listaResultados.style.display = 'none';
 
       enquadrarResultadoBusca(feat);
-      inspecionarCoordenada(lng, lat, zoomAlvo);
+      inspecionarCoordenada(lng, lat, zoomAlvo, feat);
 
       // Tenta destacar imediatamente e reforça assim que o globo terminar de voar e carregar os tiles do país
       destacarRegiaoPorNome(nome, { lng: lng, lat: lat });
