@@ -698,8 +698,41 @@
   /* ==========================================================================
      2. ADAPTAÇÃO RESPONSIVA PARA CELULARES (SINCRONIZADA COM .aberto)
      ========================================================================== */
+/* ==========================================================================
+     1. ROLAGEM NATIVA NO PAINEL ENCICLOPÉDICO (#painel-info) — DESKTOP E MOBILE
+     ========================================================================== */
+  #painel-info {
+    max-height: calc(100vh - 96px) !important;
+    z-index: 10000 !important;
+  }
+
+  #painel-info .card-body {
+    max-height: calc(100vh - 215px) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: thin;
+  }
+
+  #painel-info .card-body::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  #painel-info .card-body::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+  }
+
+  /* ==========================================================================
+     2. ADAPTAÇÃO RESPONSIVA PARA CELULARES (CIRÚRGICA — SEM FORÇAR MODAIS)
+     ========================================================================== */
   @media (max-width: 768px) {
-    /* Barra superior compacta e rolável com o dedo */
+    html, body {
+      overflow-x: hidden !important;
+      max-width: 100vw !important;
+    }
+
+    /* Barra superior ajustada à largura da tela */
     #atlas-toolbar {
       top: 8px !important;
       left: 8px !important;
@@ -711,32 +744,32 @@
       z-index: 9000 !important;
     }
 
-/* Apenas as barras de botões rolam horizontalmente; a barra de busca fica com overflow visible */
-    #atlas-toolbar > div:not(:has(input)) {
+    .dk-header-pill {
+      font-size: 12px !important;
+      padding: 6px 10px !important;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      max-width: 100% !important;
+    }
+
+    /* APENAS .camadas-menu rola horizontalmente (não afeta #dk-regua-card nem #dk-indice-modal) */
+    #atlas-toolbar .camadas-menu {
       display: flex !important;
       flex-wrap: nowrap !important;
       overflow-x: auto !important;
       -webkit-overflow-scrolling: touch !important;
       scrollbar-width: none !important;
+      width: 100% !important;
       max-width: 100% !important;
       gap: 6px !important;
     }
 
-    #atlas-toolbar > div:not(:has(input))::-webkit-scrollbar {
+    #atlas-toolbar .camadas-menu::-webkit-scrollbar {
       display: none !important;
     }
 
-    /* Garante que a lista suspensa de resultados da busca apareça acima do mapa */
-    #atlas-toolbar > div:has(input),
-    #sugestoes-busca,
-    #lista-resultados-busca,
-    .sugestoes-lista,
-    .autocomplete-items {
-      overflow: visible !important;
-      z-index: 10020 !important;
-    }
-
-    #atlas-toolbar button {
+    #atlas-toolbar .camadas-menu .btn-camada {
       flex-shrink: 0 !important;
       font-size: 12px !important;
       padding: 6px 10px !important;
@@ -746,10 +779,17 @@
     #atlas-toolbar input {
       font-size: 14px !important;
       min-width: 0 !important;
-      flex: 1 1 auto !important;
     }
 
-    /* Índice Geográfico do Atlas */
+    /* Cartão da Régua no celular */
+    #dk-regua-card {
+      top: 128px !important;
+      left: 10px !important;
+      right: 10px !important;
+      max-width: calc(100vw - 20px) !important;
+    }
+
+    /* Índice Geográfico do Atlas (respeita display: none original) */
     #dk-indice-modal {
       top: 128px !important;
       left: 10px !important;
@@ -761,58 +801,8 @@
       z-index: 10005 !important;
     }
 
-    /* Ficha Enciclopédica (#painel-info): FECHADA fica fora da tela (-110vw) */
-    #painel-info {
-      top: auto !important;
-      bottom: 0 !important;
-      left: auto !important;
-      right: -110vw !important;
-      width: 100vw !important;
-      max-width: 100vw !important;
-      height: 56vh !important;
-      max-height: 56vh !important;
-      border-radius: 18px 18px 0 0 !important;
-      z-index: 10010 !important;
-      transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    }
-
-    /* Quando o JS adiciona .aberto, desliza para dentro da tela */
-    #painel-info.aberto {
-      right: 0 !important;
-    }
-
-    #painel-info .card-body {
-      max-height: calc(56vh - 115px) !important;
-    }
-
-    /* Quadro Informativo de Continente/Região */
-    #quadro-info-regiao-atlas {
-      top: auto !important;
-      bottom: 12px !important;
-      left: 10px !important;
-      right: 10px !important;
-      width: auto !important;
-      max-width: calc(100vw - 20px) !important;
-      max-height: 44vh !important;
-      overflow-y: auto !important;
-      z-index: 10008 !important;
-    }
-
-    /* Botão "📍 Exibir informações" (#btn-mostrar-info-regiao) posicionado acima da barra de legendas/escala */
-    #btn-mostrar-info-regiao {
-      bottom: 58px !important;
-      left: 50% !important;
-      transform: translateX(-50%) !important;
-      z-index: 10006 !important;
-      padding: 8px 16px !important;
-      font-size: 12px !important;
-      white-space: nowrap !important;
-      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.32) !important;
-    }
-
-    /* Miniquadro informativo de Continente / Sub-região (#atlas-quadro-regiao-modal) */
+    /* Miniquadro básico de Continente/Sub-região */
     #atlas-quadro-regiao-modal {
-      position: fixed !important;
       top: auto !important;
       bottom: 58px !important;
       left: 10px !important;
@@ -822,16 +812,42 @@
       max-height: 36vh !important;
       overflow-y: auto !important;
       z-index: 10008 !important;
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.28) !important;
     }
 
-    /* Mantém #quadro-info-regiao-atlas oculto apenas quando fechado */
-    #quadro-info-regiao-atlas[style*="display: none"],
-    #quadro-info-regiao-atlas.hidden,
-    #quadro-info-regiao-atlas.fechado {
-      display: none !important;
+    /* Botão "📍 Exibir informações" acima do botão Legendas e da escala */
+    #btn-mostrar-info-regiao {
+      bottom: 58px !important;
+      left: 50% !important;
+      transform: translateX(-50%) !important;
+      z-index: 10007 !important;
+      padding: 8px 16px !important;
+      font-size: 12px !important;
+      white-space: nowrap !important;
     }
-    
+
+    /* Ficha Enciclopédica (#painel-info) — só entra na tela quando recebe .aberto */
+    #painel-info {
+      top: auto !important;
+      bottom: 0 !important;
+      left: auto !important;
+      right: -110vw !important;
+      width: 100vw !important;
+      max-width: 100vw !important;
+      height: 58vh !important;
+      max-height: 58vh !important;
+      border-radius: 18px 18px 0 0 !important;
+      z-index: 10012 !important;
+      transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+
+    #painel-info.aberto {
+      right: 0 !important;
+    }
+
+    #painel-info .card-body {
+      max-height: calc(58vh - 115px) !important;
+    }
+
     /* Controles do mapa */
     .maplibregl-ctrl-top-right,
     .maptiler-ctrl-top-right {
@@ -847,6 +863,7 @@
       transform-origin: bottom right;
     }
   }
+  
   </style>
 </head>
 <body>
@@ -5278,18 +5295,16 @@ document.addEventListener('click', (ev) => {
   }
 });
 
-  (function configurarBotaoExibirInfoMobile() {
+(function configurarBotaoExibirInfoMobile() {
   const btn = document.getElementById('btn-mostrar-info-regiao');
   const painelInfo = document.getElementById('painel-info');
   if (!btn || !painelInfo) return;
 
-  // Ao clicar em "📍 Exibir informações", abre o quadro enciclopédico grande (#painel-info)
   btn.onclick = function() {
     painelInfo.dataset.liberadoPeloUsuario = 'true';
     painelInfo.classList.add('aberto');
   };
 
-  // Quando o usuário fechar o #painel-info no botão X, reseta a trava para a próxima seleção no celular
   const btnFechar = document.getElementById('btn-fechar');
   if (btnFechar) {
     btnFechar.addEventListener('click', () => {
@@ -5297,12 +5312,8 @@ document.addEventListener('click', (ev) => {
     });
   }
 
-  // No celular (<= 768px): quando um país/local é selecionado e o código tenta abrir o #painel-info,
-  // intercepta a abertura automática, exibe o botão "📍 Exibir informações" e aguarda o toque do usuário
   const obsPais = new MutationObserver(() => {
-    const isMobile = window.innerWidth <= 768;
-    if (!isMobile) return;
-
+    if (window.innerWidth > 768) return;
     if (painelInfo.classList.contains('aberto') && painelInfo.dataset.liberadoPeloUsuario !== 'true') {
       painelInfo.classList.remove('aberto');
       btn.style.display = 'inline-flex';
