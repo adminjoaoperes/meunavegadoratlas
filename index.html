@@ -857,6 +857,27 @@
       transform: scale(0.8);
       transform-origin: bottom right;
     }
+
+    /* Área de toque ampliada (44x44px) para a setinha de sub-regiões dos continentes no Índice */
+    #dk-indice-modal [id*="seta"],
+    #dk-indice-modal .seta-continente,
+    #dk-indice-modal button[aria-expanded],
+    #dk-indice-modal .accordion-arrow,
+    #dk-indice-modal span[onclick],
+    #dk-indice-modal div[onclick] > span:last-child {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      min-width: 44px !important;
+      min-height: 44px !important;
+      padding: 8px 12px !important;
+      margin: -8px -8px -8px 4px !important;
+      font-size: 16px !important;
+      cursor: pointer !important;
+      touch-action: manipulation !important;
+      position: relative !important;
+      z-index: 10 !important;
+    }
   }
   
   </style>
@@ -5290,68 +5311,63 @@ document.addEventListener('click', (ev) => {
   }
 });
 
-(function configurarBotaoExibirInfoMobile() {
+(function configurarUXMobileAtlas() {
   const btn = document.getElementById('btn-mostrar-info-regiao');
   const painelInfo = document.getElementById('painel-info');
-  if (!btn || !painelInfo) return;
 
-  // Ao clicar em "📍 Exibir informações", abre o quadro enciclopédico detalhado (#painel-info)
-  btn.onclick = function() {
-    painelInfo.dataset.liberadoPeloUsuario = 'true';
-    painelInfo.classList.add('aberto');
-  };
+  // 1. Abertura instantânea (sem delay) ao tocar em "📍 Exibir informações"
+  if (btn && painelInfo) {
+    const abrirPainelAgora = (e) => {
+      if (e) e.preventDefault();
+      painelInfo.dataset.liberadoPeloUsuario = 'true';
+      painelInfo.style.transition = 'none';
+      painelInfo.classList.add('aberto');
+      requestAnimationFrame(() => {
+        painelInfo.style.transition = '';
+      });
+    };
 
-  // Quando o usuário fechar o #painel-info no botão X, reseta a trava para a próxima seleção
-  const btnFechar = document.getElementById('btn-fechar');
-  if (btnFechar) {
-    btnFechar.addEventListener('click', () => {
-      delete painelInfo.dataset.liberadoPeloUsuario;
+    btn.onclick = abrirPainelAgora;
+
+    const btnFechar = document.getElementById('btn-fechar');
+    if (btnFechar) {
+      btnFechar.addEventListener('click', () => {
+        delete painelInfo.dataset.liberadoPeloUsuario;
+      });
+    }
+
+    const obsPais = new MutationObserver(() => {
+      if (window.innerWidth > 768) return;
+      if (painelInfo.classList.contains('aberto') && painelInfo.dataset.liberadoPeloUsuario !== 'true') {
+        painelInfo.classList.remove('aberto');
+        btn.style.display = 'inline-flex';
+      }
     });
+    obsPais.observe(painelInfo, { attributes: true, attributeFilter: ['class'] });
   }
 
-  // Intercepta abertura automática no celular e exibe o botão imediatamente
-  const obsPais = new MutationObserver(() => {
-    if (window.innerWidth > 768) return;
-    if (painelInfo.classList.contains('aberto') && painelInfo.dataset.liberadoPeloUsuario !== 'true') {
-      painelInfo.classList.remove('aberto');
-      btn.style.display = 'inline-flex';
-    }
-  });
-  obsPais.observe(painelInfo, { attributes: true, attributeFilter: ['class'] });
-
-  // Resposta instantânea no primeiro toque no globo (sem precisar tocar duas vezes)
-  const mapEl = document.getElementById('map');
-  if (mapEl) {
-    let touchStartX = 0;
-    let touchStartY = 0;
-    let touchStartTime = 0;
-
-    mapEl.addEventListener('touchstart', (e) => {
-      if (e.touches.length === 1) {
-        touchStartX = e.touches[0].clientX;
-        touchStartY = e.touches[0].clientY;
-        touchStartTime = Date.now();
+  // 2. No celular: fechar o Índice (×) apenas recolhe a janela sem apagar Placas Tectônicas / Paralelos do mapa
+  const btnFecharIndice = document.getElementById('btn-fechar-indice');
+  const modalIndice = document.getElementById('dk-indice-modal');
+  if (btnFecharIndice && modalIndice) {
+    btnFecharIndice.addEventListener('click', (ev) => {
+      if (window.innerWidth <= 768) {
+        ev.stopImmediatePropagation();
+        modalIndice.style.display = 'none';
       }
-    }, { passive: true });
+    }, true);
+  }
 
-    mapEl.addEventListener('touchend', (e) => {
-      if (window.innerWidth > 768 || e.changedTouches.length !== 1) return;
-      const dx = Math.abs(e.changedTouches[0].clientX - touchStartX);
-      const dy = Math.abs(e.changedTouches[0].clientY - touchStartY);
-      const dt = Date.now() - touchStartTime;
-
-      // Se foi um toque rápido no mapa (e não um arraste para girar o globo), prepara e exibe o botão na hora
-      if (dx < 12 && dy < 12 && dt < 350) {
-        delete painelInfo.dataset.liberadoPeloUsuario;
-        setTimeout(() => {
-          const temPopup = document.querySelector('.maplibregl-popup, .maptiler-popup');
-          const temPino = document.querySelector('.maplibregl-marker, .maptiler-marker');
-          if (temPopup || temPino) {
-            btn.style.display = 'inline-flex';
-          }
-        }, 120);
+  // 3. No celular: garante que tocar na setinha (▾) do continente abra a lista de sub-regiões sem selecionar o continente inteiro
+  if (modalIndice) {
+    modalIndice.addEventListener('click', (ev) => {
+      if (window.innerWidth > 768) return;
+      const alvo = ev.target;
+      const texto = (alvo.textContent || '').trim();
+      if (texto === '▾' || texto === '▴' || texto === '▼' || texto === '▲' || alvo.closest('[data-toggle-subregioes], .seta-subregiao')) {
+        ev.stopPropagation();
       }
-    }, { passive: true });
+    }, true);
   }
 })();
     
