@@ -711,7 +711,9 @@
       z-index: 9000 !important;
     }
 
-    #atlas-toolbar > div {
+/* Apenas as barras de botões rolam horizontalmente; a barra de busca fica com overflow visible */
+    #atlas-toolbar > div:not(:has(input)) {
+      display: flex !important;
       flex-wrap: nowrap !important;
       overflow-x: auto !important;
       -webkit-overflow-scrolling: touch !important;
@@ -720,8 +722,18 @@
       gap: 6px !important;
     }
 
-    #atlas-toolbar > div::-webkit-scrollbar {
+    #atlas-toolbar > div:not(:has(input))::-webkit-scrollbar {
       display: none !important;
+    }
+
+    /* Garante que a lista suspensa de resultados da busca apareça acima do mapa */
+    #atlas-toolbar > div:has(input),
+    #sugestoes-busca,
+    #lista-resultados-busca,
+    .sugestoes-lista,
+    .autocomplete-items {
+      overflow: visible !important;
+      z-index: 10020 !important;
     }
 
     #atlas-toolbar button {
@@ -4910,14 +4922,6 @@ function abrirQuadroInformativoRegiao(regiaoObj) {
       </div>
     </div>
   `;
-
-  const btnMostrar = document.getElementById('btn-mostrar-info-regiao');
-  if (btnMostrar) {
-    btnMostrar.style.display = 'inline-flex';
-    btnMostrar.onclick = () => {
-      quadro.style.display = 'block';
-    };
-  }
 }
 
 function enquadrarRegiaoNoGlobo(featuresSelecionadas, chaveRegiao) {
@@ -5273,6 +5277,40 @@ document.addEventListener('click', (ev) => {
     }
   }
 });
+
+  (function configurarBotaoExibirInfoMobile() {
+  const btn = document.getElementById('btn-mostrar-info-regiao');
+  const painelInfo = document.getElementById('painel-info');
+  if (!btn || !painelInfo) return;
+
+  // Ao clicar em "📍 Exibir informações", abre o quadro enciclopédico grande (#painel-info)
+  btn.onclick = function() {
+    painelInfo.dataset.liberadoPeloUsuario = 'true';
+    painelInfo.classList.add('aberto');
+  };
+
+  // Quando o usuário fechar o #painel-info no botão X, reseta a trava para a próxima seleção no celular
+  const btnFechar = document.getElementById('btn-fechar');
+  if (btnFechar) {
+    btnFechar.addEventListener('click', () => {
+      delete painelInfo.dataset.liberadoPeloUsuario;
+    });
+  }
+
+  // No celular (<= 768px): quando um país/local é selecionado e o código tenta abrir o #painel-info,
+  // intercepta a abertura automática, exibe o botão "📍 Exibir informações" e aguarda o toque do usuário
+  const obsPais = new MutationObserver(() => {
+    const isMobile = window.innerWidth <= 768;
+    if (!isMobile) return;
+
+    if (painelInfo.classList.contains('aberto') && painelInfo.dataset.liberadoPeloUsuario !== 'true') {
+      painelInfo.classList.remove('aberto');
+      btn.style.display = 'inline-flex';
+    }
+  });
+
+  obsPais.observe(painelInfo, { attributes: true, attributeFilter: ['class'] });
+})();
     
   </script>
     <button id="btn-mostrar-info-regiao" type="button" style="
