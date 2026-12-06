@@ -3,7 +3,7 @@ import json
 import urllib.request
 import zipfile
 
-URL_GEONAMES = "https://download.geonames.org/export/dump/cities5000.zip"
+URL_GEONAMES = "https://download.geonames.org/export/dump/cities500.zip"
 ARQUIVO_SAIDA = "capitais.geojson"
 
 # Mapeamento oficial GeoNames -> Hierarquia do Atlas
@@ -15,18 +15,18 @@ MAPA_NIVEIS = {
 
 
 def gerar_geojson():
-    print("Baixando base oficial atualizada do GeoNames...")
+    print("Baixando base oficial atualizada do GeoNames (cities500)...")
     req = urllib.request.Request(
         URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/1.0"}
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with urllib.request.urlopen(req, timeout=90) as resp:
         dados_zip = resp.read()
 
     features = []
     vistas = set()
 
     with zipfile.ZipFile(io.BytesIO(dados_zip)) as zf:
-        with zf.open("cities5000.txt") as f:
+        with zf.open("cities500.txt") as f:
             for linha_bytes in f:
                 colunas = linha_bytes.decode("utf-8").rstrip("\r\n").split("\t")
                 if len(colunas) < 15:
@@ -34,8 +34,8 @@ def gerar_geojson():
 
                 geoname_id = colunas[0]
                 nome = colunas[1]
-                lat = float(colunas[4])
-                lng = float(colunas[5])
+                lat = round(float(colunas[4]), 5)
+                lng = round(float(colunas[5]), 5)
                 feature_class = colunas[6]
                 feature_code = colunas[7]
                 pais_iso = colunas[8]
@@ -46,24 +46,11 @@ def gerar_geojson():
                 if feature_class != "P" or feature_code not in MAPA_NIVEIS:
                     continue
 
-                nivel, tipo = MAPA_NIVEIS[feature_code]
-
-                # Garante unicidade por divisão administrativa vigente (evita duplicatas/fantasmas)
-                chave_divisao = (
-                    f"{pais_iso}_N0"
-                    if nivel == 0
-                    else (
-                        f"{pais_iso}_{admin1}_N1"
-                        if nivel == 1
-                        else f"{pais_iso}_{admin1}_{admin2}_N2"
-                    )
-                )
-
-                # Se houver mais de um registro na mesma divisão, prioriza o de maior população urbana
-                chave_unica = f"{geoname_id}"
-                if chave_unica in vistas:
+                if geoname_id in vistas:
                     continue
-                vistas.add(chave_unica)
+                vistas.add(geoname_id)
+
+                nivel, tipo = MAPA_NIVEIS[feature_code]
 
                 features.append({
                     "type": "Feature",
@@ -74,7 +61,6 @@ def gerar_geojson():
                         "nivel": nivel,
                         "tipo": tipo,
                         "pop": populacao,
-                        "div": chave_divisao,
                     },
                     "geometry": {"type": "Point", "coordinates": [lng, lat]},
                 })
@@ -82,14 +68,16 @@ def gerar_geojson():
     # Ordena para que Nível 0 tenha precedência sobre Nível 1 e Nível 2
     features.sort(key=lambda x: (x["properties"]["nivel"], -x["properties"]["pop"]))
 
-    # Remove cidades que acumulam funções (mantém apenas o nível hierárquico mais alto: 0 > 1 > 2)
-    coords_unicas = set()
+    # Mantém apenas o nível hierárquico mais alto (0 > 1 > 2) se a cidade acumular funções
+    ids_unicos = set()
     features_limpas = []
     for feat in features:
         gid = feat["properties"]["id"]
-        if gid in coords_unicas:
+        if gid in ids_unicos:
             continue
-        coords_unicas.add(gid)
+        ids_unicos.add(gid)
+        # Remove 'pop' antes de salvar para manter o GeoJSON ultra-leve
+        del feat["properties"]["pop"]
         features_limpas.append(feat)
 
     geojson = {"type": "FeatureCollection", "features": features_limpas}
