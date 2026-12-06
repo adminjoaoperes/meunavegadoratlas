@@ -2405,11 +2405,11 @@ document.querySelectorAll('.btn-camada').forEach(btn => {
 // Níveis 1, 2 e 3: Capitais Regionais/Locais (carregadas sob demanda por área visível)
 // ============================================================================
 // ============================================================================
-// MOTOR ONLINE DE CAPITAIS ADMINISTRATIVAS VIA WIKIDATA (CACHE + ZOOM PROGRESSIVO)
+// MOTOR ONLINE DE CAPITAIS ADMINISTRATIVAS VIA WIKIDATA (PRECISÃO HIERÁRQUICA)
 // ============================================================================
 const CACHE_CAPITAIS_ONLINE = new Map();
 const REQUISICOES_BBOX_FEITAS = new Set();
-const CHAVE_STORAGE_CAPITAIS_N0 = 'atlas_capitais_n0_v1';
+const CHAVE_STORAGE_CAPITAIS_N0 = 'atlas_capitais_n0_v2';
 let timerDebounceCapitais = null;
 
 function atualizarFonteCapitaisOnline() {
@@ -2428,7 +2428,7 @@ function extrairCoordWKT(wkt) {
   return m ? [parseFloat(m[1]), parseFloat(m[2])] : null;
 }
 
-// 1. Capitais Nacionais (Nível 0) com cache local instantâneo (0ms nas próximas aberturas)
+// 1. Capitais Nacionais vigentes (Nível 0 - Azul) com cache local instantâneo
 async function carregarCapitaisNacionaisWikidata() {
   try {
     const salvo = localStorage.getItem(CHAVE_STORAGE_CAPITAIS_N0);
@@ -2446,11 +2446,13 @@ async function carregarCapitaisNacionaisWikidata() {
 
   const sparql = `
     SELECT DISTINCT ?capital ?label ?coord WHERE {
-      ?pais wdt:P31 wd:Q3624078 ;
+      VALUES ?tipoPais { wd:Q3624078 wd:Q6256 }
+      ?pais wdt:P31 ?tipoPais ;
             p:P36 ?stmt .
       ?stmt ps:P36 ?capital .
       FILTER NOT EXISTS { ?stmt pq:P582 ?fim . }
       FILTER NOT EXISTS { ?pais wdt:P576 ?dissolvido . }
+      FILTER NOT EXISTS { ?pais wdt:P31 wd:Q3024240 . }
       ?capital wdt:P625 ?coord ;
                rdfs:label ?label .
       FILTER(LANG(?label) = "pt" || LANG(?label) = "en")
@@ -2479,7 +2481,7 @@ async function carregarCapitaisNacionaisWikidata() {
       const atual = CACHE_CAPITAIS_ONLINE.get(qid);
       if (atual && atual.properties.lang === 'pt') continue;
 
-      const feat = {
+      CACHE_CAPITAIS_ONLINE.set(qid, {
         type: 'Feature',
         properties: {
           qid,
@@ -2489,8 +2491,7 @@ async function carregarCapitaisNacionaisWikidata() {
           tipo: 'Capital Nacional'
         },
         geometry: { type: 'Point', coordinates: coords }
-      };
-      CACHE_CAPITAIS_ONLINE.set(qid, feat);
+      });
     }
 
     CACHE_CAPITAIS_ONLINE.forEach(f => {
@@ -2508,7 +2509,7 @@ async function carregarCapitaisNacionaisWikidata() {
   }
 }
 
-// 2. Busca sob demanda capitais regionais apenas na área aproximada (com debounce de 350ms)
+// 2. Busca sob demanda capitais de Nível 1, 2 e 3 cobrindo 100% da tela visível
 function agendarCargaCapitaisRegionais() {
   clearTimeout(timerDebounceCapitais);
   timerDebounceCapitais = setTimeout(carregarCapitaisRegionaisWikidata, 350);
@@ -2530,25 +2531,30 @@ async function carregarCapitaisRegionaisWikidata() {
   if (REQUISICOES_BBOX_FEITAS.has(chaveGrade)) return;
   REQUISICOES_BBOX_FEITAS.add(chaveGrade);
 
-  const centroLng = ((w + e) / 2).toFixed(3);
-  const centroLat = ((s + n) / 2).toFixed(3);
-  const raioKm = Math.min(750, Math.max(45, Math.round(650 / Math.pow(1.42, zoom - 4))));
+  // Calcula o raio real da diagonal da tela (em km) para não cortar capitais nas bordas (ex: Ruão)
+  const centroLngNum = (w + e) / 2;
+  const centroLatNum = (s + n) / 2;
+  const dLatKm = Math.abs(n - s) * 111.32;
+  const dLngKm = Math.abs(e - w) * 111.32 * Math.cos(centroLatNum * Math.PI / 180);
+  const raioDiagonalKm = Math.ceil(Math.sqrt(dLatKm * dLatKm + dLngKm * dLngKm) / 2 * 1.15);
+  const raioKm = Math.min(950, Math.max(60, raioDiagonalKm));
 
   const sparql = `
     SELECT DISTINCT ?capital ?label ?coord ?classeDiv WHERE {
       SERVICE wikibase:around {
         ?capital wdt:P625 ?coord .
-        bd:serviceParam wikibase:center "Point(${centroLng} ${centroLat})"^^geo:wktLiteral .
+        bd:serviceParam wikibase:center "Point(${centroLngNum.toFixed(3)} ${centroLatNum.toFixed(3)})"^^geo:wktLiteral .
         bd:serviceParam wikibase:radius "${raioKm}" .
       }
       ?divisao p:P36 ?stmt .
       ?stmt ps:P36 ?capital .
       FILTER NOT EXISTS { ?stmt pq:P582 ?fimCap . }
       FILTER NOT EXISTS { ?divisao wdt:P576 ?fimDiv . }
+      FILTER NOT EXISTS { ?divisao wdt:P31 wd:Q3024240 . }
       ?divisao wdt:P31 ?classeDiv .
       ?capital rdfs:label ?label .
       FILTER(LANG(?label) = "pt" || LANG(?label) = "en")
-    } LIMIT 500
+    } LIMIT 600
   `;
 
   try {
@@ -2562,14 +2568,47 @@ async function carregarCapitaisRegionaisWikidata() {
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const json = await resp.json();
 
+    // Apenas divisões administrativas reais de Nível 1 (sem classes genéricas como Q82794)
     const classesN1 = new Set([
-      'Q10864048', 'Q36784', 'Q1221156', 'Q10742', 'Q150093', 'Q83057',
-      'Q485258', 'Q271669', 'Q16110', 'Q1352230', 'Q50337', 'Q192611',
-      'Q3336843', 'Q82794', 'Q179872', 'Q28575', 'Q15623966'
+      'Q10864048', // first-level administrative division
+      'Q36784',    // region of France
+      'Q1221156',  // state of Germany
+      'Q10742',    // autonomous community of Spain
+      'Q150093',   // voivodeship of Poland
+      'Q83057',    // region of Belgium
+      'Q485258',   // state of Brazil
+      'Q35657',    // U.S. state
+      'Q11828004', // province of Canada
+      'Q16110',    // region of Italy
+      'Q1352230',  // canton of Switzerland
+      'Q50337',    // prefecture of Japan
+      'Q192611',   // constituency / administrative division
+      'Q3336843',  // constituent country of the UK
+      'Q134390',   // province of the Netherlands
+      'Q28575',    // oblast of Russia
+      'Q15623966'  // federal subject of Russia
     ]);
+
+    // Divisões administrativas de Nível 2 (departamentos, províncias secundárias, condados)
     const classesN2 = new Set([
-      'Q13220204', 'Q6465', 'Q106658', 'Q162620', 'Q13410522',
-      'Q174844', 'Q15063167', 'Q47168', 'Q180673', 'Q211690'
+      'Q13220204', // second-level administrative division
+      'Q6465',     // department of France
+      'Q106658',   // Kreis / district of Germany
+      'Q162620',   // province of Spain
+      'Q13410522', // province of Italy
+      'Q174844',   // county / district
+      'Q15063167', // district
+      'Q47168',    // county of the United States
+      'Q180673',   // ceremonial county of England
+      'Q211690'    // municipality / county level
+    ]);
+
+    // Divisões administrativas de Nível 3 (arrondissements, distritos terciários)
+    const classesN3 = new Set([
+      'Q13221722', // third-level administrative division
+      'Q194203',   // arrondissement of France
+      'Q2198484',  // comarca of Spain
+      'Q640364'    // municipality / district level 3
     ]);
 
     for (const row of (json.results?.bindings || [])) {
@@ -2580,11 +2619,13 @@ async function carregarCapitaisRegionaisWikidata() {
       if (!qid || !coords || !nome) continue;
 
       const classeQid = (row.classeDiv?.value || '').split('/').pop();
-      let nivelDetectado = 3;
+      let nivelDetectado = null;
       if (classesN1.has(classeQid)) nivelDetectado = 1;
       else if (classesN2.has(classeQid)) nivelDetectado = 2;
+      else if (classesN3.has(classeQid)) nivelDetectado = 3;
 
-      if (nivelDetectado > nivelMax) continue;
+      // Ignora qualquer entidade que não seja divisão administrativa reconhecida (evita pontos falsos!)
+      if (nivelDetectado === null || nivelDetectado > nivelMax) continue;
 
       const existente = CACHE_CAPITAIS_ONLINE.get(qid);
       if (existente) {
@@ -2628,7 +2669,7 @@ window.inicializarCamadaCapitaisOficiais = function() {
       id: 'capitais-oficiais-ponto',
       type: 'circle',
       source: 'capitais-oficiais-src',
-      minzoom: 3.5, // Esconde totalmente na visão global distante
+      minzoom: 3.5,
       filter: [
         'any',
         ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.5]],
@@ -2637,7 +2678,6 @@ window.inicializarCamadaCapitaisOficiais = function() {
         ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.5]]
       ],
       paint: {
-        // Pontos discretos e proporcionais aos ícones nativos das cidades
         'circle-radius': [
           'interpolate', ['linear'], ['zoom'],
           3.5, ['match', ['get', 'nivel'], 0, 2.4, 1, 2.0, 2, 1.6, 1.4],
