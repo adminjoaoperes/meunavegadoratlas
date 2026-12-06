@@ -6,11 +6,12 @@ import zipfile
 URL_GEONAMES = "https://download.geonames.org/export/dump/allCountries.zip"
 ARQUIVO_SAIDA = "capitais.geojson"
 
-# Mapeamento oficial GeoNames -> Hierarquia do Atlas
+# Mapeamento oficial GeoNames -> Hierarquia completa do Atlas (sem filtro de população)
 MAPA_NIVEIS = {
     "PPLC": (0, "Capital Nacional"),
     "PPLA": (1, "Capital de Estado / Província / Região de nível 1"),
     "PPLA2": (2, "Capital Regional de nível 2"),
+    "PPLA3": (3, "Capital Regional de nível 3"),
 }
 
 
@@ -35,7 +36,7 @@ def gerar_geojson():
                 feature_class = colunas[6]
                 feature_code = colunas[7]
 
-                # Descarta imediatamente qualquer registro que não seja capital oficial
+                # Filtra exclusivamente sedes administrativas oficiais (Níveis 0, 1, 2 e 3)
                 if feature_class != "P" or feature_code not in MAPA_NIVEIS:
                     continue
 
@@ -64,10 +65,10 @@ def gerar_geojson():
                     "geometry": {"type": "Point", "coordinates": [lng, lat]},
                 })
 
-    # Ordena para que Nível 0 tenha precedência sobre Nível 1 e Nível 2
+    # Ordena para que o nível hierárquico mais alto (0 > 1 > 2 > 3) tenha precedência
     features.sort(key=lambda x: (x["properties"]["nivel"], -x["properties"]["pop"]))
 
-    # Mantém apenas o nível hierárquico mais alto (0 > 1 > 2) se a cidade acumular funções
+    # Remove duplicatas caso uma mesma cidade acumule funções em múltiplos níveis
     ids_unicos = set()
     features_limpas = []
     for feat in features:
@@ -83,7 +84,7 @@ def gerar_geojson():
     with open(ARQUIVO_SAIDA, "w", encoding="utf-8") as out:
         json.dump(geojson, out, ensure_ascii=False, separators=(",", ":"))
 
-    print(f"Concluído: {len(features_limpas)} capitais oficiais salvas em {ARQUIVO_SAIDA}.")
+    print(f"Concluído: {len(features_limpas)} capitais oficiais (níveis 0 a 3) salvas em {ARQUIVO_SAIDA}.")
 
 
 if __name__ == "__main__":
