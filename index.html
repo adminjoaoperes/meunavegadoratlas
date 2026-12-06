@@ -2408,7 +2408,9 @@ window.inicializarCamadaCapitaisOficiais = function() {
   if (!map.getSource('capitais-oficiais-src')) {
     map.addSource('capitais-oficiais-src', {
       type: 'geojson',
-      data: './capitais.geojson'
+      data: './capitais.geojson',
+      buffer: 64,
+      tolerance: 0.375
     });
   }
 
@@ -2448,12 +2450,16 @@ window.inicializarCamadaCapitaisOficiais = function() {
     });
   }
 
-  // Garante que os pontos fiquem acima das camadas temáticas e de relevo
-  map.on('styledata', () => {
-    if (map.getLayer('capitais-oficiais-ponto')) {
-      map.moveLayer('capitais-oficiais-ponto');
+  // Garante a ordem no topo apenas uma vez quando a fonte GeoJSON terminar de carregar
+  const elevarCamadaCapitais = (e) => {
+    if (e.sourceId === 'capitais-oficiais-src' && e.isSourceLoaded) {
+      if (map.getLayer('capitais-oficiais-ponto')) {
+        map.moveLayer('capitais-oficiais-ponto');
+      }
+      map.off('sourcedata', elevarCamadaCapitais);
     }
-  });
+  };
+  map.on('sourcedata', elevarCamadaCapitais);
 
   map.on('click', 'capitais-oficiais-ponto', (e) => {
     if (!e.features || !e.features.length) return;
