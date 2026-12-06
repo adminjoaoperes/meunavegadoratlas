@@ -2404,8 +2404,13 @@ document.querySelectorAll('.btn-camada').forEach(btn => {
 // Nível 0: Capitais Nacionais (carregadas ao abrir)
 // Níveis 1, 2 e 3: Capitais Regionais/Locais (carregadas sob demanda por área visível)
 // ============================================================================
+// ============================================================================
+// MOTOR ONLINE DE CAPITAIS ADMINISTRATIVAS VIA WIKIDATA (CACHE + ZOOM PROGRESSIVO)
+// ============================================================================
 const CACHE_CAPITAIS_ONLINE = new Map();
 const REQUISICOES_BBOX_FEITAS = new Set();
+const CHAVE_STORAGE_CAPITAIS_N0 = 'atlas_capitais_n0_v1';
+let timerDebounceCapitais = null;
 
 function atualizarFonteCapitaisOnline() {
   if (!map || !map.getSource('capitais-oficiais-src')) return;
@@ -2413,6 +2418,9 @@ function atualizarFonteCapitaisOnline() {
     type: 'FeatureCollection',
     features: Array.from(CACHE_CAPITAIS_ONLINE.values())
   });
+  if (map.getLayer('capitais-oficiais-ponto')) {
+    map.moveLayer('capitais-oficiais-ponto');
+  }
 }
 
 function extrairCoordWKT(wkt) {
@@ -2420,50 +2428,92 @@ function extrairCoordWKT(wkt) {
   return m ? [parseFloat(m[1]), parseFloat(m[2])] : null;
 }
 
-// 1. Busca ao vivo todas as Capitais Nacionais vigentes no Wikidata (~195 países)
+// 1. Capitais Nacionais (Nível 0) com cache local instantâneo (0ms nas próximas aberturas)
 async function carregarCapitaisNacionaisWikidata() {
+  try {
+    const salvo = localStorage.getItem(CHAVE_STORAGE_CAPITAIS_N0);
+    if (salvo) {
+      const lista = JSON.parse(salvo);
+      if (Array.isArray(lista) && lista.length > 150) {
+        for (const feat of lista) {
+          if (feat?.properties?.qid) CACHE_CAPITAIS_ONLINE.set(feat.properties.qid, feat);
+        }
+        atualizarFonteCapitaisOnline();
+        return;
+      }
+    }
+  } catch (_) {}
+
   const sparql = `
-    SELECT DISTINCT ?pais ?paisLabel ?capital ?capitalLabel ?coord WHERE {
-      ?pais wdt:P31 wd:Q3624078 .
-      FILTER NOT EXISTS { ?pais wdt:P576 ?dissolvido. }
-      ?pais p:P36 ?stmt .
+    SELECT DISTINCT ?capital ?label ?coord WHERE {
+      ?pais wdt:P31 wd:Q3624078 ;
+            p:P36 ?stmt .
       ?stmt ps:P36 ?capital .
-      FILTER NOT EXISTS { ?stmt pq:P582 ?fim. }
-      ?capital wdt:P625 ?coord .
-      SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,pt-br,en". }
+      FILTER NOT EXISTS { ?stmt pq:P582 ?fim . }
+      FILTER NOT EXISTS { ?pais wdt:P576 ?dissolvido . }
+      ?capital wdt:P625 ?coord ;
+               rdfs:label ?label .
+      FILTER(LANG(?label) = "pt" || LANG(?label) = "en")
     }
   `;
 
   try {
     const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`;
-    const resp = await fetch(url, { headers: { 'Accept': 'application/sparql-results+json' } });
+    const resp = await fetch(url, {
+      headers: {
+        'Accept': 'application/sparql-results+json',
+        'Api-User-Agent': 'AtlasMundialSeculoXXI/1.0'
+      }
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const json = await resp.json();
 
+    const listaParaSalvar = [];
     for (const row of (json.results?.bindings || [])) {
+      const qid = row.capital?.value;
       const coords = extrairCoordWKT(row.coord?.value);
-      const nome = row.capitalLabel?.value;
-      const pais = row.paisLabel?.value;
-      const qid = row.capital?.value || nome;
-      if (!coords || !nome || /^Q\d+$/.test(nome)) continue;
+      const nome = row.label?.value;
+      const lang = row.label?.['xml:lang'];
+      if (!qid || !coords || !nome) continue;
 
-      CACHE_CAPITAIS_ONLINE.set(qid, {
+      const atual = CACHE_CAPITAIS_ONLINE.get(qid);
+      if (atual && atual.properties.lang === 'pt') continue;
+
+      const feat = {
         type: 'Feature',
         properties: {
+          qid,
           nome,
-          pais,
+          lang,
           nivel: 0,
           tipo: 'Capital Nacional'
         },
         geometry: { type: 'Point', coordinates: coords }
-      });
+      };
+      CACHE_CAPITAIS_ONLINE.set(qid, feat);
     }
+
+    CACHE_CAPITAIS_ONLINE.forEach(f => {
+      if (f.properties.nivel === 0) listaParaSalvar.push(f);
+    });
+    try {
+      if (listaParaSalvar.length > 150) {
+        localStorage.setItem(CHAVE_STORAGE_CAPITAIS_N0, JSON.stringify(listaParaSalvar));
+      }
+    } catch (_) {}
+
     atualizarFonteCapitaisOnline();
   } catch (err) {
-    console.warn('Falha ao consultar capitais nacionais online no Wikidata:', err);
+    console.warn('Erro ao carregar capitais nacionais:', err);
   }
 }
 
-// 2. Busca sob demanda capitais de Nível 1, 2 e 3 ancorada primeiro na área visível (ultra-rápida)
+// 2. Busca sob demanda capitais regionais apenas na área aproximada (com debounce de 350ms)
+function agendarCargaCapitaisRegionais() {
+  clearTimeout(timerDebounceCapitais);
+  timerDebounceCapitais = setTimeout(carregarCapitaisRegionaisWikidata, 350);
+}
+
 async function carregarCapitaisRegionaisWikidata() {
   if (!map || window.modoAtualAtlas !== 'politico') return;
   const zoom = map.getZoom();
@@ -2482,11 +2532,10 @@ async function carregarCapitaisRegionaisWikidata() {
 
   const centroLng = ((w + e) / 2).toFixed(3);
   const centroLat = ((s + n) / 2).toFixed(3);
-  const raioKm = Math.min(1200, Math.max(60, Math.round(900 / Math.pow(1.38, zoom - 4))));
+  const raioKm = Math.min(750, Math.max(45, Math.round(650 / Math.pow(1.42, zoom - 4))));
 
-  // Ancora PRIMEIRO nas coordenadas da tela (wikibase:around no topo) para evitar timeout no SPARQL
   const sparql = `
-    SELECT DISTINCT ?capital ?capitalLabel ?coord ?divisao ?classeDiv WHERE {
+    SELECT DISTINCT ?capital ?label ?coord ?classeDiv WHERE {
       SERVICE wikibase:around {
         ?capital wdt:P625 ?coord .
         bd:serviceParam wikibase:center "Point(${centroLng} ${centroLat})"^^geo:wktLiteral .
@@ -2494,22 +2543,29 @@ async function carregarCapitaisRegionaisWikidata() {
       }
       ?divisao p:P36 ?stmt .
       ?stmt ps:P36 ?capital .
-      FILTER NOT EXISTS { ?stmt pq:P582 ?fimCap. }
-      FILTER NOT EXISTS { ?divisao wdt:P576 ?fimDiv. }
-      OPTIONAL { ?divisao wdt:P31 ?classeDiv . }
-      SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,pt-br,en". }
+      FILTER NOT EXISTS { ?stmt pq:P582 ?fimCap . }
+      FILTER NOT EXISTS { ?divisao wdt:P576 ?fimDiv . }
+      ?divisao wdt:P31 ?classeDiv .
+      ?capital rdfs:label ?label .
+      FILTER(LANG(?label) = "pt" || LANG(?label) = "en")
     } LIMIT 500
   `;
 
   try {
     const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`;
-    const resp = await fetch(url, { headers: { 'Accept': 'application/sparql-results+json' } });
+    const resp = await fetch(url, {
+      headers: {
+        'Accept': 'application/sparql-results+json',
+        'Api-User-Agent': 'AtlasMundialSeculoXXI/1.0'
+      }
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const json = await resp.json();
 
-    // Classes conhecidas do Wikidata para Nível 1 e Nível 2
     const classesN1 = new Set([
       'Q10864048', 'Q36784', 'Q1221156', 'Q10742', 'Q150093', 'Q83057',
-      'Q485258', 'Q271669', 'Q16110', 'Q1352230', 'Q50337', 'Q192611'
+      'Q485258', 'Q271669', 'Q16110', 'Q1352230', 'Q50337', 'Q192611',
+      'Q3336843', 'Q82794', 'Q179872', 'Q28575', 'Q15623966'
     ]);
     const classesN2 = new Set([
       'Q13220204', 'Q6465', 'Q106658', 'Q162620', 'Q13410522',
@@ -2518,7 +2574,10 @@ async function carregarCapitaisRegionaisWikidata() {
 
     for (const row of (json.results?.bindings || [])) {
       const qid = row.capital?.value;
-      if (!qid) continue;
+      const coords = extrairCoordWKT(row.coord?.value);
+      const nome = row.label?.value;
+      const lang = row.label?.['xml:lang'];
+      if (!qid || !coords || !nome) continue;
 
       const classeQid = (row.classeDiv?.value || '').split('/').pop();
       let nivelDetectado = 3;
@@ -2527,18 +2586,18 @@ async function carregarCapitaisRegionaisWikidata() {
 
       if (nivelDetectado > nivelMax) continue;
 
-      // Mantém sempre a hierarquia mais alta (0 > 1 > 2 > 3)
       const existente = CACHE_CAPITAIS_ONLINE.get(qid);
-      if (existente && existente.properties.nivel <= nivelDetectado) continue;
-
-      const coords = extrairCoordWKT(row.coord?.value);
-      const nome = row.capitalLabel?.value;
-      if (!coords || !nome || /^Q\d+$/.test(nome)) continue;
+      if (existente) {
+        if (existente.properties.nivel < nivelDetectado) continue;
+        if (existente.properties.nivel === nivelDetectado && existente.properties.lang === 'pt') continue;
+      }
 
       CACHE_CAPITAIS_ONLINE.set(qid, {
         type: 'Feature',
         properties: {
+          qid,
           nome,
+          lang,
           nivel: nivelDetectado,
           tipo: nivelDetectado === 1
             ? 'Capital de Estado / Província / Região de nível 1'
@@ -2550,9 +2609,10 @@ async function carregarCapitaisRegionaisWikidata() {
     atualizarFonteCapitaisOnline();
   } catch (err) {
     REQUISICOES_BBOX_FEITAS.delete(chaveGrade);
+    console.warn('Erro ao carregar capitais regionais:', err);
   }
 }
-  
+
 window.inicializarCamadaCapitaisOficiais = function() {
   if (!map || !map.isStyleLoaded()) return;
 
@@ -2563,40 +2623,45 @@ window.inicializarCamadaCapitaisOficiais = function() {
     });
   }
 
-  // Apenas o ponto colorido com borda preta (idêntico à legenda), deixando os nomes para a camada nativa do mapa
   if (!map.getLayer('capitais-oficiais-ponto')) {
     map.addLayer({
       id: 'capitais-oficiais-ponto',
       type: 'circle',
       source: 'capitais-oficiais-src',
-      minzoom: 2,
+      minzoom: 3.5, // Esconde totalmente na visão global distante
+      filter: [
+        'any',
+        ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.5]],
+        ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.5]],
+        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5]],
+        ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.5]]
+      ],
       paint: {
+        // Pontos discretos e proporcionais aos ícones nativos das cidades
         'circle-radius': [
-          'match', ['get', 'nivel'],
-          0, 3.8, // Capital Nacional (Azul)
-          1, 3.1, // Capital de Estado / Província / Região Nível 1 (Vermelho)
-          2, 2.5, // Capital Regional Nível 2 (Laranja)
-          2.0     // Capital Regional Nível 3 (Amarelo)
+          'interpolate', ['linear'], ['zoom'],
+          3.5, ['match', ['get', 'nivel'], 0, 2.4, 1, 2.0, 2, 1.6, 1.4],
+          7.0, ['match', ['get', 'nivel'], 0, 3.2, 1, 2.7, 2, 2.2, 1.8],
+          11.0, ['match', ['get', 'nivel'], 0, 4.0, 1, 3.4, 2, 2.8, 2.3]
         ],
         'circle-color': [
           'match', ['get', 'nivel'],
-          0, '#003da5',
-          1, '#ff0000',
-          2, '#d97706',
-          '#facc15'
+          0, '#003da5', // Azul (Capital Nacional)
+          1, '#ff0000', // Vermelho (Nível 1)
+          2, '#d97706', // Laranja (Nível 2)
+          '#facc15'     // Amarelo (Nível 3)
         ],
         'circle-stroke-width': [
           'match', ['get', 'nivel'],
-          0, 1.2,
-          1, 1.0,
-          0.9
+          0, 1.0,
+          1, 0.9,
+          0.8
         ],
         'circle-stroke-color': '#000000'
       }
     });
   }
 
-  // Clicar diretamente no ponto da capital abre a ficha enciclopédica daquela cidade
   map.on('click', 'capitais-oficiais-ponto', (e) => {
     if (!e.features || !e.features.length) return;
     e.preventDefault();
@@ -2619,13 +2684,14 @@ window.inicializarCamadaCapitaisOficiais = function() {
   });
 
   carregarCapitaisNacionaisWikidata();
-  map.on('moveend', carregarCapitaisRegionaisWikidata);
-  carregarCapitaisRegionaisWikidata();
+  agendarCargaCapitaisRegionais();
+  map.on('moveend', agendarCargaCapitaisRegionais);
 };
 
 window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
   if (map && map.getLayer('capitais-oficiais-ponto')) {
     map.setLayoutProperty('capitais-oficiais-ponto', 'visibility', visivel ? 'visible' : 'none');
+    if (visivel) map.moveLayer('capitais-oficiais-ponto');
   }
 };
     
