@@ -3,7 +3,7 @@ import json
 import urllib.request
 import zipfile
 
-URL_GEONAMES = "https://download.geonames.org/export/dump/cities500.zip"
+URL_GEONAMES = "https://download.geonames.org/export/dump/allCountries.zip"
 ARQUIVO_SAIDA = "capitais.geojson"
 
 # Mapeamento oficial GeoNames -> Hierarquia do Atlas
@@ -15,41 +15,40 @@ MAPA_NIVEIS = {
 
 
 def gerar_geojson():
-    print("Baixando base oficial atualizada do GeoNames (cities500)...")
+    print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
         URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/1.0"}
     )
-    with urllib.request.urlopen(req, timeout=90) as resp:
+    with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
     features = []
     vistas = set()
 
     with zipfile.ZipFile(io.BytesIO(dados_zip)) as zf:
-        with zf.open("cities500.txt") as f:
+        with zf.open("allCountries.txt") as f:
             for linha_bytes in f:
                 colunas = linha_bytes.decode("utf-8").rstrip("\r\n").split("\t")
                 if len(colunas) < 15:
                     continue
 
-                geoname_id = colunas[0]
-                nome = colunas[1]
-                lat = round(float(colunas[4]), 5)
-                lng = round(float(colunas[5]), 5)
                 feature_class = colunas[6]
                 feature_code = colunas[7]
-                pais_iso = colunas[8]
-                admin1 = colunas[10]
-                admin2 = colunas[11]
-                populacao = int(colunas[14] or 0)
 
+                # Descarta imediatamente qualquer registro que não seja capital oficial
                 if feature_class != "P" or feature_code not in MAPA_NIVEIS:
                     continue
 
+                geoname_id = colunas[0]
                 if geoname_id in vistas:
                     continue
                 vistas.add(geoname_id)
 
+                nome = colunas[1]
+                lat = round(float(colunas[4]), 5)
+                lng = round(float(colunas[5]), 5)
+                pais_iso = colunas[8]
+                populacao = int(colunas[14] or 0)
                 nivel, tipo = MAPA_NIVEIS[feature_code]
 
                 features.append({
@@ -76,7 +75,6 @@ def gerar_geojson():
         if gid in ids_unicos:
             continue
         ids_unicos.add(gid)
-        # Remove 'pop' antes de salvar para manter o GeoJSON ultra-leve
         del feat["properties"]["pop"]
         features_limpas.append(feat)
 
