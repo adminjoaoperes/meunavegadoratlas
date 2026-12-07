@@ -2494,25 +2494,102 @@ window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
 };
 
 // ============================================================================
-// CAMADA OFICIAL DE RÓTULOS ADMINISTRATIVOS (NÍVEIS 0, 1, 2 E 3 EM PORTUGUÊS)
+// CAMADA OFICIAL DE CAPITAIS ADMINISTRATIVAS (NÍVEIS 0, 1 E 2 - ATUALIZAÇÃO AUTOMÁTICA)
 // ============================================================================
-window.inicializarCamadaRotulosOficiais = function() {
+window.inicializarCamadaCapitaisOficiais = function() {
   if (!map || !map.isStyleLoaded()) return;
 
-  // 1. Descobre automaticamente uma fonte válida já usada no estilo e oculta rótulos admin antigos
-  let fonteValida = ['Open Sans Bold', 'Noto Sans Bold'];
-  const styleLayers = map.getStyle().layers || [];
-
-  for (const lyr of styleLayers) {
-    if (lyr.type === 'symbol' && lyr.layout && Array.isArray(lyr.layout['text-font'])) {
-      fonteValida = lyr.layout['text-font'];
-      break;
-    }
+  if (!map.getSource('capitais-oficiais-src')) {
+    map.addSource('capitais-oficiais-src', {
+      type: 'geojson',
+      data: './capitais.geojson?v=4',
+      buffer: 0,
+      tolerance: 0.5
+    });
   }
 
-  for (const lyr of styleLayers) {
-    const id = lyr.id.toLowerCase();
-    const srcLayer = (lyr['source-layer'] || '').toLowerCase();
+  if (!map.getLayer('capitais-oficiais-ponto')) {
+    map.addLayer({
+      id: 'capitais-oficiais-ponto',
+      type: 'circle',
+      source: 'capitais-oficiais-src',
+      minzoom: 3.5,
+      filter: [
+        'any',
+        ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.5]],
+        ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.5]],
+        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5]],
+        ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.5]]
+      ],
+      paint: {
+        'circle-radius': [
+          'interpolate', ['linear'], ['zoom'],
+          3.5, ['match', ['get', 'nivel'], 0, 3.6, 1, 2.8, 2, 2.2, 1.8],
+          7.0, ['match', ['get', 'nivel'], 0, 5.2, 1, 4.1, 2, 3.3, 2.6],
+          11.0, ['match', ['get', 'nivel'], 0, 6.8, 1, 5.4, 2, 4.4, 3.5]
+        ],
+        'circle-color': [
+          'match', ['get', 'nivel'],
+          0, '#003da5', // Azul (Capital Nacional)
+          1, '#ff0000', // Vermelho (Nível 1)
+          2, '#ff6b00', // Laranja intenso (Nível 2)
+          '#ffe600'     // Amarelo vivo (Nível 3)
+        ],
+        'circle-stroke-width': [
+          'match', ['get', 'nivel'],
+          0, 1.1,
+          1, 0.9,
+          2, 0.8,
+          0.65
+        ],
+        'circle-stroke-color': '#000000'
+      }
+    });
+  }
+
+  // Garante a ordem no topo apenas uma vez quando a fonte GeoJSON terminar de carregar
+  const elevarCamadaCapitais = (e) => {
+    if (e.sourceId === 'capitais-oficiais-src' && e.isSourceLoaded) {
+      if (map.getLayer('capitais-oficiais-ponto')) {
+        map.moveLayer('capitais-oficiais-ponto');
+      }
+      map.off('sourcedata', elevarCamadaCapitais);
+    }
+  };
+  map.on('sourcedata', elevarCamadaCapitais);
+
+  map.on('click', 'capitais-oficiais-ponto', (e) => {
+    if (!e.features || !e.features.length) return;
+    e.preventDefault();
+    const feat = e.features[0];
+    const [lng, lat] = feat.geometry.coordinates;
+    const props = feat.properties || {};
+
+    inspecionarLocalNoGlobo(lng, lat, 8.5, {
+      local_pt: props.nome,
+      place_type: 'municipality',
+      center: [lng, lat]
+    });
+  });
+
+  map.on('mouseenter', 'capitais-oficiais-ponto', () => {
+    map.getCanvas().style.cursor = 'pointer';
+  });
+  map.on('mouseleave', 'capitais-oficiais-ponto', () => {
+    map.getCanvas().style.cursor = '';
+  });
+};
+
+window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
+  if (map && map.getLayer('capitais-oficiais-ponto')) {
+    map.setLayoutProperty('capitais-oficiais-ponto', 'visibility', visivel ? 'visible' : 'none');
+    if (visivel) map.moveLayer('capitais-oficiais-ponto');
+  }
+};
+
+// ============================================================================
+// CAMADA OFICIAL DE RÓTULOS ADMINISTRATIVOS (NÍVEIS 0, 1 E 2 - ESTILO DK)
+// ============================================================================
 window.inicializarCamadaRotulosOficiais = function() {
   if (!map || !map.isStyleLoaded()) return;
 
@@ -2581,9 +2658,9 @@ window.inicializarCamadaRotulosOficiais = function() {
         ],
         'text-letter-spacing': [
           'match', ['get', 'nivel'],
-          0, 0.16, // País bem espaçado (estilo atlas DK)
-          1, 0.10, // Estado / Província / Departamento
-          0.05     // Região nível 2
+          0, 0.16,
+          1, 0.10,
+          0.04
         ],
         'text-max-width': 8,
         'text-allow-overlap': false,
@@ -2594,8 +2671,8 @@ window.inicializarCamadaRotulosOficiais = function() {
         'text-color': [
           'match', ['get', 'nivel'],
           0, '#003da5', // País (Azul royal — igual à fronteira nacional)
-          1, '#86198f', // Nível 1: Estado / Província / Departamento (Roxo/Magenta — igual à fronteira estadual)
-          '#b45309'     // Nível 2: Região / Condado (Laranja ocre — igual à fronteira regional)
+          1, '#6b21a8', // Nível 1: Estado / Província / Região (Roxo escuro)
+          '#9333ea'     // Nível 2: Departamento / Sub-região (Roxo vivo — igual à fronteira fina)
         ],
         'text-halo-color': 'rgba(255, 255, 255, 0.94)',
         'text-halo-width': 1.8
