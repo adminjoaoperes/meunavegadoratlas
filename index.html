@@ -2513,6 +2513,30 @@ window.inicializarCamadaRotulosOficiais = function() {
   for (const lyr of styleLayers) {
     const id = lyr.id.toLowerCase();
     const srcLayer = (lyr['source-layer'] || '').toLowerCase();
+window.inicializarCamadaRotulosOficiais = function() {
+  if (!map || !map.isStyleLoaded()) return;
+
+  // 1. Copia a mesma fonte (letra) já validada pelas cidades do mapa
+  let fonteValida = ['Open Sans Bold', 'Noto Sans Bold'];
+  const styleLayers = map.getStyle().layers || [];
+
+  for (const lyr of styleLayers) {
+    if (
+      lyr.type === 'symbol' &&
+      lyr.layout &&
+      lyr.layout['text-field'] &&
+      Array.isArray(lyr.layout['text-font']) &&
+      lyr.layout['text-font'].length > 0
+    ) {
+      fonteValida = lyr.layout['text-font'];
+      break;
+    }
+  }
+
+  // 2. Esconde os nomes administrativos nativos do MapTiler para não duplicar
+  for (const lyr of styleLayers) {
+    const id = lyr.id.toLowerCase();
+    const srcLayer = (lyr['source-layer'] || '').toLowerCase();
     if (
       lyr.type === 'symbol' &&
       (srcLayer === 'place' || srcLayer === 'place_label' || srcLayer === 'administrative_label') &&
@@ -2522,18 +2546,18 @@ window.inicializarCamadaRotulosOficiais = function() {
     }
   }
 
-  // 2. Carrega o rotulos_admin.geojson com configurações leves para mobile
+  // 3. Carrega o arquivo sem margem extra (leve no celular e no PC)
   if (!map.getSource('rotulos-admin-src')) {
     map.addSource('rotulos-admin-src', {
       type: 'geojson',
-      data: './rotulos_admin.geojson?v=2',
-      buffer: 16,
-      tolerance: 0.5,
-      maxzoom: 11
+      data: './rotulos_admin.geojson?v=4',
+      buffer: 0,
+      tolerance: 0.75,
+      maxzoom: 10
     });
   }
 
-  // 3. Desenha os rótulos usando a fonte validada do próprio mapa
+  // 4. Desenha os rótulos em CAIXA ALTA com as cores das fronteiras DK
   if (!map.getLayer('rotulos-admin-texto')) {
     map.addLayer({
       id: 'rotulos-admin-texto',
@@ -2544,22 +2568,22 @@ window.inicializarCamadaRotulosOficiais = function() {
         'any',
         ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 2.0], ['<=', ['zoom'], 7.5]],
         ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 9.5]],
-        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.2], ['<=', ['zoom'], 11.5]]
+        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5], ['<=', ['zoom'], 11.5]]
       ],
       layout: {
         'text-field': ['upcase', ['get', 'nome']],
         'text-font': fonteValida,
         'text-size': [
           'interpolate', ['linear'], ['zoom'],
-          2.0, ['match', ['get', 'nivel'], 0, 11, 1, 9, 8],
-          6.0, ['match', ['get', 'nivel'], 0, 15, 1, 12.5, 10.5],
-          10.0, ['match', ['get', 'nivel'], 0, 17, 1, 14.5, 12.5]
+          2.0, ['match', ['get', 'nivel'], 0, 11.5, 1, 9.5, 8.5],
+          6.0, ['match', ['get', 'nivel'], 0, 15.5, 1, 12.5, 10.5],
+          10.0, ['match', ['get', 'nivel'], 0, 18, 1, 14.5, 12]
         ],
         'text-letter-spacing': [
           'match', ['get', 'nivel'],
-          0, 0.14,
-          1, 0.08,
-          0.04
+          0, 0.16, // País bem espaçado (estilo atlas DK)
+          1, 0.10, // Estado / Província / Departamento
+          0.05     // Região nível 2
         ],
         'text-max-width': 8,
         'text-allow-overlap': false,
@@ -2569,12 +2593,12 @@ window.inicializarCamadaRotulosOficiais = function() {
       paint: {
         'text-color': [
           'match', ['get', 'nivel'],
-          0, '#1e293b', // País
-          1, '#b91c1c', // Nível 1 (Departamentos do Paraguai, Estados, etc.)
-          '#b45309'     // Nível 2 (Regiões / Províncias de nível 2)
+          0, '#003da5', // País (Azul royal — igual à fronteira nacional)
+          1, '#86198f', // Nível 1: Estado / Província / Departamento (Roxo/Magenta — igual à fronteira estadual)
+          '#b45309'     // Nível 2: Região / Condado (Laranja ocre — igual à fronteira regional)
         ],
-        'text-halo-color': 'rgba(255, 255, 255, 0.92)',
-        'text-halo-width': 1.6
+        'text-halo-color': 'rgba(255, 255, 255, 0.94)',
+        'text-halo-width': 1.8
       }
     });
   }
