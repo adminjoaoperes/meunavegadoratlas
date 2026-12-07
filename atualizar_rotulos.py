@@ -12,7 +12,7 @@ URL_ALT_NAMES = "https://download.geonames.org/export/dump/alternateNamesV2.zip"
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 
 CODIGOS_PAIS = {"PCLI", "PCLD", "PCLIX", "PCLS", "TERR"}
-CODIGOS_ADMIN = {"ADM1", "ADM2", "ADM3"}
+CODIGOS_ADMIN = {"ADM1", "ADM2"}
 
 
 def baixar_com_retry(url, destino, tentativas=3):
@@ -24,7 +24,7 @@ def baixar_com_retry(url, destino, tentativas=3):
             )
             with urllib.request.urlopen(req, timeout=300) as resp, open(destino, "wb") as out:
                 while True:
-                    bloco = resp.read(1024 * 1024)  # 1 MB por vez
+                    bloco = resp.read(1024 * 1024)
                     if not bloco:
                         break
                     out.write(bloco)
@@ -74,7 +74,7 @@ def gerar_rotulos_geojson():
                         nome_orig = colunas[1]
                         nome_ascii = colunas[2] or nome_orig
                         lat = round(float(colunas[4]), 3)
-                        lng = round(float(colunas[5]), 5)
+                        lng = round(float(colunas[5]), 3)
                         populacao = int(colunas[14] or 0)
 
                         candidatos[gid] = {
@@ -87,9 +87,7 @@ def gerar_rotulos_geojson():
                             "pop": populacao,
                         }
 
-        # Remove o primeiro ZIP para liberar espaço em disco antes de baixar o segundo
         os.remove(zip_countries_path)
-
         baixar_com_retry(URL_ALT_NAMES, zip_alt_path)
 
         print(f"2/3 Filtrando traduções em português para {len(candidatos)} divisões...")
@@ -97,7 +95,6 @@ def gerar_rotulos_geojson():
         with zipfile.ZipFile(zip_alt_path) as zf:
             with zf.open("alternateNamesV2.txt") as f:
                 for linha_bytes in f:
-                    # Filtro ultra-rápido por bytes antes de decodificar a linha inteira
                     if b"\tpt\t" not in linha_bytes:
                         continue
 
@@ -133,15 +130,15 @@ def gerar_rotulos_geojson():
             s = contagem_sedes[pais_iso]
 
             if fcode in CODIGOS_PAIS:
-            nivel = 0
-        elif fcode == "ADM1":
-            nivel = 1
-        elif fcode == "ADM2":
-            if s["PPLA3"] < 5:
+                nivel = 0
+            elif fcode == "ADM1":
+                nivel = 1
+            elif fcode == "ADM2":
+                if s["PPLA3"] < 5:
+                    continue
+                nivel = 2
+            else:
                 continue
-            nivel = 2
-        else:
-            continue
 
             nome_final = melhor_pt[gid][1] if gid in melhor_pt else item["nome_ascii"]
             nome_final = limpar_nome_admin(nome_final)
