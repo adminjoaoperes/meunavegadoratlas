@@ -133,19 +133,15 @@ def gerar_rotulos_geojson():
             s = contagem_sedes[pais_iso]
 
             if fcode in CODIGOS_PAIS:
-                nivel = 0
-            elif fcode == "ADM1":
-                nivel = 1
-            elif fcode == "ADM2":
-                if s["PPLA3"] < 5:
-                    continue
-                nivel = 2
-            elif fcode == "ADM3":
-                if s["PPLA4"] < 5:
-                    continue
-                nivel = 3
-            else:
+            nivel = 0
+        elif fcode == "ADM1":
+            nivel = 1
+        elif fcode == "ADM2":
+            if s["PPLA3"] < 5:
                 continue
+            nivel = 2
+        else:
+            continue
 
             nome_final = melhor_pt[gid][1] if gid in melhor_pt else item["nome_ascii"]
             nome_final = limpar_nome_admin(nome_final)
