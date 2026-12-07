@@ -73,7 +73,7 @@ def gerar_rotulos_geojson():
                         gid = colunas[0]
                         nome_orig = colunas[1]
                         nome_ascii = colunas[2] or nome_orig
-                        lat = round(float(colunas[4]), 5)
+                        lat = round(float(colunas[4]), 3)
                         lng = round(float(colunas[5]), 5)
                         populacao = int(colunas[14] or 0)
 
