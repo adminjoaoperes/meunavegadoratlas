@@ -12,7 +12,15 @@ URL_ALT_NAMES = "https://download.geonames.org/export/dump/alternateNamesV2.zip"
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 
 CODIGOS_PAIS = {"PCLI", "PCLD", "PCLIX", "PCLS", "TERR"}
-CODIGOS_ADMIN = {"ADM1", "ADM2"}
+CODIGOS_ADMIN = {"ADM1", "ADM2", "ADM3"}
+
+# Países onde o ADM2 é macro-divisão intermediária e os distritos reais estão no ADM3
+PAISES_ADM3_DISTRITAL = {
+    "PK", "BD", "LK", "NP", "MM", "TH", "VN", "LA", "KH",
+    "PH", "MY", "UZ", "KZ", "KG", "TJ", "TM", "IR", "IQ",
+    "SY", "YE", "OM", "TZ", "KE", "UG", "ET", "GH", "NG",
+    "ZM", "ZW", "MZ", "MW", "MG", "PE", "BO", "PY", "EC", "CL"
+}
 
 
 def baixar_com_retry(url, destino, tentativas=3):
@@ -37,7 +45,10 @@ def baixar_com_retry(url, destino, tentativas=3):
 
 
 def limpar_nome_admin(nome):
-    return re.sub(r"\s+", " ", nome).strip()
+    nome = re.sub(r"\s+", " ", nome).strip()
+    nome = re.sub(r"^(Departamento|Distrito|Província|Provincia)\s+(de|del|do|da)\s+", "", nome, flags=re.IGNORECASE)
+    nome = re.sub(r"\s+(District|Division|Subdistrict|Tehsil|Taluka)$", "", nome, flags=re.IGNORECASE)
+    return nome.strip()
 
 
 def gerar_rotulos_geojson():
@@ -70,6 +81,10 @@ def gerar_rotulos_geojson():
                         continue
 
                     if feature_class == "A" and (feature_code in CODIGOS_PAIS or feature_code in CODIGOS_ADMIN):
+                        # Ignora ADM3 de países que não usam ADM3 como distrito principal para manter o arquivo leve
+                        if feature_code == "ADM3" and pais_iso not in PAISES_ADM3_DISTRITAL:
+                            continue
+
                         gid = colunas[0]
                         nome_orig = colunas[1]
                         nome_ascii = colunas[2] or nome_orig
@@ -134,9 +149,14 @@ def gerar_rotulos_geojson():
             elif fcode == "ADM1":
                 nivel = 1
             elif fcode == "ADM2":
-                if s["PPLA3"] < 5:
+                # Libera ADM2 se tiver sedes PPLA3 OU se o país usa ADM3 como distrito (ex: divisões do Paquistão)
+                if s["PPLA3"] < 5 and pais_iso not in PAISES_ADM3_DISTRITAL:
                     continue
                 nivel = 2
+            elif fcode == "ADM3":
+                if pais_iso not in PAISES_ADM3_DISTRITAL:
+                    continue
+                nivel = 3
             else:
                 continue
 
