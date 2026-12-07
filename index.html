@@ -2541,31 +2541,33 @@ window.inicializarCamadaRotulosOficiais = async function() {
       filter: [
         'any',
         ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 2.0], ['<=', ['zoom'], 8.5]],
-        ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 10.0]],
-        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5], ['<=', ['zoom'], 12.0]]
+        ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 10.5]],
+        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5], ['<=', ['zoom'], 13.5]],
+        ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.5], ['<=', ['zoom'], 15.0]]
       ],
       layout: {
         'text-field': ['get', 'nome'],
-        'text-font': ['Lato Regular'],
         'text-size': [
           'interpolate', ['linear'], ['zoom'],
-          2, ['match', ['get', 'nivel'], 0, 13, 1, 10, 9],
-          6, ['match', ['get', 'nivel'], 0, 17, 1, 13, 11],
-          10, ['match', ['get', 'nivel'], 0, 19, 1, 15, 12.5]
+          2,  ['match', ['get', 'nivel'], 0, 14, 1, 10.5, 2, 9, 8.5],
+          6,  ['match', ['get', 'nivel'], 0, 18, 1, 13.5, 2, 11.5, 10],
+          10, ['match', ['get', 'nivel'], 0, 20, 1, 16, 2, 13.5, 11.5],
+          13, ['match', ['get', 'nivel'], 0, 22, 1, 17, 2, 14.5, 12.5]
         ],
-        'text-letter-spacing': ['match', ['get', 'nivel'], 0, 0.16, 1, 0.09, 0.04],
+        'text-letter-spacing': ['match', ['get', 'nivel'], 0, 0.14, 1, 0.08, 2, 0.05, 0.03],
         'text-allow-overlap': false,
         'symbol-sort-key': ['get', 'nivel']
       },
       paint: {
         'text-color': [
           'match', ['get', 'nivel'],
-          0, '#003da5', // País (Azul royal DK)
-          1, '#6b21a8', // Estado/Província/Departamento (Roxo escuro DK)
-          '#9333ea'     // Região nível 2 (Roxo vivo DK)
+          0, '#3646c4', // PAÍS
+          1, '#9c3da8', // ESTADO OU PROVÍNCIA
+          2, '#f218ff', // REGIÃO DE NÍVEL 2
+          '#f77dff'     // REGIÃO DE NÍVEL 3
         ],
-        'text-halo-color': 'rgba(255, 255, 255, 0.94)',
-        'text-halo-width': 1.8
+        'text-halo-color': 'rgba(255, 255, 255, 0.95)',
+        'text-halo-width': 1.9
       }
     });
   }
