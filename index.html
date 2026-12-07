@@ -2492,6 +2492,91 @@ window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
     if (visivel) map.moveLayer('capitais-oficiais-ponto');
   }
 };
+
+// ============================================================================
+// CAMADA OFICIAL DE RÓTULOS ADMINISTRATIVOS (NÍVEIS 0, 1, 2 E 3 EM PORTUGUÊS)
+// ============================================================================
+window.inicializarCamadaRotulosOficiais = function() {
+  if (!map || !map.isStyleLoaded()) return;
+
+  // 1. Esconde os nomes administrativos nativos do MapTiler para não duplicar
+  const styleLayers = map.getStyle().layers || [];
+  for (const lyr of styleLayers) {
+    const id = lyr.id.toLowerCase();
+    const srcLayer = (lyr['source-layer'] || '').toLowerCase();
+    if (
+      lyr.type === 'symbol' &&
+      (srcLayer === 'place' || srcLayer === 'place_label' || srcLayer === 'administrative_label') &&
+      (id.includes('country') || id.includes('state') || id.includes('province') || id.includes('region') || id.includes('admin'))
+    ) {
+      map.setLayoutProperty(lyr.id, 'visibility', 'none');
+    }
+  }
+
+  // 2. Carrega o arquivo rotulos_admin.geojson gerado pelo GitHub Actions
+  if (!map.getSource('rotulos-admin-src')) {
+    map.addSource('rotulos-admin-src', {
+      type: 'geojson',
+      data: './rotulos_admin.geojson?v=1',
+      buffer: 64,
+      tolerance: 0.375
+    });
+  }
+
+  // 3. Desenha os textos com cores e tamanhos por nível hierárquico
+  if (!map.getLayer('rotulos-admin-texto')) {
+    map.addLayer({
+      id: 'rotulos-admin-texto',
+      type: 'symbol',
+      source: 'rotulos-admin-src',
+      minzoom: 2,
+      filter: [
+        'any',
+        ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 2.0], ['<=', ['zoom'], 7.5]],
+        ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 9.5]],
+        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.2], ['<=', ['zoom'], 11.5]],
+        ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.2]]
+      ],
+      layout: {
+        'text-field': ['upcase', ['get', 'nome']],
+        'text-font': ['Noto Sans Bold'],
+        'text-size': [
+          'interpolate', ['linear'], ['zoom'],
+          2.0, ['match', ['get', 'nivel'], 0, 11, 1, 9, 2, 8, 7],
+          6.0, ['match', ['get', 'nivel'], 0, 15, 1, 12.5, 2, 10.5, 9],
+          10.0, ['match', ['get', 'nivel'], 0, 17, 1, 14.5, 2, 12.5, 10.5]
+        ],
+        'text-letter-spacing': [
+          'match', ['get', 'nivel'],
+          0, 0.14,
+          1, 0.08,
+          0.04
+        ],
+        'text-max-width': 8,
+        'text-allow-overlap': false,
+        'text-padding': 6,
+        'symbol-sort-key': ['get', 'nivel']
+      },
+      paint: {
+        'text-color': [
+          'match', ['get', 'nivel'],
+          0, '#1e293b', // País (Grafite/Azul escuro)
+          1, '#b91c1c', // Nível 1 (Vermelho escuro)
+          2, '#b45309', // Nível 2 (Laranja escuro/Ocre)
+          '#65a30d'     // Nível 3 (Oliva/Amarelo escuro)
+        ],
+        'text-halo-color': 'rgba(255, 255, 255, 0.92)',
+        'text-halo-width': 1.6
+      }
+    });
+  }
+};
+
+window.alternarVisibilidadeRotulosOficiais = function(visivel) {
+  if (map && map.getLayer('rotulos-admin-texto')) {
+    map.setLayoutProperty('rotulos-admin-texto', 'visibility', visivel ? 'visible' : 'none');
+  }
+};
     
     map.on('load', () => {
       map.setProjection({ type: 'globe' });
