@@ -1,10 +1,9 @@
-name: Atualizar Capitais Administrativas
+name: Atualizar Capitais e Rótulos Administrativos
 
 on:
   schedule:
-    # Roda automaticamente toda segunda-feira às 03:00 UTC
     - cron: '0 3 * * 1'
-  workflow_dispatch: # Permite rodar manualmente com 1 clique na aba Actions
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -21,15 +20,17 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Gerar capitais.geojson atualizado
-        run: python atualizar_capitais.py
+      - name: Gerar capitais e rótulos administrativos atualizados
+        run: |
+          python atualizar_capitais.py
+          python atualizar_rotulos.py
 
       - name: Publicar atualização se houver mudanças geográficas
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add capitais.geojson
+          git add capitais.geojson rotulos_admin.geojson
           if ! git diff --staged --quiet; then
-            git commit -m "chore(dados): atualiza capitais administrativas globais"
+            git commit -m "chore(dados): atualiza capitais e rótulos administrativos globais"
             git push
           fi
