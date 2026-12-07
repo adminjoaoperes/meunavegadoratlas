@@ -2590,14 +2590,22 @@ window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
 // ============================================================================
 // CAMADA OFICIAL DE RÓTULOS ADMINISTRATIVOS (NÍVEIS 0, 1 E 2 - ESTILO DK)
 // ============================================================================
-
 window.inicializarCamadaRotulosOficiais = async function() {
   if (!map || !map.isStyleLoaded()) return;
+
+  // Cria uma etiqueta discreta de diagnóstico no canto inferior direito (acima da bússola)
+  let debugBox = document.getElementById('debug-rotulos');
+  if (!debugBox) {
+    debugBox = document.createElement('div');
+    debugBox.id = 'debug-rotulos';
+    debugBox.style.cssText = 'position:fixed;bottom:95px;left:12px;z-index:9999;background:#1e293b;color:#fff;font-size:11px;padding:4px 8px;border-radius:6px;opacity:0.9;';
+    document.body.appendChild(debugBox);
+  }
+  debugBox.textContent = 'Rótulos: carregando...';
 
   const layers = map.getStyle().layers || [];
   let fonteDoMapa = null;
 
-  // 1. Pega a primeira fonte de texto válida (com break!) e esconde os rótulos antigos
   for (const lyr of layers) {
     if (
       !fonteDoMapa &&
@@ -2621,21 +2629,25 @@ window.inicializarCamadaRotulosOficiais = async function() {
     }
   }
 
-  if (!fonteDoMapa) {
-    fonteDoMapa = ['Noto Sans Regular', 'Open Sans Regular'];
-  }
+  if (!fonteDoMapa) fonteDoMapa = ['Noto Sans Regular'];
 
-  // 2. Carrega os nomes do arquivo (com fallback seguro)
   let dados;
   try {
-    const resp = await fetch('./rotulos_admin.geojson?v=7');
-    if (!resp.ok) return;
+    const resp = await fetch('./rotulos_admin.geojson?v=' + Date.now());
+    if (!resp.ok) {
+      debugBox.textContent = 'Erro HTTP: ' + resp.status;
+      return;
+    }
     dados = await resp.json();
   } catch (e) {
+    debugBox.textContent = 'Erro Fetch/JSON: ' + e.message;
     return;
   }
 
-  if (!dados || !Array.isArray(dados.features)) return;
+  if (!dados || !Array.isArray(dados.features)) {
+    debugBox.textContent = 'JSON inválido';
+    return;
+  }
 
   for (let i = 0; i < dados.features.length; i++) {
     const props = dados.features[i].properties;
@@ -2644,54 +2656,61 @@ window.inicializarCamadaRotulosOficiais = async function() {
     }
   }
 
-  // 3. Adiciona fonte e camada apenas se ainda não existirem
-  if (!map.getSource('rotulos-admin-src')) {
-    map.addSource('rotulos-admin-src', {
-      type: 'geojson',
-      data: dados,
-      buffer: 0,
-      tolerance: 0.75
-    });
-  } else {
-    map.getSource('rotulos-admin-src').setData(dados);
-  }
+  try {
+    if (!map.getSource('rotulos-admin-src')) {
+      map.addSource('rotulos-admin-src', {
+        type: 'geojson',
+        data: dados,
+        buffer: 0,
+        tolerance: 0.75
+      });
+    } else {
+      map.getSource('rotulos-admin-src').setData(dados);
+    }
 
-  if (!map.getLayer('rotulos-admin-texto')) {
-    map.addLayer({
-      id: 'rotulos-admin-texto',
-      type: 'symbol',
-      source: 'rotulos-admin-src',
-      minzoom: 2,
-      filter: [
-        'any',
-        ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 2.0], ['<=', ['zoom'], 7.5]],
-        ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 9.5]],
-        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5], ['<=', ['zoom'], 11.5]]
-      ],
-      layout: {
-        'text-field': ['get', 'nome'],
-        'text-font': fonteDoMapa,
-        'text-size': [
-          'interpolate', ['linear'], ['zoom'],
-          2, ['match', ['get', 'nivel'], 0, 12, 1, 10, 9],
-          6, ['match', ['get', 'nivel'], 0, 16, 1, 13, 11],
-          10, ['match', ['get', 'nivel'], 0, 18, 1, 15, 12.5]
+    if (!map.getLayer('rotulos-admin-texto')) {
+      map.addLayer({
+        id: 'rotulos-admin-texto',
+        type: 'symbol',
+        source: 'rotulos-admin-src',
+        minzoom: 2,
+        filter: [
+          'any',
+          ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 2.0], ['<=', ['zoom'], 7.5]],
+          ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 9.5]],
+          ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5], ['<=', ['zoom'], 11.5]]
         ],
-        'text-letter-spacing': ['match', ['get', 'nivel'], 0, 0.15, 1, 0.08, 0.04],
-        'text-allow-overlap': false,
-        'symbol-sort-key': ['get', 'nivel']
-      },
-      paint: {
-        'text-color': [
-          'match', ['get', 'nivel'],
-          0, '#003da5', // País (Azul royal — fronteira nacional DK)
-          1, '#6b21a8', // Estado/Província (Roxo escuro DK)
-          '#9333ea'     // Região nível 2 (Roxo vivo DK)
-        ],
-        'text-halo-color': 'rgba(255, 255, 255, 0.94)',
-        'text-halo-width': 1.8
-      }
-    });
+        layout: {
+          'text-field': ['get', 'nome'],
+          'text-font': fonteDoMapa,
+          'text-size': [
+            'interpolate', ['linear'], ['zoom'],
+            2, ['match', ['get', 'nivel'], 0, 12, 1, 10, 9],
+            6, ['match', ['get', 'nivel'], 0, 16, 1, 13, 11],
+            10, ['match', ['get', 'nivel'], 0, 18, 1, 15, 12.5]
+          ],
+          'text-letter-spacing': ['match', ['get', 'nivel'], 0, 0.15, 1, 0.08, 0.04],
+          'text-allow-overlap': true,
+          'symbol-sort-key': ['get', 'nivel']
+        },
+        paint: {
+          'text-color': [
+            'match', ['get', 'nivel'],
+            0, '#003da5',
+            1, '#6b21a8',
+            '#9333ea'
+          ],
+          'text-halo-color': 'rgba(255, 255, 255, 0.94)',
+          'text-halo-width': 1.8
+        }
+      });
+    }
+
+    // Garante que a camada fique no topo acima de todas as outras
+    map.moveLayer('rotulos-admin-texto');
+    debugBox.textContent = 'OK: ' + dados.features.length + ' rótulos | Fonte: ' + fonteDoMapa[0];
+  } catch (err) {
+    debugBox.textContent = 'Erro Layer: ' + err.message;
   }
 };
 
