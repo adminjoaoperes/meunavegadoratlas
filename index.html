@@ -2582,7 +2582,9 @@ window.alternarVisibilidadeRotulosOficiais = function(visivel) {
       map.setProjection({ type: 'globe' });
 
       window.inicializarCamadaCapitaisOficiais();
-      
+      window.inicializarCamadaCapitaisOficiais();
+      window.inicializarCamadaRotulosOficiais();
+    
       const layers = map.getStyle().layers;
       let camadaAgua;
       let firstSymbolId;
