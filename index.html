@@ -5865,79 +5865,94 @@ document.addEventListener('click', (ev) => {
     }
   }, 300);
 })();
-
+    
 <script>
 window.addEventListener('load', function() {
-  function estilizarRotulosOpenMapTilesDK() {
-    if (typeof map === 'undefined' || !map || !map.isStyleLoaded()) return;
+  let aplicando = false;
 
-    const layers = map.getStyle().layers || [];
+  function estilizarRotulosDK() {
+    if (aplicando || typeof map === 'undefined' || !map || !map.isStyleLoaded()) return;
+    aplicando = true;
 
-    for (const lyr of layers) {
-      if (lyr.type !== 'symbol') continue;
+    try {
+      const layers = map.getStyle().layers || [];
 
-      const id = lyr.id.toLowerCase();
-      const srcLayer = (lyr['source-layer'] || '').toLowerCase();
+      for (const lyr of layers) {
+        if (lyr.type !== 'symbol') continue;
 
-      // 1. PAÍSES (Nível 0) — Azul Royal DK, em caixa alta e sempre visível no modo Político
-      if (
-        (srcLayer === 'place' || srcLayer === 'place_label') &&
-        (id.includes('country') || id.includes('pais'))
-      ) {
-        map.setLayoutProperty(lyr.id, 'visibility', 'visible');
-        map.setLayoutProperty(lyr.id, 'text-field', ['upcase', ['coalesce', ['get', 'name:pt'], ['get', 'name']]]);
-        map.setLayoutProperty(lyr.id, 'text-letter-spacing', 0.16);
-        map.setPaintProperty(lyr.id, 'text-color', '#003da5');
-        map.setPaintProperty(lyr.id, 'text-halo-color', 'rgba(255, 255, 255, 0.94)');
-        map.setPaintProperty(lyr.id, 'text-halo-width', 1.8);
-      }
+        const id = lyr.id.toLowerCase();
+        const srcLayer = (lyr['source-layer'] || '').toLowerCase();
 
-      // 2. ESTADOS / PROVÍNCIAS / DEPARTAMENTOS (Nível 1) — Roxo Escuro DK, sem macrorregiões sem fronteira
-      else if (
-        (srcLayer === 'place' || srcLayer === 'place_label') &&
-        (id.includes('state') || id.includes('province'))
-      ) {
-        map.setLayoutProperty(lyr.id, 'visibility', 'visible');
-        map.setLayoutProperty(lyr.id, 'text-field', ['upcase', ['coalesce', ['get', 'name:pt'], ['get', 'name']]]);
-        map.setLayoutProperty(lyr.id, 'text-letter-spacing', 0.10);
-        // Filtra apenas estados/províncias reais (exclui macrorregiões como "Região Centro-Oeste")
-        map.setFilter(lyr.id, ['in', ['get', 'class'], ['literal', ['state', 'province']]]);
-        map.setPaintProperty(lyr.id, 'text-color', '#6b21a8');
-        map.setPaintProperty(lyr.id, 'text-halo-color', 'rgba(255, 255, 255, 0.94)');
-        map.setPaintProperty(lyr.id, 'text-halo-width', 1.8);
-      }
+        // 1. PAÍSES (Nível 0) — Azul Royal DK em caixa alta
+        if (
+          (srcLayer === 'place' || srcLayer === 'place_label') &&
+          (id.includes('country') || id.includes('pais'))
+        ) {
+          try {
+            map.setLayoutProperty(lyr.id, 'visibility', 'visible');
+            map.setLayoutProperty(lyr.id, 'text-field', ['upcase', ['coalesce', ['get', 'name:pt'], ['get', 'name']]]);
+            map.setLayoutProperty(lyr.id, 'text-letter-spacing', 0.16);
+            map.setPaintProperty(lyr.id, 'text-color', '#003da5');
+            map.setPaintProperty(lyr.id, 'text-halo-color', 'rgba(255, 255, 255, 0.94)');
+            map.setPaintProperty(lyr.id, 'text-halo-width', 1.8);
+          } catch (e) {}
+        }
 
-      // 3. SUBDIVISÕES DE NÍVEL 2 (Departamentos / Condados) — Roxo Vivo DK (mesma cor da linha fina)
-      else if (
-        (srcLayer === 'place' || srcLayer === 'place_label') &&
-        (id.includes('region') || id.includes('county') || id.includes('admin')) &&
-        !id.includes('continent')
-      ) {
-        // Esconde macrorregiões genéricas se a camada for só de região sem fronteira
-        if (id.includes('region') && !id.includes('sub') && !id.includes('admin')) {
-          map.setLayoutProperty(lyr.id, 'visibility', 'none');
-        } else {
-          map.setLayoutProperty(lyr.id, 'visibility', 'visible');
-          map.setLayoutProperty(lyr.id, 'text-field', ['upcase', ['coalesce', ['get', 'name:pt'], ['get', 'name']]]);
-          map.setLayoutProperty(lyr.id, 'text-letter-spacing', 0.04);
-          map.setPaintProperty(lyr.id, 'text-color', '#9333ea');
-          map.setPaintProperty(lyr.id, 'text-halo-color', 'rgba(255, 255, 255, 0.94)');
-          map.setPaintProperty(lyr.id, 'text-halo-width', 1.6);
+        // 2. ESTADOS / PROVÍNCIAS (Nível 1) — Roxo Escuro DK, sem macrorregiões sem fronteira
+        else if (
+          (srcLayer === 'place' || srcLayer === 'place_label') &&
+          (id.includes('state') || id.includes('province'))
+        ) {
+          try {
+            map.setLayoutProperty(lyr.id, 'visibility', 'visible');
+            map.setLayoutProperty(lyr.id, 'text-field', ['upcase', ['coalesce', ['get', 'name:pt'], ['get', 'name']]]);
+            map.setLayoutProperty(lyr.id, 'text-letter-spacing', 0.10);
+            map.setFilter(lyr.id, ['in', ['get', 'class'], ['literal', ['state', 'province']]]);
+            map.setPaintProperty(lyr.id, 'text-color', '#6b21a8');
+            map.setPaintProperty(lyr.id, 'text-halo-color', 'rgba(255, 255, 255, 0.94)');
+            map.setPaintProperty(lyr.id, 'text-halo-width', 1.8);
+          } catch (e) {}
+        }
+
+        // 3. SUBDIVISÕES DE NÍVEL 2 (Departamentos / Condados) — Roxo Vivo DK
+        else if (
+          (srcLayer === 'place' || srcLayer === 'place_label') &&
+          (id.includes('region') || id.includes('county') || id.includes('admin')) &&
+          !id.includes('continent')
+        ) {
+          try {
+            if (id.includes('region') && !id.includes('sub') && !id.includes('admin')) {
+              map.setLayoutProperty(lyr.id, 'visibility', 'none');
+            } else {
+              map.setLayoutProperty(lyr.id, 'visibility', 'visible');
+              map.setLayoutProperty(lyr.id, 'text-field', ['upcase', ['coalesce', ['get', 'name:pt'], ['get', 'name']]]);
+              map.setLayoutProperty(lyr.id, 'text-letter-spacing', 0.04);
+              map.setPaintProperty(lyr.id, 'text-color', '#9333ea');
+              map.setPaintProperty(lyr.id, 'text-halo-color', 'rgba(255, 255, 255, 0.94)');
+              map.setPaintProperty(lyr.id, 'text-halo-width', 1.6);
+            }
+          } catch (e) {}
         }
       }
+    } finally {
+      setTimeout(() => { aplicando = false; }, 400);
     }
   }
-
-  // Roda logo ao carregar o mapa e sempre que trocar de modo (Político, Relevo, Clima)
+  
+  // Espera o mapa existir e aplica sem loop infinito
   const iniciar = setInterval(function() {
     if (typeof map !== 'undefined' && map && map.isStyleLoaded()) {
       clearInterval(iniciar);
-      estilizarRotulosOpenMapTilesDK();
-      map.on('idle', estilizarRotulosOpenMapTilesDK);
+      estilizarRotulosDK();
+      document.addEventListener('click', function(ev) {
+        if (ev.target && ev.target.closest('button')) {
+          setTimeout(estilizarRotulosDK, 350);
+        }
+      });
     }
-  }, 300);
+  }, 400);
 });
-  </script>
+</script>
     <button id="btn-mostrar-info-regiao" type="button" style="
   display: none;
   position: fixed;
