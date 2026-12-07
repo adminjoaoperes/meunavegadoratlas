@@ -2498,27 +2498,9 @@ window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
 window.inicializarCamadaRotulosOficiais = async function() {
   if (!map) return;
 
-  const layers = map.getStyle().layers || [];
-  let fonteDoMapa = null;
-
-  for (const lyr of layers) {
-    if (
-      !fonteDoMapa &&
-      lyr.type === 'symbol' &&
-      lyr.layout &&
-      Array.isArray(lyr.layout['text-font']) &&
-      lyr.layout['text-font'].length > 0 &&
-      typeof lyr.layout['text-font'][0] === 'string'
-    ) {
-      fonteDoMapa = lyr.layout['text-font'];
-    }
-  }
-
-  if (!fonteDoMapa) fonteDoMapa = ['Noto Sans Regular'];
-
   let dados;
   try {
-    const resp = await fetch('./rotulos_admin.geojson?v=10');
+    const resp = await fetch('./rotulos_admin.geojson?v=' + Date.now());
     if (!resp.ok) return;
     dados = await resp.json();
   } catch (e) {
@@ -2543,8 +2525,8 @@ window.inicializarCamadaRotulosOficiais = async function() {
     map.addSource('rotulos-admin-src', {
       type: 'geojson',
       data: dados,
-      buffer: 0,
-      tolerance: 0.75
+      buffer: 64,
+      tolerance: 0.375
     });
   } else {
     map.getSource('rotulos-admin-src').setData(dados);
@@ -2564,7 +2546,7 @@ window.inicializarCamadaRotulosOficiais = async function() {
       ],
       layout: {
         'text-field': ['get', 'nome'],
-        'text-font': fonteDoMapa,
+        'text-font': ['Lato Regular'],
         'text-size': [
           'interpolate', ['linear'], ['zoom'],
           2, ['match', ['get', 'nivel'], 0, 13, 1, 10, 9],
@@ -2588,7 +2570,16 @@ window.inicializarCamadaRotulosOficiais = async function() {
     });
   }
 
-  map.moveLayer('rotulos-admin-texto');
+  // Garante que a camada fique sempre visível no topo acima das fronteiras
+  const elevarRotulos = () => {
+    if (map.getLayer('rotulos-admin-texto')) {
+      map.setLayoutProperty('rotulos-admin-texto', 'visibility', 'visible');
+      map.moveLayer('rotulos-admin-texto');
+    }
+  };
+
+  elevarRotulos();
+  setTimeout(elevarRotulos, 800);
 };
 
 window.alternarVisibilidadeRotulosOficiais = function(visivel) {
