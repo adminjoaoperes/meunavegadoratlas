@@ -170,10 +170,15 @@ def gerar_geojson():
             chave_divisao = (2, pais_iso, adm1, adm2) if adm2 else (2, pais_iso, gid)
 
         elif fcode == "PPLA3":
-            if eh_micro_entidade or modo != "PULA_ADM2_USA_ADM3" or pop < 5000:
-                continue
-            nivel, tipo = 2, "Capital Regional de nível 2"
-            chave_divisao = (2, pais_iso, adm1, adm2, adm3) if adm3 else (2, pais_iso, gid)
+         if eh_micro_entidade or pop < 5000:
+             continue
+         if modo == "PULA_ADM2_USA_ADM3":
+             nivel, tipo = 2, "Capital Regional de nível 2"
+         elif modo == "USA_ADM2" and (c["ADM4"] >= 50 or contagem_sedes[pais_iso]["PPLA4"] >= 5):
+             nivel, tipo = 3, "Capital Regional de nível 3"
+         else:
+             continue
+         chave_divisao = (nivel, pais_iso, adm1, adm2, adm3) if adm3 else (nivel, pais_iso, gid)
 
         else:
             continue
