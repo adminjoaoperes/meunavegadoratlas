@@ -2532,53 +2532,52 @@ window.inicializarCamadaRotulosOficiais = async function() {
     map.getSource('rotulos-admin-src').setData(dados);
   }
 
-  if (!map.getLayer('rotulos-admin-texto')) {
-    map.addLayer({
-      id: 'rotulos-admin-texto',
-      type: 'symbol',
-      source: 'rotulos-admin-src',
-      minzoom: 3,
-      filter: [
-        'any',
-        ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.0], ['<=', ['zoom'], 8.5]],
-        ['all', ['==', ['get', 'nivel'], 4], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 10.5]],
-        ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 10.5]],
-        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.0], ['<=', ['zoom'], 14.5]],
-        ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.5], ['<=', ['zoom'], 15.0]],
-        ['all', ['==', ['get', 'nivel'], 5], ['>=', ['zoom'], 9.5], ['<=', ['zoom'], 16.5]]
-      ],
-      layout: {
-        'text-field': ['get', 'nome'],
-        'text-size': [
-          'interpolate', ['linear'], ['zoom'],
-          3,  ['match', ['get', 'nivel'], 0, 14, 1, 10.5, 2, 9, 8.5],
-          6,  ['match', ['get', 'nivel'], 0, 18, 1, 13.5, 2, 11.5, 10],
-          10, ['match', ['get', 'nivel'], 0, 20, 1, 16, 2, 13.5, 11.5],
-          13, ['match', ['get', 'nivel'], 0, 22, 1, 17, 2, 14.5, 12.5]
+    if (!map.getLayer('rotulos-admin-texto')) {
+      map.addLayer({
+        id: 'rotulos-admin-texto',
+        type: 'symbol',
+        source: 'rotulos-admin-src',
+        minzoom: 3,
+        filter: [
+          'any',
+          ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.0], ['<=', ['zoom'], 8.5]],
+          ['all', ['==', ['get', 'nivel'], 4], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 10.5]],
+          ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 10.5]],
+          ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.0], ['<=', ['zoom'], 14.5]],
+          ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.5], ['<=', ['zoom'], 15.0]]
         ],
-        'text-ignore-placement': false,
-        'text-letter-spacing': ['match', ['get', 'nivel'], 0, 0.14, 1, 0.08, 2, 0.05, 0.03],
-        'text-variable-anchor': ['top', 'top-right', 'top-left', 'bottom', 'right', 'left', 'center'],
-        'text-radial-offset': ['match', ['get', 'nivel'], 0, 0, 1, 0.6, 2, 2.8, 0.8],
-        'text-padding': 2,
-        'text-justify': 'auto',
-        'text-allow-overlap': false,
-        'symbol-sort-key': ['match', ['get', 'nivel'], 0, 0, 4, 1, 1, 2, 2, 3, 4]
-      },
-      paint: {
-        'text-color': [
-          'match', ['get', 'nivel'],
-          0, '#3646c4', // PAÍS SOBERANO
-          4, '#0f766e', // REGIÃO ESPECIAL / TERRITÓRIO AUTÔNOMO (Hong Kong, Macau, Groenlândia, etc.)
-          1, '#9c3da8', // ESTADO OU PROVÍNCIA
-          2, '#f218ff', // REGIÃO DE NÍVEL 2
-          '#f77dff'     // REGIÃO DE NÍVEL 3
-        ],
-        'text-halo-color': 'rgba(255, 255, 255, 0.95)',
-        'text-halo-width': 1.9
-      }
-    });
-  }
+        layout: {
+          'text-field': ['get', 'nome'],
+          'text-size': [
+            'interpolate', ['linear'], ['zoom'],
+            3, ['match', ['get', 'nivel'], 0, 14, 1, 10.5, 2, 9, 8.5],
+            6, ['match', ['get', 'nivel'], 0, 18, 1, 13.5, 2, 11.5, 10],
+            10, ['match', ['get', 'nivel'], 0, 20, 1, 16, 2, 13.5, 11.5],
+            13, ['match', ['get', 'nivel'], 0, 22, 1, 17, 2, 14.5, 12.5]
+          ],
+          'text-letter-spacing': ['match', ['get', 'nivel'], 0, 0.14, 1, 0.08, 2, 0.05, 0.03],
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right', 'center'],
+          'text-radial-offset': ['match', ['get', 'nivel'], 0, 0, 1, 0.6, 2, 1.2, 0.8],
+          'text-padding': 2,
+          'text-justify': 'auto',
+          'text-allow-overlap': false,
+          'text-ignore-placement': false,
+          'symbol-sort-key': ['get', 'nivel']
+        },
+        paint: {
+          'text-color': [
+            'match', ['get', 'nivel'],
+            0, '#3646c4',
+            4, '#0f766e',
+            1, '#9c3da8',
+            2, '#f218ff',
+            '#f77dff'
+          ],
+          'text-halo-color': 'rgba(255, 255, 255, 0.95)',
+          'text-halo-width': 1.8
+        }
+      });
+    }
 
   // Garante que a camada fique sempre visível no topo acima das fronteiras
   const elevarRotulos = () => {
