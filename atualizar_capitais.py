@@ -37,9 +37,9 @@ def distancia_km(lat1, lon1, lat2, lon2):
     return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def existe_capital_proxima(features, lat, lng, nivel, raio_km=75.0):
+def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=45.0):
     for f in features:
-        if f["properties"]["nivel"] == nivel:
+        if f["properties"]["pais"] == pais_iso and f["properties"]["nivel"] == nivel:
             flon, flat = f["geometry"]["coordinates"]
             if distancia_km(lat, lng, flat, flon) < raio_km:
                 return True
@@ -49,7 +49,6 @@ def existe_capital_proxima(features, lat, lng, nivel, raio_km=75.0):
 def consultar_wikidata_capitais_adm1(isos_faltantes):
     """
     Consulta rápida e direcionada ao Wikidata apenas para os países com ADM1 sem capital no GeoNames.
-    Evita P31/P279* recursivo para nunca estourar o timeout de 60s do SPARQL.
     """
     if not isos_faltantes:
         return []
@@ -158,10 +157,10 @@ def gerar_geojson():
                             pop,
                         ))
 
-    # Mapeia quais províncias (pais_iso, adm1) possuem pelo menos uma PPLA cujo nome NÃO é idêntico ao da província
+    # Mapeia províncias que possuem pelo menos uma PPLA com nome diferente da própria província
     adm1_tem_ppla_distinta = set()
     for item in cidades_brutas:
-        if item[5] == "PPLA" and item[7] and item[10] > 0:
+        if item[5] == "PPLA" and item[7]:
             pais_iso, adm1 = item[6], item[7]
             nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave.get((pais_iso, adm1), ("", ""))
             if normalizar_nome(item[2] or item[1]) != normalizar_nome(nome_adm1_ascii or nome_adm1_orig):
@@ -240,8 +239,6 @@ def gerar_geojson():
             else:
                 if pais_iso in pplc_por_pais and pplc_por_pais[pais_iso][7] == adm1:
                     continue
-                if pop == 0:
-                    continue
 
                 nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave.get((pais_iso, adm1), ("", ""))
                 nm_cid_norm = normalizar_nome(nome_ascii or nome)
@@ -285,7 +282,7 @@ def gerar_geojson():
 
         if chave_divisao in vistas_divisao:
             continue
-        if nivel == 1 and existe_capital_proxima(features, lat, lng, 1, 75.0):
+        if nivel == 1 and existe_capital_proxima(features, pais_iso, lat, lng, 1, 45.0):
             continue
 
         vistas_gid.add(gid)
@@ -306,8 +303,7 @@ def gerar_geojson():
     # 2ª Passada (Fallback GeoNames): ADM1 que ficou sem PPLA
     cidades_por_pop = sorted(cidades, key=lambda x: -x[10])
 
-    # 2A (Prioritário): Busca cidade homônima da província/estado DENTRO do mesmo admin1_code (ex: Bordj Badji Mokhtar)
-    # Exigir item[7] == adm1 impede que centroides antigos com código adm1 obsoleto (ex: RD Congo) sejam capturados!
+    # 2A (Prioritário): Busca cidade homônima dentro do mesmo admin1_code (ex: Bordj Badji Mokhtar)
     cidades_por_nome_e_adm1 = {}
     for item in cidades_por_pop:
         chave_nm = (item[6], item[7], normalizar_nome(item[2] or item[1]))
@@ -327,7 +323,7 @@ def gerar_geojson():
         chave_nm = (pais_iso, adm1, nm_adm1_norm)
         if chave_nm in cidades_por_nome_e_adm1:
             gid, nome, _, lat, lng, _, _, _, _, _, pop = cidades_por_nome_e_adm1[chave_nm]
-            if gid not in vistas_gid and not existe_capital_proxima(features, lat, lng, 1, 75.0):
+            if gid not in vistas_gid and not existe_capital_proxima(features, pais_iso, lat, lng, 1, 45.0):
                 adm1_com_capital.add((pais_iso, adm1))
                 if nm_adm1_norm:
                     adm1_nome_com_capital.add((pais_iso, nm_adm1_norm))
@@ -363,7 +359,7 @@ def gerar_geojson():
         eh_micro_entidade = (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
         if eh_micro_entidade:
             continue
-        if existe_capital_proxima(features, lat, lng, 1, 75.0):
+        if existe_capital_proxima(features, pais_iso, lat, lng, 1, 45.0):
             continue
 
         adm1_com_capital.add((pais_iso, adm1))
@@ -384,7 +380,7 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 3ª Passada (Fonte Complementar Web - Wikidata): preenche APENAS ADM1 recentes que ficaram sem capital
+    # 3ª Passada (Fonte Complementar Web - Wikidata): preenche ADM1 recentes que ficaram sem capital
     faltantes_adm1 = {}
     isos_faltantes = set()
     for (pais_iso, adm1), (nome_adm1_orig, nome_adm1_ascii) in nomes_adm1_por_chave.items():
@@ -411,7 +407,7 @@ def gerar_geojson():
             if (pais_iso, adm1) in adm1_com_capital or chave_norm in adm1_nome_com_capital:
                 continue
 
-            if existe_capital_proxima(features, lat, lng, 1, 75.0):
+            if existe_capital_proxima(features, pais_iso, lat, lng, 1, 45.0):
                 continue
 
             adm1_com_capital.add((pais_iso, adm1))
