@@ -211,11 +211,17 @@ def gerar_rotulos_geojson():
                     continue
                 nivel = 2
             elif fcode == "ADM3":
-                if eh_territorio_especial or modo != "PULA_ADM2_USA_ADM3":
-                    continue
-                if item["pop"] > 0 and item["pop"] < 5000:
-                    continue
-                nivel = 2
+             if eh_territorio_especial:
+                 continue
+             if modo == "PULA_ADM2_USA_ADM3":
+                 if item["pop"] > 0 and item["pop"] < 5000:
+                     continue
+                 nivel = 2
+             elif modo == "USA_ADM2" and (c["ADM4"] >= 50 or contagem_sedes[pais_iso]["PPLA4"] >= 5):
+                 # Subdivisão regional real de 3º nível (ex: Arrondissements da França) acima das comunas (ADM4)
+                 nivel = 3
+             else:
+                 continue
             else:
                 continue
 
