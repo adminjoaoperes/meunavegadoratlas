@@ -13,14 +13,12 @@ ARQUIVO_SAIDA = "capitais.geojson"
 
 
 def normalizar_nome(texto):
-    # Remove prefixos administrativos no início
     texto = re.sub(
         r"^(Wilaya|Provincia|Província|Estado|Región|Region|Prefecture|Oblast|Distrito|Département|Department)\s+(de|del|do|da|of|d')?\s*",
         "",
         texto,
         flags=re.IGNORECASE,
     )
-    # Remove sufixos administrativos no final (ex: "Moxico Leste Province" -> "Moxico Leste")
     texto = re.sub(
         r"\s+(Province|Província|Provincia|State|Estado|Region|Região|Región|Prefecture|Oblast|District|Distrito|Department)$",
         "",
@@ -29,13 +27,6 @@ def normalizar_nome(texto):
     )
     return re.sub(r"[^a-z0-9]", "", texto.lower())
 
-def distancia_km(lat1, lon1, lat2, lon2):
-    r = 6371.0
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 def distancia_km(lat1, lon1, lat2, lon2):
     r = 6371.0
@@ -46,24 +37,21 @@ def distancia_km(lat1, lon1, lat2, lon2):
     return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def existe_capital_proxima(features, lat, lng, nivel, raio_km=80.0):
+def existe_capital_proxima(features, lat, lng, nivel, raio_km=60.0):
     for f in features:
         if f["properties"]["nivel"] == nivel:
             flon, flat = f["geometry"]["coordinates"]
             if distancia_km(lat, lng, flat, flon) < raio_km:
                 return True
     return False
-    
+
+
 def consultar_wikidata_capitais_adm1():
-    """
-    Consulta global e padronizada no Wikidata: exige que ?admin seja subdivisão de 1º nível (Q10864048)
-    e que ?cap seja um assentamento humano real (Q486972), evitando centroides ou províncias extintas.
-    """
     query = """
     SELECT DISTINCT ?iso ?adminLabel ?capLabel ?coord WHERE {
       ?country wdt:P297 ?iso .
       { ?country wdt:P150 ?admin . } UNION { ?admin wdt:P131 ?country . }
-      ?admin wdt:P300 ?iso3166_2 .
+      ?admin wdt:P31/wdt:P279* wd:Q10864048 .
       FILTER NOT EXISTS { ?admin wdt:P576 ?dissolved . }
       ?admin wdt:P36 ?cap .
       ?cap wdt:P31/wdt:P279* wd:Q486972 .
@@ -98,6 +86,7 @@ def consultar_wikidata_capitais_adm1():
     except Exception as e:
         print(f"Aviso: falha ao consultar Wikidata ({e}). Seguindo apenas com GeoNames.")
     return resultados
+
 
 def gerar_geojson():
     print("Baixando base completa do GeoNames (allCountries)...")
@@ -162,7 +151,15 @@ def gerar_geojson():
                             pop,
                         ))
 
-    # Filtra cidades relevantes: sedes políticas, cidades >= 3000 hab, ou cidades homônimas de um ADM1
+    # Mapeia quais províncias (pais_iso, adm1) possuem pelo menos uma PPLA cujo nome NÃO é idêntico ao da província
+    adm1_tem_ppla_distinta = set()
+    for item in cidades_brutas:
+        if item[5] == "PPLA" and item[7] and item[10] > 0:
+            pais_iso, adm1 = item[6], item[7]
+            nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave.get((pais_iso, adm1), ("", ""))
+            if normalizar_nome(item[2] or item[1]) != normalizar_nome(nome_adm1_ascii or nome_adm1_orig):
+                adm1_tem_ppla_distinta.add((pais_iso, adm1))
+
     cidades = []
     for item in cidades_brutas:
         fcode, pais_iso, pop = item[5], item[6], item[10]
@@ -174,7 +171,6 @@ def gerar_geojson():
         ):
             cidades.append(item)
 
-    # Sincroniza a estrutura política com atualizar_rotulos.py
     estrutura_pais = {}
     for pais_iso, c in contagem_admin.items():
         s = contagem_sedes[pais_iso]
@@ -201,13 +197,14 @@ def gerar_geojson():
     vistas_gid = set()
     vistas_divisao = set()
     adm1_com_capital = set()
+    adm1_nome_com_capital = set()
 
     pplc_por_pais = {}
     for item in cidades:
         if item[5] == "PPLC" and item[6] not in pplc_por_pais:
             pplc_por_pais[item[6]] = item
 
-    # 1ª Passada: Capitais Nacionais, de Nível 1 e de Nível 2
+    # 1ª Passada: Capitais Nacionais, de Nível 1, de Nível 2 e de Nível 3
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades:
         if gid in vistas_gid:
             continue
@@ -223,6 +220,8 @@ def gerar_geojson():
             chave_divisao = (0, pais_iso)
             if adm1:
                 adm1_com_capital.add((pais_iso, adm1))
+                n_orig, n_asc = nomes_adm1_por_chave.get((pais_iso, adm1), ("", ""))
+                adm1_nome_com_capital.add((pais_iso, normalizar_nome(n_asc or n_orig)))
 
         elif fcode == "PPLA":
             if eh_micro_entidade:
@@ -234,44 +233,53 @@ def gerar_geojson():
             else:
                 if pais_iso in pplc_por_pais and pplc_por_pais[pais_iso][7] == adm1:
                     continue
-                nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave.get((pais_iso, adm1), ("", ""))
-                # Ignora registros administrativos fantasmas/antigos sem população cadastrada (ex: Katanga antiga na RDC)
                 if pop == 0:
                     continue
-                if nome_ascii.lower() == nome_adm1_ascii.lower() and pop < 50000 and pais_iso in pplc_por_pais:
+
+                nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave.get((pais_iso, adm1), ("", ""))
+                nm_cid_norm = normalizar_nome(nome_ascii or nome)
+                nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
+
+                # Descarta ponto centroide homônimo da província (ex: Sankuru/Haut-Lomami) se existir cidade real PPLA
+                if nm_cid_norm == nm_adm1_norm and (pais_iso, adm1) in adm1_tem_ppla_distinta:
+                    continue
+                if nm_cid_norm == nm_adm1_norm and pop < 50000 and pais_iso in pplc_por_pais:
+                    continue
+                if nm_adm1_norm and (pais_iso, nm_adm1_norm) in adm1_nome_com_capital:
                     continue
 
                 nivel, tipo = 1, "Capital de Estado / Província / Região de nível 1"
                 chave_divisao = (1, pais_iso, adm1) if adm1 else (1, pais_iso, gid)
                 if adm1:
                     adm1_com_capital.add((pais_iso, adm1))
+                    if nm_adm1_norm:
+                        adm1_nome_com_capital.add((pais_iso, nm_adm1_norm))
 
         elif fcode == "PPLA2":
             if eh_micro_entidade or modo != "USA_ADM2" or pop < 5000:
                 continue
-            # Evita ponto laranja de Nível 2 duplicado no centroide de uma província ADM1 homônima (ex: Lualaba)
             if (pais_iso, normalizar_nome(nome_ascii or nome)) in nomes_adm1_normalizados:
                 continue
             nivel, tipo = 2, "Capital Regional de nível 2"
             chave_divisao = (2, pais_iso, adm1, adm2) if adm2 else (2, pais_iso, gid)
 
         elif fcode == "PPLA3":
-         if eh_micro_entidade or pop < 5000:
-             continue
-         if modo == "PULA_ADM2_USA_ADM3":
-             nivel, tipo = 2, "Capital Regional de nível 2"
-         elif modo == "USA_ADM2" and (c["ADM4"] >= 50 or contagem_sedes[pais_iso]["PPLA4"] >= 5):
-             nivel, tipo = 3, "Capital Regional de nível 3"
-         else:
-             continue
-         chave_divisao = (nivel, pais_iso, adm1, adm2, adm3) if adm3 else (nivel, pais_iso, gid)
+            if eh_micro_entidade or pop < 5000:
+                continue
+            if modo == "PULA_ADM2_USA_ADM3":
+                nivel, tipo = 2, "Capital Regional de nível 2"
+            elif modo == "USA_ADM2" and (c["ADM4"] >= 50 or contagem_sedes[pais_iso]["PPLA4"] >= 5):
+                nivel, tipo = 3, "Capital Regional de nível 3"
+            else:
+                continue
+            chave_divisao = (nivel, pais_iso, adm1, adm2, adm3) if adm3 else (nivel, pais_iso, gid)
 
         else:
             continue
 
         if chave_divisao in vistas_divisao:
             continue
-        if nivel == 1 and existe_capital_proxima(features, lat, lng, 1, 80.0):
+        if nivel == 1 and existe_capital_proxima(features, lat, lng, 1, 60.0):
             continue
 
         vistas_gid.add(gid)
@@ -289,28 +297,35 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 2ª Passada (Fallback): ADM1 que ficou sem PPLA
+    # 2ª Passada (Fallback GeoNames): ADM1 que ficou sem PPLA
     cidades_por_pop = sorted(cidades, key=lambda x: -x[10])
 
-    # 2A (Prioritário): Busca cidade homônima da província/estado (ex: cidade Bordj Badji Mokhtar -> província Bordj Badji Mokhtar)
+    # 2A (Prioritário): Busca cidade homônima da província/estado (apenas cidades reais com pop >= 5000)
     cidades_por_nome = {}
     for item in cidades_por_pop:
+        if item[10] < 5000:
+            continue
         chave_nm = (item[6], normalizar_nome(item[2] or item[1]))
         if chave_nm[1] and chave_nm not in cidades_por_nome:
             cidades_por_nome[chave_nm] = item
 
     for (pais_iso, adm1), (nome_adm1_orig, nome_adm1_ascii) in nomes_adm1_por_chave.items():
+        nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
         if (pais_iso, adm1) in adm1_com_capital or (1, pais_iso, adm1) in vistas_divisao:
+            continue
+        if nm_adm1_norm and (pais_iso, nm_adm1_norm) in adm1_nome_com_capital:
             continue
         c = contagem_admin[pais_iso]
         if c["ADM2"] == 0 and pop_pais[pais_iso] < 250000:
             continue
 
-        chave_nm = (pais_iso, normalizar_nome(nome_adm1_ascii or nome_adm1_orig))
+        chave_nm = (pais_iso, nm_adm1_norm)
         if chave_nm in cidades_por_nome:
             gid, nome, _, lat, lng, _, _, _, _, _, pop = cidades_por_nome[chave_nm]
-            if gid not in vistas_gid:
+            if gid not in vistas_gid and not existe_capital_proxima(features, lat, lng, 1, 60.0):
                 adm1_com_capital.add((pais_iso, adm1))
+                if nm_adm1_norm:
+                    adm1_nome_com_capital.add((pais_iso, nm_adm1_norm))
                 vistas_divisao.add((1, pais_iso, adm1))
                 vistas_gid.add(gid)
                 features.append({
@@ -326,23 +341,29 @@ def gerar_geojson():
                     "geometry": {"type": "Point", "coordinates": [lng, lat]},
                 })
 
-    # 2B (Secundário): Se não houver cidade com o mesmo nome, pega a maior cidade pelo admin1_code
+    # 2B (Secundário): Se não houver cidade homônima, pega a maior cidade pelo admin1_code
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades_por_pop:
-        if not adm1 or gid in vistas_gid:
+        if not adm1 or gid in vistas_gid or pop < 5000:
             continue
         if (pais_iso, adm1) not in nomes_adm1_por_chave:
             continue
+        nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave[(pais_iso, adm1)]
+        nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
         if (pais_iso, adm1) in adm1_com_capital or (1, pais_iso, adm1) in vistas_divisao:
+            continue
+        if nm_adm1_norm and (pais_iso, nm_adm1_norm) in adm1_nome_com_capital:
             continue
 
         c = contagem_admin[pais_iso]
         eh_micro_entidade = (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
         if eh_micro_entidade:
             continue
-        if existe_capital_proxima(features, lat, lng, 1, 80.0):
+        if existe_capital_proxima(features, lat, lng, 1, 60.0):
             continue
 
         adm1_com_capital.add((pais_iso, adm1))
+        if nm_adm1_norm:
+            adm1_nome_com_capital.add((pais_iso, nm_adm1_norm))
         vistas_divisao.add((1, pais_iso, adm1))
         vistas_gid.add(gid)
         features.append({
@@ -359,17 +380,18 @@ def gerar_geojson():
         })
 
     # 3ª Passada (Fonte Complementar Web - Wikidata): preenche APENAS ADM1 recentes que ficaram sem capital
-    # (ex: Moxico Leste -> Cazombo em Angola, novas províncias criadas recentemente)
     faltantes_adm1 = {}
     for (pais_iso, adm1), (nome_adm1_orig, nome_adm1_ascii) in nomes_adm1_por_chave.items():
+        nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
         if (pais_iso, adm1) in adm1_com_capital or (1, pais_iso, adm1) in vistas_divisao:
+            continue
+        if nm_adm1_norm and (pais_iso, nm_adm1_norm) in adm1_nome_com_capital:
             continue
         c = contagem_admin[pais_iso]
         if c["ADM2"] == 0 and pop_pais[pais_iso] < 250000:
             continue
-        chave_norm = (pais_iso, normalizar_nome(nome_adm1_ascii or nome_adm1_orig))
-        if chave_norm[1]:
-            faltantes_adm1[chave_norm] = (pais_iso, adm1)
+        if nm_adm1_norm:
+            faltantes_adm1[(pais_iso, nm_adm1_norm)] = (pais_iso, adm1)
 
     if faltantes_adm1:
         wikidata_rows = consultar_wikidata_capitais_adm1()
@@ -379,18 +401,14 @@ def gerar_geojson():
                 continue
 
             pais_iso, adm1 = faltantes_adm1[chave_norm]
-            if (pais_iso, adm1) in adm1_com_capital:
+            if (pais_iso, adm1) in adm1_com_capital or chave_norm in adm1_nome_com_capital:
                 continue
 
-            # Trava anti-contradição: ignora se já existir outra capital a menos de 25 km
-            ja_existe_perto = any(
-                distancia_km(lat, lng, f["geometry"]["coordinates"][1], f["geometry"]["coordinates"][0]) < 80.0
-                for f in features
-            )
-            if ja_existe_perto:
+            if existe_capital_proxima(features, lat, lng, 1, 60.0):
                 continue
 
             adm1_com_capital.add((pais_iso, adm1))
+            adm1_nome_com_capital.add(chave_norm)
             vistas_divisao.add((1, pais_iso, adm1))
             features.append({
                 "type": "Feature",
@@ -404,7 +422,7 @@ def gerar_geojson():
                 },
                 "geometry": {"type": "Point", "coordinates": [lng, lat]},
             })
-            
+
     features.sort(key=lambda x: (x["properties"]["nivel"], -x["properties"]["pop"]))
     for feat in features:
         del feat["properties"]["pop"]
