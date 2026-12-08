@@ -13,14 +13,21 @@ ARQUIVO_SAIDA = "capitais.geojson"
 
 
 def normalizar_nome(texto):
+    # Remove prefixos administrativos no início
     texto = re.sub(
-        r"^(Wilaya|Provincia|Província|Estado|Región|Region|Prefecture|Oblast|Distrito)\s+(de|del|do|da|of|d')?\s*",
+        r"^(Wilaya|Provincia|Província|Estado|Región|Region|Prefecture|Oblast|Distrito|Département|Department)\s+(de|del|do|da|of|d')?\s*",
+        "",
+        texto,
+        flags=re.IGNORECASE,
+    )
+    # Remove sufixos administrativos no final (ex: "Moxico Leste Province" -> "Moxico Leste")
+    texto = re.sub(
+        r"\s+(Province|Província|Provincia|State|Estado|Region|Região|Región|Prefecture|Oblast|District|Distrito|Department)$",
         "",
         texto,
         flags=re.IGNORECASE,
     )
     return re.sub(r"[^a-z0-9]", "", texto.lower())
-
 
 def distancia_km(lat1, lon1, lat2, lon2):
     r = 6371.0
@@ -30,18 +37,19 @@ def distancia_km(lat1, lon1, lat2, lon2):
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
-
 def consultar_wikidata_capitais_adm1():
     """
-    Consulta global e padronizada no Wikidata: retorna (pais_iso, nome_divisao, nome_capital, lat, lng)
-    para todas as subdivisões de 1º nível (P150 de países com código ISO P297) que tenham capital (P36).
+    Consulta global e padronizada no Wikidata: exige que ?admin seja subdivisão de 1º nível (Q10864048)
+    e que ?cap seja um assentamento humano real (Q486972), evitando centroides ou províncias extintas.
     """
     query = """
     SELECT DISTINCT ?iso ?adminLabel ?capLabel ?coord WHERE {
       ?country wdt:P297 ?iso .
       { ?country wdt:P150 ?admin . } UNION { ?admin wdt:P131 ?country . }
+      ?admin wdt:P31/wdt:P279* wd:Q10864048 .
       FILTER NOT EXISTS { ?admin wdt:P576 ?dissolved . }
       ?admin wdt:P36 ?cap .
+      ?cap wdt:P31/wdt:P279* wd:Q486972 .
       ?cap wdt:P625 ?coord .
       SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,en,fr,es". }
     }
@@ -63,13 +71,13 @@ def consultar_wikidata_capitais_adm1():
             iso = b.get("iso", {}).get("value", "").upper()
             admin_lbl = b.get("adminLabel", {}).get("value", "")
             cap_lbl = b.get("capLabel", {}).get("value", "")
-            coord_raw = b.get("coord", {}).get("value", "")  # Formato: "Point(lng lat)"
+            coord_raw = b.get("coord", {}).get("value", "")
             m = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", coord_raw)
             if iso and admin_lbl and cap_lbl and m and not cap_lbl.startswith("Q"):
                 lng = round(float(m.group(1)), 5)
                 lat = round(float(m.group(2)), 5)
                 resultados.append((iso, admin_lbl, cap_lbl, lat, lng))
-        print(f"Wikidata retornou {len(resultados)} pares divisão/capital.")
+        print(f"Wikidata retornou {len(resultados)} pares divisão/capital validados.")
     except Exception as e:
         print(f"Aviso: falha ao consultar Wikidata ({e}). Seguindo apenas com GeoNames.")
     return resultados
@@ -349,7 +357,7 @@ def gerar_geojson():
 
             # Trava anti-contradição: ignora se já existir outra capital a menos de 25 km
             ja_existe_perto = any(
-                distancia_km(lat, lng, f["geometry"]["coordinates"][1], f["geometry"]["coordinates"][0]) < 25.0
+                distancia_km(lat, lng, f["geometry"]["coordinates"][1], f["geometry"]["coordinates"][0]) < 80.0
                 for f in features
             )
             if ja_existe_perto:
