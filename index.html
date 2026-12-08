@@ -2558,8 +2558,9 @@ window.inicializarCamadaRotulosOficiais = async function() {
         ],
         'text-ignore-placement': false,
         'text-letter-spacing': ['match', ['get', 'nivel'], 0, 0.14, 1, 0.08, 2, 0.05, 0.03],
-        'text-variable-anchor': ['top', 'bottom', 'left', 'right', 'center'],
-        'text-radial-offset': ['match', ['get', 'nivel'], 0, 0, 1, 0.5, 2, 1.2, 0.8],
+        'text-variable-anchor': ['top', 'top-right', 'top-left', 'bottom', 'right', 'left', 'center'],
+        'text-radial-offset': ['match', ['get', 'nivel'], 0, 0, 1, 0.6, 2, 2.8, 0.8],
+        'text-padding': ['match', ['get', 'nivel'], 2, 1, 4],
         'text-justify': 'auto',
         'text-allow-overlap': false,
         'symbol-sort-key': ['get', 'nivel']
