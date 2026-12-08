@@ -218,6 +218,9 @@ def gerar_geojson():
                 if pais_iso in pplc_por_pais and pplc_por_pais[pais_iso][7] == adm1:
                     continue
                 nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave.get((pais_iso, adm1), ("", ""))
+                # Ignora registros administrativos fantasmas/antigos sem população cadastrada (ex: Katanga antiga na RDC)
+                if pop == 0:
+                    continue
                 if nome_ascii.lower() == nome_adm1_ascii.lower() and pop < 50000 and pais_iso in pplc_por_pais:
                     continue
 
@@ -228,6 +231,9 @@ def gerar_geojson():
 
         elif fcode == "PPLA2":
             if eh_micro_entidade or modo != "USA_ADM2" or pop < 5000:
+                continue
+            # Evita ponto laranja de Nível 2 duplicado no centroide de uma província ADM1 homônima (ex: Lualaba)
+            if (pais_iso, normalizar_nome(nome_ascii or nome)) in nomes_adm1_normalizados:
                 continue
             nivel, tipo = 2, "Capital Regional de nível 2"
             chave_divisao = (2, pais_iso, adm1, adm2) if adm2 else (2, pais_iso, gid)
