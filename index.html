@@ -2534,8 +2534,9 @@ window.inicializarCamadaRotulosOficiais = async function() {
 
   if (!dados || !Array.isArray(dados.features)) return;
 
-  // Filtra macrorregiões sem linha de fronteira e padroniza nomes em CAIXA ALTA
-  const ignorarMacrorregioes = /^(REGIÃO (NORTE|NORDESTE|CENTRO-OESTE|SUDESTE|SUL)( DO BRASIL)?|REGIÃO ORIENTAL|REGIÃO OCIDENTAL)$/i;
+// Filtra macrorregiões estatísticas sem linha de fronteira apenas no Brasil (BR) e Paraguai (PY)
+  const ignorarMacrorregioesBR = /^(REGIÃO (NORTE|NORDESTE|CENTRO-OESTE|SUDESTE|SUL)( DO BRASIL)?)$/i;
+  const ignorarMacrorregioesPY = /^(REGIÃO (ORIENTAL|OCIDENTAL))$/i;
 
   dados.features = dados.features.filter(f => {
     const props = f.properties;
@@ -2543,7 +2544,8 @@ window.inicializarCamadaRotulosOficiais = async function() {
     let nomeLimpo = props.nome.trim()
       .replace(/^Departamento (de |del |do |da )/i, '')
       .replace(/\s+District$/i, '');
-    if (ignorarMacrorregioes.test(nomeLimpo)) return false;
+    if (props.pais === 'BR' && ignorarMacrorregioesBR.test(nomeLimpo)) return false;
+    if (props.pais === 'PY' && ignorarMacrorregioesPY.test(nomeLimpo)) return false;
     props.nome = nomeLimpo.toUpperCase();
     return true;
   });
