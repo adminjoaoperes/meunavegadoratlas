@@ -1,23 +1,78 @@
 import io
 import json
+import math
 import re
+import urllib.parse
 import urllib.request
 import zipfile
 from collections import defaultdict
 
 URL_GEONAMES = "https://download.geonames.org/export/dump/allCountries.zip"
+URL_WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
 ARQUIVO_SAIDA = "capitais.geojson"
 
 
 def normalizar_nome(texto):
     texto = re.sub(
-        r"^(Wilaya|Provincia|Província|Estado|Región|Region|Prefecture|Oblast)\s+(de|del|do|da|of|d')?\s*",
+        r"^(Wilaya|Provincia|Província|Estado|Región|Region|Prefecture|Oblast|Distrito)\s+(de|del|do|da|of|d')?\s*",
         "",
         texto,
         flags=re.IGNORECASE,
     )
     return re.sub(r"[^a-z0-9]", "", texto.lower())
 
+
+def distancia_km(lat1, lon1, lat2, lon2):
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def consultar_wikidata_capitais_adm1():
+    """
+    Consulta global e padronizada no Wikidata: retorna (pais_iso, nome_divisao, nome_capital, lat, lng)
+    para todas as subdivisões de 1º nível (P150 de países com código ISO P297) que tenham capital (P36).
+    """
+    query = """
+    SELECT DISTINCT ?iso ?adminLabel ?capLabel ?coord WHERE {
+      ?country wdt:P297 ?iso ;
+               wdt:P150 ?admin .
+      FILTER NOT EXISTS { ?admin wdt:P576 ?dissolved . }
+      ?admin wdt:P36 ?cap .
+      ?cap wdt:P625 ?coord .
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,en,fr,es". }
+    }
+    """
+    url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "AtlasMundialSeculoXXI/1.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "Accept": "application/sparql-results+json",
+        },
+    )
+    resultados = []
+    try:
+        print("Consultando Wikidata SPARQL como fonte complementar para províncias recentes...")
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            dados = json.loads(resp.read().decode("utf-8"))
+        for b in dados.get("results", {}).get("bindings", []):
+            iso = b.get("iso", {}).get("value", "").upper()
+            admin_lbl = b.get("adminLabel", {}).get("value", "")
+            cap_lbl = b.get("capLabel", {}).get("value", "")
+            coord_raw = b.get("coord", {}).get("value", "")  # Formato: "Point(lng lat)"
+            m = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", coord_raw)
+            if iso and admin_lbl and cap_lbl and m and not cap_lbl.startswith("Q"):
+                lng = round(float(m.group(1)), 5)
+                lat = round(float(m.group(2)), 5)
+                resultados.append((iso, admin_lbl, cap_lbl, lat, lng))
+        print(f"Wikidata retornou {len(resultados)} pares divisão/capital.")
+    except Exception as e:
+        print(f"Aviso: falha ao consultar Wikidata ({e}). Seguindo apenas com GeoNames.")
+    return resultados
 
 def gerar_geojson():
     print("Baixando base completa do GeoNames (allCountries)...")
@@ -268,6 +323,53 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
+    # 3ª Passada (Fonte Complementar Web - Wikidata): preenche APENAS ADM1 recentes que ficaram sem capital
+    # (ex: Moxico Leste -> Cazombo em Angola, novas províncias criadas recentemente)
+    faltantes_adm1 = {}
+    for (pais_iso, adm1), (nome_adm1_orig, nome_adm1_ascii) in nomes_adm1_por_chave.items():
+        if (pais_iso, adm1) in adm1_com_capital or (1, pais_iso, adm1) in vistas_divisao:
+            continue
+        c = contagem_admin[pais_iso]
+        if c["ADM2"] == 0 and pop_pais[pais_iso] < 250000:
+            continue
+        chave_norm = (pais_iso, normalizar_nome(nome_adm1_ascii or nome_adm1_orig))
+        if chave_norm[1]:
+            faltantes_adm1[chave_norm] = (pais_iso, adm1)
+
+    if faltantes_adm1:
+        wikidata_rows = consultar_wikidata_capitais_adm1()
+        for iso, admin_lbl, cap_lbl, lat, lng in wikidata_rows:
+            chave_norm = (iso, normalizar_nome(admin_lbl))
+            if chave_norm not in faltantes_adm1:
+                continue
+
+            pais_iso, adm1 = faltantes_adm1[chave_norm]
+            if (pais_iso, adm1) in adm1_com_capital:
+                continue
+
+            # Trava anti-contradição: ignora se já existir outra capital a menos de 25 km
+            ja_existe_perto = any(
+                distancia_km(lat, lng, f["geometry"]["coordinates"][1], f["geometry"]["coordinates"][0]) < 25.0
+                for f in features
+            )
+            if ja_existe_perto:
+                continue
+
+            adm1_com_capital.add((pais_iso, adm1))
+            vistas_divisao.add((1, pais_iso, adm1))
+            features.append({
+                "type": "Feature",
+                "properties": {
+                    "id": f"wd_{pais_iso}_{adm1}",
+                    "nome": cap_lbl,
+                    "pais": pais_iso,
+                    "nivel": 1,
+                    "tipo": "Capital de Estado / Província / Região de nível 1",
+                    "pop": 10000,
+                },
+                "geometry": {"type": "Point", "coordinates": [lng, lat]},
+            })
+            
     features.sort(key=lambda x: (x["properties"]["nivel"], -x["properties"]["pop"]))
     for feat in features:
         del feat["properties"]["pop"]
