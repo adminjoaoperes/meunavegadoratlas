@@ -54,7 +54,6 @@ def consultar_wikidata_capitais_adm1():
       ?admin wdt:P31/wdt:P279* wd:Q10864048 .
       FILTER NOT EXISTS { ?admin wdt:P576 ?dissolved . }
       ?admin wdt:P36 ?cap .
-      ?cap wdt:P31/wdt:P279* wd:Q486972 .
       ?cap wdt:P625 ?coord .
       SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,en,fr,es". }
     }
@@ -303,8 +302,6 @@ def gerar_geojson():
     # 2A (Prioritário): Busca cidade homônima da província/estado (apenas cidades reais com pop >= 5000)
     cidades_por_nome = {}
     for item in cidades_por_pop:
-        if item[10] < 5000:
-            continue
         chave_nm = (item[6], normalizar_nome(item[2] or item[1]))
         if chave_nm[1] and chave_nm not in cidades_por_nome:
             cidades_por_nome[chave_nm] = item
