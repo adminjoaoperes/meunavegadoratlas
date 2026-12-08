@@ -52,7 +52,7 @@ def limpar_nome_admin(nome, nivel):
 
     # Níveis 2 e 3: remove prefixos/sufixos administrativos genéricos
     nome = re.sub(
-        r"^(Departamento|Distrito|Partido|Municipio|Município|Província|Provincia|Región|Region|Governorate)\s+(de|del|do|da|of)\s+",
+        r"^(Departamento|Distrito|Partido|Municipio|Município|Província|Provincia|Región|Region|Governorate|Arrondissement)\s+(de|del|do|da|des|of)\s+",
         "",
         nome,
         flags=re.IGNORECASE,
@@ -164,14 +164,14 @@ def gerar_rotulos_geojson():
         )
 
         # Calibração estrutural universal por país (sem listas fechadas):
-        # Garante que o nível municipal/cidade nunca seja rotulado como região administrativa.
+        # 3 = pula ADM2 estatístico sem fronteira e promove ADM3 (Distritos) para Nível 2 (ex: Paquistão, Índia)
+        # 2 = usa ADM2 como Nível 2 regional real acima dos municípios (ex: Argentina, Turquia, Reino Unido, Haiti)
+        # 1 = apenas ADM1 (Estados/Províncias), pois ADM2 já é cidade/município (ex: Brasil, Paraguai)
         nivel_max_regional = {}
         for pais_iso, c in contagem_admin.items():
             s = contagem_sedes[pais_iso]
             n1, n2, n3 = c["ADM1"], c["ADM2"], c["ADM3"]
 
-            # Caso A: Países com 3 níveis regionais reais acima das cidades/subdistritos
-            # (ex: Paquistão, Índia, Bangladesh: Província -> Divisão [10..250] -> Distrito [30..1200])
             if (
                 5 <= n2 <= 250
                 and 30 <= n3 <= 1200
@@ -179,17 +179,11 @@ def gerar_rotulos_geojson():
                 and (s["PPLA3"] >= 10 or s["PPLA2"] >= 10)
             ):
                 nivel_max_regional[pais_iso] = 3
-
-            # Caso B: Países onde ADM2 é divisão regional intermediária acima dos municípios
-            # Subcaso B1: Municípios estão no ADM3 (ex: Argentina [529 ADM2, >1000 ADM3], Peru [196 ADM2, >1800 ADM3])
-            # Subcaso B2: ADM2 compacto de distritos/condados sem ADM3 municipal (ex: Turquia, Reino Unido)
             elif (
-                (2 <= n2 <= 1200 and n3 >= 100 and (s["PPLA3"] >= 10 or n3 >= n2 * 2))
-                or (2 <= n2 <= 1200 and n3 < 20 and s["PPLA2"] >= 5)
+                (2 <= n2 <= 1200 and (s["PPLA2"] >= 5 or n3 >= 100))
+                or (2 <= n2 <= 2500 and s["PPLA3"] >= 10)
             ):
                 nivel_max_regional[pais_iso] = 2
-
-            # Caso C: Países onde o próprio ADM2 já é o município/cidade (ex: Brasil [5570 ADM2], Paraguai, Espanha, França)
             else:
                 nivel_max_regional[pais_iso] = 1
 
@@ -208,15 +202,17 @@ def gerar_rotulos_geojson():
             elif fcode == "ADM1":
                 nivel = 2 if (eh_territorio_especial and c["ADM2"] == 0) else 1
             elif fcode == "ADM2":
-                if eh_territorio_especial or max_niv < 2:
+                # Só gera Nível 2 a partir de ADM2 se o país for modo 2 (ignora modo 1 municipal e modo 3 estatístico)
+                if eh_territorio_especial or max_niv != 2:
                     continue
                 nivel = 2
             elif fcode == "ADM3":
-                if eh_territorio_especial or max_niv < 3:
+                # No modo 3 (Paquistão/Índia), promove os Distritos (ADM3) diretamente para Nível 2
+                if eh_territorio_especial or max_niv != 3:
                     continue
                 if item["pop"] > 0 and item["pop"] < 5000:
                     continue
-                nivel = 3
+                nivel = 2
             else:
                 continue
 
