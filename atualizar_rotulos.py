@@ -12,7 +12,7 @@ URL_ALT_NAMES = "https://download.geonames.org/export/dump/alternateNamesV2.zip"
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 
 CODIGOS_PAIS = {"PCLI", "PCLD", "PCLIX", "PCLS", "TERR"}
-CODIGOS_ADMIN = {"ADM1", "ADM2", "ADM3"}
+CODIGOS_ADMIN = {"ADM1", "ADM2", "ADM3", "ADM4"}
 
 
 def baixar_com_retry(url, destino, tentativas=3):
