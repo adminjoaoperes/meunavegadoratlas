@@ -38,8 +38,8 @@ def consultar_wikidata_capitais_adm1():
     """
     query = """
     SELECT DISTINCT ?iso ?adminLabel ?capLabel ?coord WHERE {
-      ?country wdt:P297 ?iso ;
-               wdt:P150 ?admin .
+      ?country wdt:P297 ?iso .
+      { ?country wdt:P150 ?admin . } UNION { ?admin wdt:P131 ?country . }
       FILTER NOT EXISTS { ?admin wdt:P576 ?dissolved . }
       ?admin wdt:P36 ?cap .
       ?cap wdt:P625 ?coord .
