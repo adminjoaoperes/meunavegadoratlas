@@ -454,7 +454,9 @@ def gerar_geojson():
             if (pais_iso, adm1) in adm1_com_capital or chave_norm in adm1_nome_com_capital:
                 continue
 
-            if existe_capital_proxima(features, pais_iso, lat, lng, 1, 45.0):
+            # Só bloqueia se for praticamente a mesma coordenada (< 5 km), pois faltantes_adm1
+            # já garante que este ADM1 ainda não possui nenhuma capital atribuída.
+            if existe_capital_proxima(features, pais_iso, lat, lng, 1, 5.0):
                 continue
 
             adm1_com_capital.add((pais_iso, adm1))
