@@ -163,18 +163,33 @@ def gerar_rotulos_geojson():
             re.IGNORECASE,
         )
 
-        # Determina dinamicamente o nível máximo regional de cada país (nunca incluindo o nível municipal/cidade)
+        # Calibração estrutural universal por país (sem listas fechadas):
+        # Garante que o nível municipal/cidade nunca seja rotulado como região administrativa.
         nivel_max_regional = {}
         for pais_iso, c in contagem_admin.items():
             s = contagem_sedes[pais_iso]
-            # Países de 3 níveis regionais reais (ex: Paquistão, Índia: Província -> Divisão -> Distrito, e cidades/tehsils no ADM4)
-            if c["ADM3"] >= 10 and s["PPLA3"] >= 10 and s["PPLA3"] >= s["PPLA2"]:
+            n1, n2, n3 = c["ADM1"], c["ADM2"], c["ADM3"]
+
+            # Caso A: Países com 3 níveis regionais reais acima das cidades/subdistritos
+            # (ex: Paquistão, Índia, Bangladesh: Província -> Divisão [10..250] -> Distrito [30..1200])
+            if (
+                5 <= n2 <= 250
+                and 30 <= n3 <= 1200
+                and n3 >= n2 * 2
+                and (s["PPLA3"] >= 10 or s["PPLA2"] >= 10)
+            ):
                 nivel_max_regional[pais_iso] = 3
-            # Países de 2 níveis regionais reais (ex: Argentina: Província -> Departamento, e municípios no ADM3;
-            # ou Turquia/Reino Unido: Província/País -> Distrito/Condado no ADM2)
-            elif c["ADM2"] >= 2 and (c["ADM3"] >= 5 or (c["ADM2"] <= 1200 and s["PPLA2"] >= 5 and s["PPLA3"] < 5)):
+
+            # Caso B: Países onde ADM2 é divisão regional intermediária acima dos municípios
+            # Subcaso B1: Municípios estão no ADM3 (ex: Argentina [529 ADM2, >1000 ADM3], Peru [196 ADM2, >1800 ADM3])
+            # Subcaso B2: ADM2 compacto de distritos/condados sem ADM3 municipal (ex: Turquia, Reino Unido)
+            elif (
+                (2 <= n2 <= 1200 and n3 >= 100 and (s["PPLA3"] >= 10 or n3 >= n2 * 2))
+                or (2 <= n2 <= 1200 and n3 < 20 and s["PPLA2"] >= 5)
+            ):
                 nivel_max_regional[pais_iso] = 2
-            # Países onde o ADM2 já é o próprio município/cidade (ex: Brasil, Paraguai, EUA, França, Espanha)
+
+            # Caso C: Países onde o próprio ADM2 já é o município/cidade (ex: Brasil [5570 ADM2], Paraguai, Espanha, França)
             else:
                 nivel_max_regional[pais_iso] = 1
 
