@@ -259,7 +259,7 @@ def gerar_geojson():
                         adm1_nome_com_capital.add((pais_iso, nm_adm1_norm))
 
         elif fcode == "PPLA2":
-            if eh_micro_entidade or modo != "USA_ADM2" or pop < 5000:
+            if eh_micro_entidade or modo != "USA_ADM2" or pop < 1000:
                 continue
             if (pais_iso, normalizar_nome(nome_ascii or nome)) in nomes_adm1_normalizados:
                 continue
