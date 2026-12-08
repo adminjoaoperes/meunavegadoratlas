@@ -2539,22 +2539,22 @@ window.inicializarCamadaRotulosOficiais = async function() {
         source: 'rotulos-admin-src',
         minzoom: 3,
         filter: [
-          'any',
-          ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.0], ['<=', ['zoom'], 8.5]],
-          ['all', ['==', ['get', 'nivel'], 4], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 10.5]],
-          ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 10.5]],
-          ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.0], ['<=', ['zoom'], 14.5]],
-          ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.5], ['<=', ['zoom'], 15.0]]
+        'any',
+        ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.0], ['<=', ['zoom'], 8.5]],
+        ['all', ['==', ['get', 'nivel'], 4], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 10.5]],
+        ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.5], ['<=', ['zoom'], 10.5]],
+        ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 8.0], ['<=', ['zoom'], 14.5]],
+        ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 9.2], ['<=', ['zoom'], 15.0]]
         ],
         layout: {
-          'text-field': ['get', 'nome'],
-          'text-size': [
-            'interpolate', ['linear'], ['zoom'],
-            3, ['match', ['get', 'nivel'], 0, 14, 1, 10.5, 2, 9, 8.5],
-            6, ['match', ['get', 'nivel'], 0, 18, 1, 13.5, 2, 11.5, 10],
-            10, ['match', ['get', 'nivel'], 0, 20, 1, 16, 2, 13.5, 11.5],
-            13, ['match', ['get', 'nivel'], 0, 22, 1, 17, 2, 14.5, 12.5]
-          ],
+        'text-field': ['get', 'nome'],
+        'text-size': [
+          'interpolate', ['linear'], ['zoom'],
+          3, ['match', ['get', 'nivel'], 0, 14, 1, 10.5, 2, 8.0, 7.5],
+          6, ['match', ['get', 'nivel'], 0, 18, 1, 13.5, 2, 9.5, 8.5],
+          10, ['match', ['get', 'nivel'], 0, 20, 1, 16, 2, 11.5, 10.0],
+          13, ['match', ['get', 'nivel'], 0, 22, 1, 17, 2, 13.0, 11.5]
+        ],
           'text-letter-spacing': ['match', ['get', 'nivel'], 0, 0.14, 1, 0.08, 2, 0.05, 0.03],
           'text-variable-anchor': ['top', 'bottom', 'left', 'right', 'center'],
           'text-radial-offset': ['match', ['get', 'nivel'], 0, 0, 1, 0.6, 2, 1.2, 0.8],
