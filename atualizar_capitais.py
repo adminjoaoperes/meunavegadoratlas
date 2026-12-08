@@ -380,6 +380,51 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
+    # 2C (Blindado para ADM1 órfão de PPLA, ex: Kouilou -> Loango):
+    # Se um ADM1 inteiro não recebeu nenhuma capital até aqui, mas possui uma sede PPLA2
+    # vinculada ao seu admin1_code, promove apenas essa PPLA2 para Nível 1.
+    ppla2_por_adm1 = defaultdict(list)
+    for item in cidades_por_pop:
+        if item[5] == "PPLA2" and item[7]:
+            ppla2_por_adm1[(item[6], item[7])].append(item)
+
+    for (pais_iso, adm1), (nome_adm1_orig, nome_adm1_ascii) in nomes_adm1_por_chave.items():
+        nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
+        if (pais_iso, adm1) in adm1_com_capital or (1, pais_iso, adm1) in vistas_divisao:
+            continue
+        if nm_adm1_norm and (pais_iso, nm_adm1_norm) in adm1_nome_com_capital:
+            continue
+
+        c = contagem_admin[pais_iso]
+        if c["ADM2"] == 0 and pop_pais[pais_iso] < 250000:
+            continue
+
+        candidatas_ppla2 = ppla2_por_adm1.get((pais_iso, adm1), [])
+        if not candidatas_ppla2:
+            continue
+
+        gid, nome, _, lat, lng, _, _, _, _, _, pop = candidatas_ppla2[0]
+        if gid in vistas_gid:
+            continue
+
+        adm1_com_capital.add((pais_iso, adm1))
+        if nm_adm1_norm:
+            adm1_nome_com_capital.add((pais_iso, nm_adm1_norm))
+        vistas_divisao.add((1, pais_iso, adm1))
+        vistas_gid.add(gid)
+        features.append({
+            "type": "Feature",
+            "properties": {
+                "id": gid,
+                "nome": nome,
+                "pais": pais_iso,
+                "nivel": 1,
+                "tipo": "Capital de Estado / Província / Região de nível 1",
+                "pop": pop,
+            },
+            "geometry": {"type": "Point", "coordinates": [lng, lat]},
+        })
+        
     # 3ª Passada (Fonte Complementar Web - Wikidata): preenche ADM1 recentes que ficaram sem capital
     faltantes_adm1 = {}
     isos_faltantes = set()
