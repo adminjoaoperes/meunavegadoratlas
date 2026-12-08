@@ -37,6 +37,23 @@ def distancia_km(lat1, lon1, lat2, lon2):
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
+def distancia_km(lat1, lon1, lat2, lon2):
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def existe_capital_proxima(features, lat, lng, nivel, raio_km=80.0):
+    for f in features:
+        if f["properties"]["nivel"] == nivel:
+            flon, flat = f["geometry"]["coordinates"]
+            if distancia_km(lat, lng, flat, flon) < raio_km:
+                return True
+    return False
+    
 def consultar_wikidata_capitais_adm1():
     """
     Consulta global e padronizada no Wikidata: exige que ?admin seja subdivisão de 1º nível (Q10864048)
@@ -46,7 +63,7 @@ def consultar_wikidata_capitais_adm1():
     SELECT DISTINCT ?iso ?adminLabel ?capLabel ?coord WHERE {
       ?country wdt:P297 ?iso .
       { ?country wdt:P150 ?admin . } UNION { ?admin wdt:P131 ?country . }
-      ?admin wdt:P31/wdt:P279* wd:Q10864048 .
+      ?admin wdt:P300 ?iso3166_2 .
       FILTER NOT EXISTS { ?admin wdt:P576 ?dissolved . }
       ?admin wdt:P36 ?cap .
       ?cap wdt:P31/wdt:P279* wd:Q486972 .
@@ -254,6 +271,8 @@ def gerar_geojson():
 
         if chave_divisao in vistas_divisao:
             continue
+        if nivel == 1 and existe_capital_proxima(features, lat, lng, 1, 80.0):
+            continue
 
         vistas_gid.add(gid)
         vistas_divisao.add(chave_divisao)
@@ -319,6 +338,8 @@ def gerar_geojson():
         c = contagem_admin[pais_iso]
         eh_micro_entidade = (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
         if eh_micro_entidade:
+            continue
+        if existe_capital_proxima(features, lat, lng, 1, 80.0):
             continue
 
         adm1_com_capital.add((pais_iso, adm1))
