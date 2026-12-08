@@ -15,13 +15,11 @@ CODIGOS_PAIS = {"PCLI", "PCLD", "PCLIX", "PCLS", "TERR"}
 CODIGOS_ADMIN = {"ADM1", "ADM2", "ADM3"}
 
 # Países onde o ADM2 é macro-divisão intermediária e os distritos reais estão no ADM3
+# Apenas países onde o MapTiler desenha fronteiras reais no nível 3 e o ADM3 é distrito oficial (não companhia/vila rural)
 PAISES_ADM3_DISTRITAL = {
-    "PK", "BD", "LK", "NP", "MM", "TH", "VN", "LA", "KH",
-    "PH", "MY", "UZ", "KZ", "KG", "TJ", "TM", "IR", "IQ",
-    "SY", "YE", "OM", "TZ", "KE", "UG", "ET", "GH", "NG",
-    "ZM", "ZW", "MZ", "MW", "MG", "PE", "BO", "PY", "EC", "CL"
+    "PK", "BD", "NP", "TH", "VN", "PH", "UZ", "KG", "TJ", "TZ", "KE", "UG", "ET", "GH"
 }
-
+TERRITORIOS_ESPECIAIS_ISO = {"HK", "MO", "PR", "GU", "VI", "AS", "MP", "NC", "PF", "GL", "FO", "GI", "BM", "KY", "AW", "CW", "SX"}
 
 def baixar_com_retry(url, destino, tentativas=3):
     for tentativa in range(1, tentativas + 1):
@@ -139,30 +137,43 @@ def gerar_rotulos_geojson():
         print("3/3 Gerando rotulos_admin.geojson...")
         features = []
 
+        # Filtra nomes genéricos de localidades rurais que não correspondem a divisões políticas
+        ignorar_genericos = re.compile(
+            r"^(CENTRO|URBANO|POTRERO|ASENT\.?|COLONIA|COMPANIA|COMPAÑIA|LINEA \d+|ESTANCIA|FINCA|BARRIO)\b",
+            re.IGNORECASE,
+        )
+
         for gid, item in candidatos.items():
             fcode = item["fcode"]
             pais_iso = item["pais"]
             s = contagem_sedes[pais_iso]
 
-            # <--- SUBSTITUA AQUI AS DUAS PRIMEIRAS CONDIÇÕES (nivel = 0 e nivel = 1) --->
-            if fcode in {"PCLI", "PCLIX"}:
-                nivel = 0
-            elif fcode in {"ADM1", "PCLS", "PCLD", "TERR"}:
-                nivel = 1
+            if fcode in {"PCLI", "PCLIX"} and pais_iso not in TERRITORIOS_ESPECIAIS_ISO:
+                nivel = 0          # País soberano
+            elif fcode in {"PCLS", "PCLD", "TERR"} or (fcode in {"PCLI", "PCLIX"} and pais_iso in TERRITORIOS_ESPECIAIS_ISO):
+                nivel = 4          # Região Administrativa Especial / Território Autônomo (design próprio)
+            elif fcode == "ADM1":
+                # Subdivisões internas de microterritórios especiais (ex: distritos de Hong Kong/Macau) vão para nível 2
+                nivel = 2 if pais_iso in TERRITORIOS_ESPECIAIS_ISO else 1
             elif fcode == "ADM2":
+                if pais_iso in TERRITORIOS_ESPECIAIS_ISO:
+                    continue
                 if s["PPLA3"] < 5 and pais_iso not in PAISES_ADM3_DISTRITAL:
                     continue
                 nivel = 2
             elif fcode == "ADM3":
                 if pais_iso not in PAISES_ADM3_DISTRITAL:
                     continue
+                # Exige população mínima para evitar povoados/companhias rurais sem fronteira
+                if item["pop"] < 5000:
+                    continue
                 nivel = 3
             else:
                 continue
-                
+
             nome_final = melhor_pt[gid][1] if gid in melhor_pt else item["nome_ascii"]
             nome_final = limpar_nome_admin(nome_final)
-            if not nome_final:
+            if not nome_final or ignorar_genericos.match(nome_final):
                 continue
 
             features.append({
@@ -176,7 +187,7 @@ def gerar_rotulos_geojson():
                 },
                 "geometry": {"type": "Point", "coordinates": [item["lng"], item["lat"]]},
             })
-
+            
         features.sort(key=lambda x: (x["properties"]["nivel"], -x["properties"]["pop"]))
         for feat in features:
             del feat["properties"]["pop"]
