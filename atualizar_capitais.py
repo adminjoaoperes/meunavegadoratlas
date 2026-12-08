@@ -189,7 +189,7 @@ def gerar_geojson():
         if eh_pais_de_divisions and n3 >= 10:
             estrutura_pais[pais_iso] = "PULA_ADM2_USA_ADM3"
         elif (
-            (2 <= n2 <= 1200 and (n3 >= 30 or n4 >= 30))
+            (2 <= n2 <= 4000 and (n3 >= 30 or n4 >= 30))
             or (2 <= n2 <= 1200 and n3 < 20 and s["PPLA2"] >= 5)
         ):
             estrutura_pais[pais_iso] = "USA_ADM2"
