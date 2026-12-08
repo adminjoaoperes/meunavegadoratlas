@@ -52,7 +52,7 @@ def baixar_com_retry(url, destino, tentativas=3):
 def limpar_nome_admin(nome):
     nome = re.sub(r"\s+", " ", nome).strip()
     nome = re.sub(
-        r"^(Departamento|Distrito|Província|Provincia|Región|Region|Governorate|Prefecture)\s+(de|del|do|da|of)?\s*",
+        r"^(Departamento|Distrito|District|Província|Provincia|Región|Region|Governorate|Prefecture)\s+(of|de|del|do|da)?\s*",
         "",
         nome,
         flags=re.IGNORECASE,
@@ -179,11 +179,15 @@ def gerar_rotulos_geojson():
                     continue
                 nivel = 2
             elif fcode == "ADM3":
-                if pais_iso not in PAISES_ADM3_DISTRITAL or item["pop"] < 5000:
+                if pais_iso not in PAISES_ADM3_DISTRITAL:
+                    continue
+                if item["pop"] > 0 and item["pop"] < 5000:
                     continue
                 nivel = 3
             elif fcode == "ADM4":
-                if pais_iso not in PAISES_COM_ADM4 or item["pop"] < 20000:
+                if pais_iso not in PAISES_COM_ADM4:
+                    continue
+                if item["pop"] > 0 and item["pop"] < 15000:
                     continue
                 nivel = 5
             else:
