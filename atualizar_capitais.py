@@ -179,7 +179,6 @@ def gerar_geojson():
 
     estrutura_pais = {}
     for pais_iso, c in contagem_admin.items():
-        s = contagem_sedes[pais_iso]
         n2, n3, n4 = c["ADM2"], c["ADM3"], c["ADM4"]
 
         nomes_adm2 = adm2_nomes_por_pais[pais_iso]
@@ -297,10 +296,8 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 2ª Passada (Fallback GeoNames): ADM1 que ficou sem PPLA
-    cidades_por_pop = sorted(cidades, key=lambda x: -x[10])
-
     # 2A (Prioritário): Busca cidade homônima dentro do mesmo admin1_code (ex: Bordj Badji Mokhtar)
+    cidades_por_pop = sorted(cidades, key=lambda x: -x[10])
     cidades_por_nome_e_adm1 = {}
     for item in cidades_por_pop:
         chave_nm = (item[6], item[7], normalizar_nome(item[2] or item[1]))
@@ -338,8 +335,8 @@ def gerar_geojson():
                     },
                     "geometry": {"type": "Point", "coordinates": [lng, lat]},
                 })
-        
-    # 3ª Passada (Fonte Complementar Web - Wikidata): preenche ADM1 recentes que ficaram sem capital
+
+    # 3ª Passada (Fonte Complementar Web - Wikidata): preenche ADM1 oficiais antes do fallback genérico
     faltantes_adm1 = {}
     isos_faltantes = set()
     for (pais_iso, adm1), (nome_adm1_orig, nome_adm1_ascii) in nomes_adm1_por_chave.items():
@@ -366,8 +363,6 @@ def gerar_geojson():
             if (pais_iso, adm1) in adm1_com_capital or chave_norm in adm1_nome_com_capital:
                 continue
 
-            # Só bloqueia se for praticamente a mesma coordenada (< 5 km), pois faltantes_adm1
-            # já garante que este ADM1 ainda não possui nenhuma capital atribuída.
             if existe_capital_proxima(features, pais_iso, lat, lng, 1, 5.0):
                 continue
 
@@ -387,8 +382,8 @@ def gerar_geojson():
                 "geometry": {"type": "Point", "coordinates": [lng, lat]},
             })
 
-        # 2B (Secundário): Se não houver cidade homônima, pega a maior cidade pelo admin1_code (pop >= 5000)
-        for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades_por_pop:
+    # 2B (Último Recurso): Se nem o Wikidata encontrou, pega a maior cidade pelo admin1_code (pop >= 5000)
+    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades_por_pop:
         if not adm1 or gid in vistas_gid or pop < 5000:
             continue
         if (pais_iso, adm1) not in nomes_adm1_por_chave:
