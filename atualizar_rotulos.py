@@ -200,9 +200,9 @@ def gerar_rotulos_geojson():
 
             eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
 
-            if fcode in {"PCLI", "PCLIX"} and not eh_territorio_especial:
+            if fcode == "PCLI" and not eh_territorio_especial:
                 nivel = 0
-            elif fcode in {"PCLS", "PCLD", "TERR"} or (fcode in {"PCLI", "PCLIX"} and eh_territorio_especial):
+            elif fcode in {"PCLIX", "PCLS", "PCLD", "TERR"} or (fcode == "PCLI" and eh_territorio_especial):
                 nivel = 4
             elif fcode == "ADM1":
                 nivel = 2 if (eh_territorio_especial and c["ADM2"] == 0) else 1
