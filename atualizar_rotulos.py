@@ -155,50 +155,48 @@ def gerar_rotulos_geojson():
         features = []
 
         contagem_admin = defaultdict(lambda: defaultdict(int))
+        adm2_nomes_por_pais = defaultdict(list)
         for item in candidatos.values():
             contagem_admin[item["pais"]][item["fcode"]] += 1
+            if item["fcode"] == "ADM2":
+                adm2_nomes_por_pais[item["pais"]].append(item["nome_ascii"])
 
         ignorar_genericos = re.compile(
             r"^(CENTRO|URBANO|POTRERO|ASENT\.?|COLONIA|COMPANIA|COMPAÑIA|LINEA \d+|ESTANCIA|FINCA|BARRIO)\b",
             re.IGNORECASE,
         )
 
-        # Calibração estrutural universal por país (sem listas fechadas):
-        # 3 = pula ADM2 estatístico sem fronteira e promove ADM3 (Distritos) para Nível 2 (ex: Paquistão, Índia)
-        # 2 = usa ADM2 como Nível 2 regional real acima dos municípios (ex: Argentina, Turquia, Reino Unido, Haiti)
-        # 1 = apenas ADM1 (Estados/Províncias), pois ADM2 já é cidade/município (ex: Brasil, Paraguai)
-        nivel_max_regional = {}
+        # Regra padronizada global:
+        # 1. ADM1 -> sempre Nível 1 (Estados, Províncias, Regiões).
+        # 2. Se os ADM2 do país forem apenas "Divisions" estatísticas sem fronteira no mapa
+        #    (ex: Paquistão, Índia, Bangladesh), pula ADM2 e promove os Distritos (ADM3) para Nível 2.
+        # 3. Nos demais países, usa ADM2 como Nível 2 APENAS se houver subdivisões municipais abaixo dele
+        #    (ADM3/ADM4) ou sedes regionais oficiais (PPLA2), mantendo França, Haiti, Chile, Argentina e Turquia
+        #    no Nível 2 e bloqueando municípios no Brasil e Paraguai.
+        estrutura_pais = {}
         for pais_iso, c in contagem_admin.items():
             s = contagem_sedes[pais_iso]
-            n1, n2, n3, n4 = c["ADM1"], c["ADM2"], c["ADM3"], c["ADM4"]
+            n2, n3, n4 = c["ADM2"], c["ADM3"], c["ADM4"]
 
-            # Caso A: Países com 4 níveis administrativos (Província -> Divisão estatística -> Distrito -> Subdistrito/Tehsil)
-            # Ex: Paquistão, Índia, Bangladesh (têm ADM4 estruturado abaixo do ADM3)
-            if (
-                5 <= n2 <= 250
-                and 30 <= n3 <= 1200
-                and n3 >= n2 * 2
-                and (n4 >= 50 or s["PPLA4"] >= 5)
-            ):
-                nivel_max_regional[pais_iso] = 3
+            nomes_adm2 = adm2_nomes_por_pais[pais_iso]
+            qtd_division = sum(1 for nm in nomes_adm2 if nm.lower().endswith(" division"))
+            eh_pais_de_divisions = len(nomes_adm2) > 0 and (qtd_division / len(nomes_adm2)) >= 0.4
 
-            # Caso B: Países onde ADM2 é divisão regional intermediária com fronteira real acima dos municípios
-            # Ex: Argentina (529 Deptos), Chile (56 Províncias), Peru (196 Províncias), Turquia (973 İlçeler), Haiti
+            if eh_pais_de_divisions and n3 >= 10:
+                estrutura_pais[pais_iso] = "PULA_ADM2_USA_ADM3"
             elif (
-                (2 <= n2 <= 1200 and (s["PPLA2"] >= 5 or n3 >= 100))
-                or (2 <= n2 <= 2500 and s["PPLA3"] >= 10)
+                (2 <= n2 <= 1200 and (n3 >= 30 or n4 >= 30))
+                or (2 <= n2 <= 1200 and n3 < 20 and s["PPLA2"] >= 5)
             ):
-                nivel_max_regional[pais_iso] = 2
-
-            # Caso C: Países onde o próprio ADM2 já é o município/cidade (ex: Brasil, Paraguai, Espanha, França)
+                estrutura_pais[pais_iso] = "USA_ADM2"
             else:
-                nivel_max_regional[pais_iso] = 1
+                estrutura_pais[pais_iso] = "APENAS_ADM1"
 
         for gid, item in candidatos.items():
             fcode = item["fcode"]
             pais_iso = item["pais"]
             c = contagem_admin[pais_iso]
-            max_niv = nivel_max_regional.get(pais_iso, 1)
+            modo = estrutura_pais.get(pais_iso, "APENAS_ADM1")
 
             eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
 
@@ -209,13 +207,11 @@ def gerar_rotulos_geojson():
             elif fcode == "ADM1":
                 nivel = 2 if (eh_territorio_especial and c["ADM2"] == 0) else 1
             elif fcode == "ADM2":
-                # Só gera Nível 2 a partir de ADM2 se o país for modo 2 (ignora modo 1 municipal e modo 3 estatístico)
-                if eh_territorio_especial or max_niv != 2:
+                if eh_territorio_especial or modo != "USA_ADM2":
                     continue
                 nivel = 2
             elif fcode == "ADM3":
-                # No modo 3 (Paquistão/Índia), promove os Distritos (ADM3) diretamente para Nível 2
-                if eh_territorio_especial or max_niv != 3:
+                if eh_territorio_especial or modo != "PULA_ADM2_USA_ADM3":
                     continue
                 if item["pop"] > 0 and item["pop"] < 5000:
                     continue
