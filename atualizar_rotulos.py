@@ -12,7 +12,7 @@ URL_ALT_NAMES = "https://download.geonames.org/export/dump/alternateNamesV2.zip"
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 
 CODIGOS_PAIS = {"PCLI", "PCLD", "PCLIX", "PCLS", "TERR"}
-CODIGOS_ADMIN = {"ADM1", "ADM2", "ADM3", "ADM4"}
+CODIGOS_ADMIN = {"ADM1", "ADM2", "ADM3"}
 
 
 def baixar_com_retry(url, destino, tentativas=3):
@@ -39,7 +39,7 @@ def baixar_com_retry(url, destino, tentativas=3):
 def limpar_nome_admin(nome, nivel):
     nome = re.sub(r"\s+", " ", nome).strip()
 
-    # Nível 1 (Estados/Províncias): NUNCA corta "Distrito Federal" ou "Distrito Capital"
+    # Nível 1: preserva "Distrito Federal" / "Distrito Capital"
     if nivel == 1:
         nome = re.sub(
             r"^(Provincia|Província|Estado|Región|Region)\s+(de|del|do|da|of)\s+",
@@ -50,7 +50,7 @@ def limpar_nome_admin(nome, nivel):
         nome = re.sub(r"\s+(Province|State|Prefecture|Oblast)$", "", nome, flags=re.IGNORECASE)
         return nome.strip()
 
-    # Nível 2 e 3: remove apenas prefixos genéricos com preposição, preservando nomes próprios
+    # Níveis 2 e 3: remove prefixos/sufixos administrativos genéricos
     nome = re.sub(
         r"^(Departamento|Distrito|Partido|Municipio|Município|Província|Provincia|Región|Region|Governorate)\s+(de|del|do|da|of)\s+",
         "",
@@ -61,7 +61,7 @@ def limpar_nome_admin(nome, nivel):
         nome = re.sub(r"^District of\s+", "", nome, flags=re.IGNORECASE)
 
     nome = re.sub(
-        r"\s+(Department|District|Subdistrict|Tehsil|Taluka|Regency|Governorate|Prefecture|Oblast|County|Municipality)$",
+        r"\s+(Department|District|Subdistrict|Tehsil|Taluka|Regency|Governorate|Prefecture|Oblast|County|Municipality|Ilcesi|İlçesi|Bucagi|Bucağı)$",
         "",
         nome,
         flags=re.IGNORECASE,
@@ -163,11 +163,26 @@ def gerar_rotulos_geojson():
             re.IGNORECASE,
         )
 
+        # Determina dinamicamente o nível máximo regional de cada país (nunca incluindo o nível municipal/cidade)
+        nivel_max_regional = {}
+        for pais_iso, c in contagem_admin.items():
+            s = contagem_sedes[pais_iso]
+            # Países de 3 níveis regionais reais (ex: Paquistão, Índia: Província -> Divisão -> Distrito, e cidades/tehsils no ADM4)
+            if c["ADM3"] >= 10 and s["PPLA3"] >= 10 and s["PPLA3"] >= s["PPLA2"]:
+                nivel_max_regional[pais_iso] = 3
+            # Países de 2 níveis regionais reais (ex: Argentina: Província -> Departamento, e municípios no ADM3;
+            # ou Turquia/Reino Unido: Província/País -> Distrito/Condado no ADM2)
+            elif c["ADM2"] >= 2 and (c["ADM3"] >= 5 or (c["ADM2"] <= 1200 and s["PPLA2"] >= 5 and s["PPLA3"] < 5)):
+                nivel_max_regional[pais_iso] = 2
+            # Países onde o ADM2 já é o próprio município/cidade (ex: Brasil, Paraguai, EUA, França, Espanha)
+            else:
+                nivel_max_regional[pais_iso] = 1
+
         for gid, item in candidatos.items():
             fcode = item["fcode"]
             pais_iso = item["pais"]
-            s = contagem_sedes[pais_iso]
             c = contagem_admin[pais_iso]
+            max_niv = nivel_max_regional.get(pais_iso, 1)
 
             eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
 
@@ -178,26 +193,15 @@ def gerar_rotulos_geojson():
             elif fcode == "ADM1":
                 nivel = 2 if (eh_territorio_especial and c["ADM2"] == 0) else 1
             elif fcode == "ADM2":
-                # Todo país com divisões de 2º nível (Departamentos da Argentina, Municípios do Brasil,
-                # Condados dos EUA, Divisões do Paquistão, etc.) recebe Nível 2
-                if eh_territorio_especial and c["ADM2"] == 0:
-                    continue
-                if c["ADM2"] == 0 or c["ADM2"] > 7000:
+                if eh_territorio_especial or max_niv < 2:
                     continue
                 nivel = 2
             elif fcode == "ADM3":
-                # Apenas países com estrutura distrital oficial no 3º nível (ex: Paquistão, Índia, Peru, Tailândia)
-                if s["PPLA3"] < 5 and not (5 <= c["ADM3"] <= 1500 and c["ADM2"] >= 3):
+                if eh_territorio_especial or max_niv < 3:
                     continue
                 if item["pop"] > 0 and item["pop"] < 5000:
                     continue
                 nivel = 3
-            elif fcode == "ADM4":
-                if s["PPLA4"] < 5 and item["pop"] < 25000:
-                    continue
-                if item["pop"] > 0 and item["pop"] < 15000:
-                    continue
-                nivel = 5
             else:
                 continue
 
