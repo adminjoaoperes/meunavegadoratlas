@@ -2329,6 +2329,7 @@ function gerarParalelos() {
       btn.addEventListener('click', () => { if (!btn.disabled) renderizarNivel(btn.dataset.nivel); });
     });
 
+    const VERSAO_SESSAO = Date.now();
     maptilersdk.config.apiKey = apiKey;
 
     const map = new maptilersdk.Map({
@@ -2337,22 +2338,27 @@ function gerarParalelos() {
       center: [-20, 10],
       zoom: 2.1,
       projection: 'globe',
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
       scrollZoom: {
-      around: 'center'
-  },
+        around: 'center'
+      },
 
-  // 2. Arrasto (pan) mais leve, rápido e com desaceleração fluida
-    dragPan: {
-    linearity: 0.35,       // Padrão é 0.3 (quanto maior, mais imediato acompanha o mouse)
-    maxSpeed: 2800,        // Padrão é 1400 px/s (dobra a velocidade máxima de deslize)
-    deceleration: 3200     // Padrão é 2500 (para com firmeza sem ficar "patinando")
-  },
+      // 2. Arrasto (pan) mais leve, rápido e com desaceleração fluida
+      dragPan: {
+        linearity: 0.35,
+        maxSpeed: 2800,
+        deceleration: 3200
+      },
 
-  // 3. Otimizações de GPU e memória de tiles
-  maxTileCacheSize: 250,   // Mantém mais blocos em cache na RAM para não recarregar ao voltar
-  fadeDuration: 120,       // Transição mais rápida de rótulos (padrão é 300ms)
-  refreshExpiredTiles: false
-});
+      // 3. Otimizações de GPU e memória de tiles (ajustado para não estourar RAM no celular)
+      maxTileCacheSize: 50,
+      fadeDuration: 0,
+      refreshExpiredTiles: false
+    });
+
+    map.on('webglcontextlost', (e) => {
+      e.preventDefault();
+    });
 
     // Barra de escala métrica no canto inferior esquerdo
     map.addControl(new maptilersdk.ScaleControl({
@@ -2406,10 +2412,10 @@ window.inicializarCamadaCapitaisOficiais = function() {
   if (!map.getSource('capitais-oficiais-src')) {
     map.addSource('capitais-oficiais-src', {
       type: 'geojson',
-      data: './capitais.geojson?v=4',
-      buffer: 64,
-      tolerance: 0.375
-    });
+      data: './capitais.geojson?v=' + VERSAO_SESSAO,
+      buffer: 32,
+      tolerance: 0.5
+  });
   }
 
   if (!map.getLayer('capitais-oficiais-ponto')) {
