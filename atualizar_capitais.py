@@ -11,8 +11,8 @@ URL_GEONAMES = "https://download.geonames.org/export/dump/allCountries.zip"
 URL_WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
 ARQUIVO_SAIDA = "capitais.geojson"
 
-
 def normalizar_nome(texto):
+    texto = re.sub(r"\s*\([^)]*\)", "", texto)
     texto = re.sub(
         r"^(Wilaya|Provincia|Província|Estado|Región|Region|Prefecture|Oblast|Distrito|Département|Department)\s+(de|del|do|da|of|d')?\s*",
         "",
@@ -20,13 +20,12 @@ def normalizar_nome(texto):
         flags=re.IGNORECASE,
     )
     texto = re.sub(
-        r"\s+(Province|Província|Provincia|State|Estado|Region|Região|Región|Prefecture|Oblast|District|Distrito|Department)$",
+        r"\s+(Province|Província|Provincia|State|Estado|Region|Região|Región|Prefecture|Oblast|District|Distrito|Department|Departamento|Département)$",
         "",
         texto,
         flags=re.IGNORECASE,
     )
     return re.sub(r"[^a-z0-9]", "", texto.lower())
-
 
 def distancia_km(lat1, lon1, lat2, lon2):
     r = 6371.0
