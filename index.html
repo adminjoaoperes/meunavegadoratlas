@@ -2409,6 +2409,27 @@ document.querySelectorAll('.btn-camada').forEach(btn => {
 window.inicializarCamadaCapitaisOficiais = function() {
   if (!map) return;
 
+  // Oculta ícones/bolinhas nativas de capitais do estilo base MapTiler para evitar pontos fantasmas sem cidade (ex: RD Congo)
+  const estiloAtual = map.getStyle();
+  if (estiloAtual && Array.isArray(estiloAtual.layers)) {
+    estiloAtual.layers.forEach((layer) => {
+      const idLow = (layer.id || '').toLowerCase();
+      const srcLayer = (layer['source-layer'] || '').toLowerCase();
+      if (
+        layer.source !== 'capitais-oficiais-src' &&
+        (layer.type === 'circle' || layer.type === 'symbol') &&
+        (idLow.includes('capital') || (srcLayer === 'place' && layer.type === 'circle'))
+      ) {
+        if (layer.type === 'circle') {
+          map.setLayoutProperty(layer.id, 'visibility', 'none');
+        } else if (layer.type === 'symbol') {
+          // Mantém o texto do nome da cidade, mas remove o ícone/bolinha duplicada do MapTiler
+          map.setLayoutProperty(layer.id, 'icon-image', '');
+        }
+      }
+    });
+  }
+  
   if (!map.getSource('capitais-oficiais-src')) {
     map.addSource('capitais-oficiais-src', {
       type: 'geojson',
