@@ -188,10 +188,7 @@ def gerar_geojson():
 
         if eh_pais_de_divisions and n3 >= 10:
             estrutura_pais[pais_iso] = "PULA_ADM2_USA_ADM3"
-        elif (
-            (2 <= n2 <= 4000 and (n3 >= 30 or n4 >= 30))
-            or (2 <= n2 <= 1200 and n3 < 20 and s["PPLA2"] >= 5)
-        ):
+        elif 2 <= n2 <= 4000 and (n3 >= 30 or n4 >= 30):
             estrutura_pais[pais_iso] = "USA_ADM2"
         else:
             estrutura_pais[pais_iso] = "APENAS_ADM1"
@@ -342,44 +339,6 @@ def gerar_geojson():
                     "geometry": {"type": "Point", "coordinates": [lng, lat]},
                 })
         
-    # 2B (Secundário): Se não houver cidade homônima, pega a maior cidade pelo admin1_code (pop >= 5000)
-    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades_por_pop:
-        if not adm1 or gid in vistas_gid or pop < 5000:
-            continue
-        if (pais_iso, adm1) not in nomes_adm1_por_chave:
-            continue
-        nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave[(pais_iso, adm1)]
-        nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
-        if (pais_iso, adm1) in adm1_com_capital or (1, pais_iso, adm1) in vistas_divisao:
-            continue
-        if nm_adm1_norm and (pais_iso, nm_adm1_norm) in adm1_nome_com_capital:
-            continue
-
-        c = contagem_admin[pais_iso]
-        eh_micro_entidade = (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
-        if eh_micro_entidade:
-            continue
-        if existe_capital_proxima(features, pais_iso, lat, lng, 1, 45.0):
-            continue
-
-        adm1_com_capital.add((pais_iso, adm1))
-        if nm_adm1_norm:
-            adm1_nome_com_capital.add((pais_iso, nm_adm1_norm))
-        vistas_divisao.add((1, pais_iso, adm1))
-        vistas_gid.add(gid)
-        features.append({
-            "type": "Feature",
-            "properties": {
-                "id": gid,
-                "nome": nome,
-                "pais": pais_iso,
-                "nivel": 1,
-                "tipo": "Capital de Estado / Província / Região de nível 1",
-                "pop": pop,
-            },
-            "geometry": {"type": "Point", "coordinates": [lng, lat]},
-        })
-        
     # 3ª Passada (Fonte Complementar Web - Wikidata): preenche ADM1 recentes que ficaram sem capital
     faltantes_adm1 = {}
     isos_faltantes = set()
@@ -427,6 +386,44 @@ def gerar_geojson():
                 },
                 "geometry": {"type": "Point", "coordinates": [lng, lat]},
             })
+
+        # 2B (Secundário): Se não houver cidade homônima, pega a maior cidade pelo admin1_code (pop >= 5000)
+        for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades_por_pop:
+        if not adm1 or gid in vistas_gid or pop < 5000:
+            continue
+        if (pais_iso, adm1) not in nomes_adm1_por_chave:
+            continue
+        nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave[(pais_iso, adm1)]
+        nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
+        if (pais_iso, adm1) in adm1_com_capital or (1, pais_iso, adm1) in vistas_divisao:
+            continue
+        if nm_adm1_norm and (pais_iso, nm_adm1_norm) in adm1_nome_com_capital:
+            continue
+
+        c = contagem_admin[pais_iso]
+        eh_micro_entidade = (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
+        if eh_micro_entidade:
+            continue
+        if existe_capital_proxima(features, pais_iso, lat, lng, 1, 45.0):
+            continue
+
+        adm1_com_capital.add((pais_iso, adm1))
+        if nm_adm1_norm:
+            adm1_nome_com_capital.add((pais_iso, nm_adm1_norm))
+        vistas_divisao.add((1, pais_iso, adm1))
+        vistas_gid.add(gid)
+        features.append({
+            "type": "Feature",
+            "properties": {
+                "id": gid,
+                "nome": nome,
+                "pais": pais_iso,
+                "nivel": 1,
+                "tipo": "Capital de Estado / Província / Região de nível 1",
+                "pop": pop,
+            },
+            "geometry": {"type": "Point", "coordinates": [lng, lat]},
+        })
 
     features.sort(key=lambda x: (x["properties"]["nivel"], -x["properties"]["pop"]))
     for feat in features:
