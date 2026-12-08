@@ -341,53 +341,6 @@ def gerar_geojson():
                     },
                     "geometry": {"type": "Point", "coordinates": [lng, lat]},
                 })
-
-    # 2C (Blindado para ADM1 órfão de PPLA, ex: Kouilou -> Loango):
-    # Roda ANTES do 2B (maior cidade) para priorizar sedes administrativas oficiais (PPLA2/PPLA3)
-    # vinculadas ao admin1_code que ainda não tem nenhuma capital de Nível 1.
-    sedes_sub_por_adm1 = defaultdict(list)
-    for item in cidades_por_pop:
-        if item[5] in ("PPLA2", "PPLA3") and item[7]:
-            sedes_sub_por_adm1[(item[6], item[7])].append(item)
-
-    for (pais_iso, adm1), (nome_adm1_orig, nome_adm1_ascii) in nomes_adm1_por_chave.items():
-        nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
-        if (pais_iso, adm1) in adm1_com_capital or (1, pais_iso, adm1) in vistas_divisao:
-            continue
-        if nm_adm1_norm and (pais_iso, nm_adm1_norm) in adm1_nome_com_capital:
-            continue
-
-        c = contagem_admin[pais_iso]
-        if c["ADM2"] == 0 and pop_pais[pais_iso] < 250000:
-            continue
-
-        candidatas = sedes_sub_por_adm1.get((pais_iso, adm1), [])
-        if not candidatas:
-            continue
-
-        # Prioriza PPLA2 sobre PPLA3
-        candidatas.sort(key=lambda x: (0 if x[5] == "PPLA2" else 1, -x[10]))
-        gid, nome, _, lat, lng, _, _, _, _, _, pop = candidatas[0]
-        if gid in vistas_gid:
-            continue
-
-        adm1_com_capital.add((pais_iso, adm1))
-        if nm_adm1_norm:
-            adm1_nome_com_capital.add((pais_iso, nm_adm1_norm))
-        vistas_divisao.add((1, pais_iso, adm1))
-        vistas_gid.add(gid)
-        features.append({
-            "type": "Feature",
-            "properties": {
-                "id": gid,
-                "nome": nome,
-                "pais": pais_iso,
-                "nivel": 1,
-                "tipo": "Capital de Estado / Província / Região de nível 1",
-                "pop": pop,
-            },
-            "geometry": {"type": "Point", "coordinates": [lng, lat]},
-        })
         
     # 2B (Secundário): Se não houver cidade homônima, pega a maior cidade pelo admin1_code (pop >= 5000)
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades_por_pop:
