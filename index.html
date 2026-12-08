@@ -2562,7 +2562,7 @@ window.inicializarCamadaRotulosOficiais = async function() {
         'text-radial-offset': ['match', ['get', 'nivel'], 0, 0, 1, 0.6, 2, 2.8, 0.8],
         'text-padding': ['match', ['get', 'nivel'], 2, 1, 4],
         'text-justify': 'auto',
-        'text-allow-overlap': false,
+        'text-allow-overlap': ['match', ['get', 'nivel'], 2, true, false],
         'symbol-sort-key': ['get', 'nivel']
       },
       paint: {
