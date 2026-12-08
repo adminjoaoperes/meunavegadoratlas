@@ -12,7 +12,7 @@ URL_ALT_NAMES = "https://download.geonames.org/export/dump/alternateNamesV2.zip"
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 
 CODIGOS_PAIS = {"PCLI", "PCLD", "PCLIX", "PCLS", "TERR"}
-CODIGOS_ADMIN = {"ADM1", "ADM2", "ADM3"}
+CODIGOS_ADMIN = {"ADM1", "ADM2", "ADM3", "ADM4"}
 
 # Países onde o ADM2 é macro-divisão intermediária e os distritos reais estão no ADM3
 # Apenas países onde o MapTiler desenha fronteiras reais no nível 3 e o ADM3 é distrito oficial (não companhia/vila rural)
@@ -45,7 +45,9 @@ def baixar_com_retry(url, destino, tentativas=3):
 def limpar_nome_admin(nome):
     nome = re.sub(r"\s+", " ", nome).strip()
     nome = re.sub(r"^(Departamento|Distrito|Província|Provincia)\s+(de|del|do|da)\s+", "", nome, flags=re.IGNORECASE)
-    nome = re.sub(r"\s+(District|Division|Subdistrict|Tehsil|Taluka)$", "", nome, flags=re.IGNORECASE)
+    nome = re.sub(r"\s+(District|Subdistrict|Tehsil|Taluka)$", "", nome, flags=re.IGNORECASE)
+    # Transforma "Karachi Division" em "REGIÃO DE KARACHI" para não colidir com a cidade "Carachi"
+    nome = re.sub(r"^(.+?)\s+Division$", r"REGIÃO DE \1", nome, flags=re.IGNORECASE)
     return nome.strip()
 
 
@@ -78,9 +80,10 @@ def gerar_rotulos_geojson():
                         contagem_sedes[pais_iso][feature_code] += 1
                         continue
 
-                    if feature_class == "A" and (feature_code in CODIGOS_PAIS or feature_code in CODIGOS_ADMIN):
-                        # Ignora ADM3 de países que não usam ADM3 como distrito principal para manter o arquivo leve
+                        if feature_class == "A" and (feature_code in CODIGOS_PAIS or feature_code in CODIGOS_ADMIN):
                         if feature_code == "ADM3" and pais_iso not in PAISES_ADM3_DISTRITAL:
+                            continue
+                        if feature_code == "ADM4" and pais_iso not in PAISES_COM_ADM4:
                             continue
 
                         gid = colunas[0]
@@ -162,8 +165,13 @@ def gerar_rotulos_geojson():
                     continue
                 nivel = 2
             elif fcode == "ADM3":
-                if pais_iso not in PAISES_ADM3_DISTRITAL:
+                if pais_iso not in PAISES_ADM3_DISTRITAL or item["pop"] < 5000:
                     continue
+                nivel = 3
+            elif fcode == "ADM4":
+                if pais_iso not in PAISES_COM_ADM4 or item["pop"] < 20000:
+                    continue
+                nivel = 5  # Subdivisão de nível 4 (Towns / Subdistritos)
                 # Exige população mínima para evitar povoados/companhias rurais sem fronteira
                 if item["pop"] < 5000:
                     continue
