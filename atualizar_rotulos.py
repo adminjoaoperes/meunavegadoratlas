@@ -159,7 +159,7 @@ def gerar_rotulos_geojson():
                 nivel = 3
             else:
                 continue
-
+                
             nome_final = melhor_pt[gid][1] if gid in melhor_pt else item["nome_ascii"]
             nome_final = limpar_nome_admin(nome_final)
             if not nome_final:
