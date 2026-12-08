@@ -995,6 +995,7 @@
 
       <div class="legenda-grupo">Rótulos</div>
       <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:900; color:#3646c4;">PAÍS</span>País Soberano / Território</div>
+      <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#0f766e;">REGIÃO ESPECIAL</span>Região Especial / Território</div>
       <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#9c3da8;">ESTADO / PROVÍNCIA</span>Estado / Província / Nível 1</div>
       <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#f218ff;">REGIÃO NÍVEL 2</span>Região Administrativa Nível 2</div>
       <div class="legenda-item-row"><span class="legenda-texto-amostra" style="font-weight:800; color:#f77dff; text-shadow: 0 0 1px rgba(0,0,0,0.25);">REGIÃO NÍVEL 3</span>Região Administrativa Nível 3</div>
@@ -2540,6 +2541,7 @@ window.inicializarCamadaRotulosOficiais = async function() {
       filter: [
         'any',
         ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.0], ['<=', ['zoom'], 8.5]],
+        ['all', ['==', ['get', 'nivel'], 4], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 10.5]],
         ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.0], ['<=', ['zoom'], 10.5]],
         ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.0], ['<=', ['zoom'], 13.5]],
         ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 7.0], ['<=', ['zoom'], 15.0]]
@@ -2563,7 +2565,8 @@ window.inicializarCamadaRotulosOficiais = async function() {
       paint: {
         'text-color': [
           'match', ['get', 'nivel'],
-          0, '#3646c4', // PAÍS
+          0, '#3646c4', // PAÍS SOBERANO
+          4, '#0f766e', // REGIÃO ESPECIAL / TERRITÓRIO AUTÔNOMO (Hong Kong, Macau, Groenlândia, etc.)
           1, '#9c3da8', // ESTADO OU PROVÍNCIA
           2, '#f218ff', // REGIÃO DE NÍVEL 2
           '#f77dff'     // REGIÃO DE NÍVEL 3
@@ -3148,7 +3151,8 @@ map.on('mousemove', (e) => {
       map.getCanvas().style.cursor = 'pointer';
       const tipoInicial = isRotuloAdmin
         ? ({
-            0: 'País / Território Soberano',
+            0: 'País Soberano',
+            4: 'Região Especial / Território Autônomo',
             1: 'Estado / Província / Nível 1',
             2: 'Região Administrativa Nível 2',
             3: 'Região Administrativa Nível 3'
