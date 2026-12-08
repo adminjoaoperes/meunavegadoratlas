@@ -170,20 +170,27 @@ def gerar_rotulos_geojson():
         nivel_max_regional = {}
         for pais_iso, c in contagem_admin.items():
             s = contagem_sedes[pais_iso]
-            n1, n2, n3 = c["ADM1"], c["ADM2"], c["ADM3"]
+            n1, n2, n3, n4 = c["ADM1"], c["ADM2"], c["ADM3"], c["ADM4"]
 
+            # Caso A: Países com 4 níveis administrativos (Província -> Divisão estatística -> Distrito -> Subdistrito/Tehsil)
+            # Ex: Paquistão, Índia, Bangladesh (têm ADM4 estruturado abaixo do ADM3)
             if (
                 5 <= n2 <= 250
                 and 30 <= n3 <= 1200
                 and n3 >= n2 * 2
-                and (s["PPLA3"] >= 10 or s["PPLA2"] >= 10)
+                and (n4 >= 50 or s["PPLA4"] >= 5)
             ):
                 nivel_max_regional[pais_iso] = 3
+
+            # Caso B: Países onde ADM2 é divisão regional intermediária com fronteira real acima dos municípios
+            # Ex: Argentina (529 Deptos), Chile (56 Províncias), Peru (196 Províncias), Turquia (973 İlçeler), Haiti
             elif (
                 (2 <= n2 <= 1200 and (s["PPLA2"] >= 5 or n3 >= 100))
                 or (2 <= n2 <= 2500 and s["PPLA3"] >= 10)
             ):
                 nivel_max_regional[pais_iso] = 2
+
+            # Caso C: Países onde o próprio ADM2 já é o município/cidade (ex: Brasil, Paraguai, Espanha, França)
             else:
                 nivel_max_regional[pais_iso] = 1
 
