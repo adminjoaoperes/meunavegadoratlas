@@ -144,12 +144,12 @@ def gerar_rotulos_geojson():
             pais_iso = item["pais"]
             s = contagem_sedes[pais_iso]
 
-            if fcode in CODIGOS_PAIS:
+            # <--- SUBSTITUA AQUI AS DUAS PRIMEIRAS CONDIÇÕES (nivel = 0 e nivel = 1) --->
+            if fcode in {"PCLI", "PCLIX"}:
                 nivel = 0
-            elif fcode == "ADM1":
+            elif fcode in {"ADM1", "PCLS", "PCLD", "TERR"}:
                 nivel = 1
             elif fcode == "ADM2":
-                # Libera ADM2 se tiver sedes PPLA3 OU se o país usa ADM3 como distrito (ex: divisões do Paquistão)
                 if s["PPLA3"] < 5 and pais_iso not in PAISES_ADM3_DISTRITAL:
                     continue
                 nivel = 2
