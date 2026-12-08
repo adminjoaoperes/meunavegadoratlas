@@ -16,8 +16,9 @@ def gerar_geojson():
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
-    # Conta quantas sedes políticas existem em cada nível por país
     contagem_sedes = defaultdict(lambda: defaultdict(int))
+    contagem_admin = defaultdict(lambda: defaultdict(int))
+    adm2_nomes_por_pais = defaultdict(list)
     candidatos = []
 
     with zipfile.ZipFile(io.BytesIO(dados_zip)) as zf:
@@ -34,6 +35,12 @@ def gerar_geojson():
                 if not pais_iso:
                     continue
 
+                if feature_class == "A" and feature_code in ("ADM1", "ADM2", "ADM3", "ADM4"):
+                    contagem_admin[pais_iso][feature_code] += 1
+                    if feature_code == "ADM2":
+                        adm2_nomes_por_pais[pais_iso].append(colunas[2] or colunas[1])
+                    continue
+
                 if feature_class == "P" and feature_code in ("PPLC", "PPLA", "PPLA2", "PPLA3", "PPLA4"):
                     contagem_sedes[pais_iso][feature_code] += 1
                     if feature_code in ("PPLC", "PPLA", "PPLA2", "PPLA3"):
@@ -44,37 +51,74 @@ def gerar_geojson():
                             round(float(colunas[5]), 5),
                             feature_code,
                             pais_iso,
-                            int(colunas[14] or 0)
+                            colunas[10],  # admin1_code
+                            colunas[11],  # admin2_code
+                            colunas[12],  # admin3_code
+                            int(colunas[14] or 0),
                         ))
 
-    features = []
-    vistas = set()
+    # Sincroniza a estrutura política exatamente com atualizar_rotulos.py
+    estrutura_pais = {}
+    for pais_iso, c in contagem_admin.items():
+        s = contagem_sedes[pais_iso]
+        n2, n3, n4 = c["ADM2"], c["ADM3"], c["ADM4"]
 
-    for gid, nome, lat, lng, fcode, pais_iso, pop in candidatos:
-        if gid in vistas:
+        nomes_adm2 = adm2_nomes_por_pais[pais_iso]
+        qtd_division = sum(1 for nm in nomes_adm2 if nm.lower().endswith(" division"))
+        eh_pais_de_divisions = len(nomes_adm2) > 0 and (qtd_division / len(nomes_adm2)) >= 0.4
+
+        if eh_pais_de_divisions and n3 >= 10:
+            estrutura_pais[pais_iso] = "PULA_ADM2_USA_ADM3"
+        elif (
+            (2 <= n2 <= 1200 and (n3 >= 30 or n4 >= 30))
+            or (2 <= n2 <= 1200 and n3 < 20 and s["PPLA2"] >= 5)
+        ):
+            estrutura_pais[pais_iso] = "USA_ADM2"
+        else:
+            estrutura_pais[pais_iso] = "APENAS_ADM1"
+
+    # Ordena antes para que, se houver duas sedes na mesma divisão, vença a de maior população
+    candidatos.sort(key=lambda x: -x[9])
+
+    features = []
+    vistas_gid = set()
+    vistas_divisao = set()
+
+    for gid, nome, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in candidatos:
+        if gid in vistas_gid:
             continue
 
-        s = contagem_sedes[pais_iso]
+        modo = estrutura_pais.get(pais_iso, "APENAS_ADM1")
 
         if fcode == "PPLC":
             nivel, tipo = 0, "Capital Nacional"
+            chave_divisao = (0, pais_iso)
         elif fcode == "PPLA":
             nivel, tipo = 1, "Capital de Estado / Província / Região de nível 1"
+            chave_divisao = (1, pais_iso, adm1) if adm1 else (1, pais_iso, gid)
         elif fcode == "PPLA2":
-            # ADM2 só é uma divisão regional intermediária (e não o município final)
-            # se houver um nível administrativo inferior com sedes próprias (PPLA3 >= 5)
-            if s["PPLA3"] < 5:
+            if modo != "USA_ADM2":
+                continue
+            # Evita pontos "fantasmas" em sedes rurais/administrativas sem cidade correspondente (ex: Oxfordshire)
+            if pop < 5000:
                 continue
             nivel, tipo = 2, "Capital Regional de nível 2"
+            chave_divisao = (2, pais_iso, adm1, adm2) if adm2 else (2, pais_iso, gid)
         elif fcode == "PPLA3":
-            # ADM3 só é uma divisão regional intermediária se houver sedes de nível 4 (PPLA4 >= 5)
-            if s["PPLA4"] < 5:
+            if modo != "PULA_ADM2_USA_ADM3":
                 continue
-            nivel, tipo = 3, "Capital Regional de nível 3"
+            if pop < 5000:
+                continue
+            nivel, tipo = 2, "Capital Regional de nível 2"
+            chave_divisao = (2, pais_iso, adm1, adm2, adm3) if adm3 else (2, pais_iso, gid)
         else:
             continue
 
-        vistas.add(gid)
+        if chave_divisao in vistas_divisao:
+            continue
+
+        vistas_gid.add(gid)
+        vistas_divisao.add(chave_divisao)
         features.append({
             "type": "Feature",
             "properties": {
@@ -89,23 +133,15 @@ def gerar_geojson():
         })
 
     features.sort(key=lambda x: (x["properties"]["nivel"], -x["properties"]["pop"]))
-
-    ids_unicos = set()
-    features_limpas = []
     for feat in features:
-        gid = feat["properties"]["id"]
-        if gid in ids_unicos:
-            continue
-        ids_unicos.add(gid)
         del feat["properties"]["pop"]
-        features_limpas.append(feat)
 
-    geojson = {"type": "FeatureCollection", "features": features_limpas}
+    geojson = {"type": "FeatureCollection", "features": features}
 
     with open(ARQUIVO_SAIDA, "w", encoding="utf-8") as out:
         json.dump(geojson, out, ensure_ascii=False, separators=(",", ":"))
 
-    print(f"Concluído: {len(features_limpas)} capitais verdadeiras salvas em {ARQUIVO_SAIDA}.")
+    print(f"Concluído: {len(features)} capitais verdadeiras salvas em {ARQUIVO_SAIDA}.")
 
 
 if __name__ == "__main__":
