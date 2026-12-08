@@ -2574,6 +2574,9 @@ window.inicializarCamadaRotulosOficiais = async function() {
     if (map.getLayer('rotulos-admin-texto')) {
       map.setLayoutProperty('rotulos-admin-texto', 'visibility', 'visible');
       map.moveLayer('rotulos-admin-texto');
+      if (typeof atualizarCamadasTextoCache === 'function') {
+        atualizarCamadasTextoCache();
+      }
     }
   };
 
@@ -3126,20 +3129,33 @@ map.on('mousemove', (e) => {
   if (sobMouse.length > 0) {
     const feat = sobMouse[0];
     const props = feat.properties || {};
-    const nomeVisivel = props['name:pt'] || props['name:latin'] || props['name:en'] || props['name'];
-    const categoriaMapa = detectarCategoriaCamada(feat.layer.id, props);
-    const chaveHover = `${nomeVisivel}|${categoriaMapa}`;
+    const nomeVisivel = props['nome'] || props['name:pt'] || props['name:latin'] || props['name:en'] || props['name'];
+    const isRotuloAdmin = feat.layer.id === 'rotulos-admin-texto';
+    const nivelAdmin = isRotuloAdmin ? Number(props.nivel) : null;
+
+    const categoriaMapa = isRotuloAdmin
+      ? (nivelAdmin === 0 ? 'pais' : nivelAdmin === 1 ? 'estado' : 'outro')
+      : detectarCategoriaCamada(feat.layer.id, props);
+
+    const chaveHover = `${nomeVisivel}|${categoriaMapa}|${nivelAdmin ?? ''}`;
 
     if (nomeVisivel) {
       map.getCanvas().style.cursor = 'pointer';
-      const tipoInicial = {
-        pais: 'País / Território Soberano',
-        estado: 'Estado / Província / Divisão Administrativa',
-        cidade: 'Cidade / Município',
-        continente: 'Continente',
-        agua: 'Corpo d\'Água',
-        outro: 'Região / Localidade'
-      }[categoriaMapa] || 'Região / Localidade';
+      const tipoInicial = isRotuloAdmin
+        ? ({
+            0: 'País / Território Soberano',
+            1: 'Estado / Província / Nível 1',
+            2: 'Região Administrativa Nível 2',
+            3: 'Região Administrativa Nível 3'
+          }[nivelAdmin] || 'Divisão Administrativa')
+        : ({
+            pais: 'País / Território Soberano',
+            estado: 'Estado / Província / Divisão Administrativa',
+            cidade: 'Cidade / Município',
+            continente: 'Continente',
+            agua: 'Corpo d\'Água',
+            outro: 'Região / Localidade'
+          }[categoriaMapa] || 'Região / Localidade');
 
       if (ultimoRotuloHover !== chaveHover) {
         ultimoRotuloHover = chaveHover;
@@ -3153,16 +3169,17 @@ map.on('mousemove', (e) => {
         clearTimeout(timerHoverWeb);
         timerHoverWeb = setTimeout(async () => {
           const dadosWeb = await consultarDadosWebRegiao(nomeVisivel, categoriaMapa, coordAtual);
+          const tipoExibido = (isRotuloAdmin && nivelAdmin >= 2) ? tipoInicial : dadosWeb.tipo;
           if (ultimoRotuloHover === chaveHover) {
             dicaRotulo.innerHTML = `
               <div style="font-weight:700; font-size:13px; color:#ffffff;">${dadosWeb.nomePt}</div>
-              <div style="color:#cbd5e1; font-size:11px;">Tipo: ${dadosWeb.tipo}</div>
+              <div style="color:#cbd5e1; font-size:11px;">Tipo: ${tipoExibido}</div>
               ${dadosWeb.capital ? `<div style="color:#93c5fd; font-size:11px; margin-top:2px;">★ Capital: <strong>${dadosWeb.capital}</strong></div>` : ''}
             `;
           }
         }, 80);
       }
-
+      
       dicaRotulo.style.left = `${e.originalEvent.clientX + 14}px`;
       dicaRotulo.style.top = `${e.originalEvent.clientY + 14}px`;
       dicaRotulo.style.display = 'block';
