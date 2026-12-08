@@ -342,13 +342,15 @@ def gerar_geojson():
                     "geometry": {"type": "Point", "coordinates": [lng, lat]},
                 })
 
-    # 2B (Secundário): Se não houver cidade homônima, pega a maior cidade pelo admin1_code (pop >= 5000)
-    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades_por_pop:
-        if not adm1 or gid in vistas_gid or pop < 5000:
-            continue
-        if (pais_iso, adm1) not in nomes_adm1_por_chave:
-            continue
-        nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave[(pais_iso, adm1)]
+    # 2C (Blindado para ADM1 órfão de PPLA, ex: Kouilou -> Loango):
+    # Roda ANTES do 2B (maior cidade) para priorizar sedes administrativas oficiais (PPLA2/PPLA3)
+    # vinculadas ao admin1_code que ainda não tem nenhuma capital de Nível 1.
+    sedes_sub_por_adm1 = defaultdict(list)
+    for item in cidades_por_pop:
+        if item[5] in ("PPLA2", "PPLA3") and item[7]:
+            sedes_sub_por_adm1[(item[6], item[7])].append(item)
+
+    for (pais_iso, adm1), (nome_adm1_orig, nome_adm1_ascii) in nomes_adm1_por_chave.items():
         nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
         if (pais_iso, adm1) in adm1_com_capital or (1, pais_iso, adm1) in vistas_divisao:
             continue
@@ -356,10 +358,17 @@ def gerar_geojson():
             continue
 
         c = contagem_admin[pais_iso]
-        eh_micro_entidade = (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
-        if eh_micro_entidade:
+        if c["ADM2"] == 0 and pop_pais[pais_iso] < 250000:
             continue
-        if existe_capital_proxima(features, pais_iso, lat, lng, 1, 45.0):
+
+        candidatas = sedes_sub_por_adm1.get((pais_iso, adm1), [])
+        if not candidatas:
+            continue
+
+        # Prioriza PPLA2 sobre PPLA3
+        candidatas.sort(key=lambda x: (0 if x[5] == "PPLA2" else 1, -x[10]))
+        gid, nome, _, lat, lng, _, _, _, _, _, pop = candidatas[0]
+        if gid in vistas_gid:
             continue
 
         adm1_com_capital.add((pais_iso, adm1))
@@ -379,16 +388,14 @@ def gerar_geojson():
             },
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
-
-    # 2C (Blindado para ADM1 órfão de PPLA, ex: Kouilou -> Loango):
-    # Se um ADM1 inteiro não recebeu nenhuma capital até aqui, mas possui uma sede PPLA2
-    # vinculada ao seu admin1_code, promove apenas essa PPLA2 para Nível 1.
-    ppla2_por_adm1 = defaultdict(list)
-    for item in cidades_por_pop:
-        if item[5] == "PPLA2" and item[7]:
-            ppla2_por_adm1[(item[6], item[7])].append(item)
-
-    for (pais_iso, adm1), (nome_adm1_orig, nome_adm1_ascii) in nomes_adm1_por_chave.items():
+        
+    # 2B (Secundário): Se não houver cidade homônima, pega a maior cidade pelo admin1_code (pop >= 5000)
+    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades_por_pop:
+        if not adm1 or gid in vistas_gid or pop < 5000:
+            continue
+        if (pais_iso, adm1) not in nomes_adm1_por_chave:
+            continue
+        nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave[(pais_iso, adm1)]
         nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
         if (pais_iso, adm1) in adm1_com_capital or (1, pais_iso, adm1) in vistas_divisao:
             continue
@@ -396,15 +403,10 @@ def gerar_geojson():
             continue
 
         c = contagem_admin[pais_iso]
-        if c["ADM2"] == 0 and pop_pais[pais_iso] < 250000:
+        eh_micro_entidade = (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
+        if eh_micro_entidade:
             continue
-
-        candidatas_ppla2 = ppla2_por_adm1.get((pais_iso, adm1), [])
-        if not candidatas_ppla2:
-            continue
-
-        gid, nome, _, lat, lng, _, _, _, _, _, pop = candidatas_ppla2[0]
-        if gid in vistas_gid:
+        if existe_capital_proxima(features, pais_iso, lat, lng, 1, 45.0):
             continue
 
         adm1_com_capital.add((pais_iso, adm1))
