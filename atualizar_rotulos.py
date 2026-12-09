@@ -26,7 +26,7 @@ def normalizar_nome(texto):
     texto = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
     texto = re.sub(r"\s*\([^)]*\)", "", texto)
     texto = re.sub(
-        r"^(Wilaya|Provincia|Estado|Region|Prefecture|Oblast|Distrito|Departement|Department|Cercle|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
+        r"^(Wilaya|Provincia|Estado|Region|Prefecture|Oblast|Distrito|Departement|Departamento|Department|Cercle|Governorate|Gouvernorat)\s+(de\s+la|de\s+las|de\s+los|de|del|do|da|dos|das|des|du|of|d')?\s*",
         "",
         texto,
         flags=re.IGNORECASE,
@@ -53,7 +53,7 @@ def limpar_prefixo_exibicao(texto):
     if not texto:
         return ""
     limpo = re.sub(
-        r"^(Região|Region|Région|Wilaya|Provincia|Província|Estado|Département|Department|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
+        r"^(Região|Region|Région|Wilaya|Provincia|Província|Estado|Département|Departamento|Department|Governorate|Gouvernorat)\s+(de\s+la|de\s+las|de\s+los|de|del|do|da|dos|das|des|du|of|d')?\s*",
         "",
         texto,
         flags=re.IGNORECASE,
@@ -79,7 +79,7 @@ def baixar_nomes_paises_pt():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/4.3 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/4.4 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -97,23 +97,6 @@ def baixar_nomes_paises_pt():
 
 
 def consultar_overpass_bloco(bbox_str, nome_bloco):
-    """
-    Usa 'out tags center;' para não baixar os milhares de segmentos de fronteira das relações
-    (evitando erro 502 Bad Gateway) e retorna os nós admin_centre/capital separadamente.
-    """
-    query = f"""
-    [out:json][timeout:60][bbox:{bbox_str}];
-    relation["boundary"="administrative"]["admin_level"="4"]->.rels;
-    .rels out tags center;
-    foreach.rels->.r(
-      (
-        node(r.r:"admin_centre");
-        node(r.r:"capital");
-      )->.cap;
-      .cap out body;
-    );
-    """
-    # Consulta simplificada e compatível com todos os espelhos Overpass:
     query_leve = f"""
     [out:json][timeout:60][bbox:{bbox_str}];
     relation["boundary"="administrative"]["admin_level"="4"]->.rels;
@@ -131,7 +114,7 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
             req = urllib.request.Request(
                 endpoint,
                 data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/4.3"},
+                headers={"User-Agent": "AtlasMundialSeculoXXI/4.4"},
             )
             with urllib.request.urlopen(req, timeout=75) as resp:
                 texto = resp.read().decode("utf-8").strip()
@@ -214,7 +197,7 @@ def coletar_triangulacao_osm_wikidata():
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/4.3 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/4.4 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -317,13 +300,14 @@ def gerar_geojson():
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.3"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.4"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
     contagem_admin = defaultdict(lambda: defaultdict(int))
     contagem_sedes = defaultdict(lambda: defaultdict(int))
+    sedes_adm1_geonames = defaultdict(set)
     pop_pais = defaultdict(int)
     adm2_nomes_por_pais = defaultdict(list)
     entidades_admin = []
@@ -343,6 +327,11 @@ def gerar_geojson():
 
                 if feature_class == "P" and feature_code in ("PPLC", "PPLA", "PPLA2", "PPLA3", "PPLA4"):
                     contagem_sedes[pais_iso][feature_code] += 1
+                    if feature_code in ("PPLC", "PPLA"):
+                        for c_nm in (colunas[1], colunas[2]):
+                            n_c = normalizar_nome(c_nm)
+                            if n_c:
+                                sedes_adm1_geonames[pais_iso].add(n_c)
                     continue
 
                 if feature_class != "A":
@@ -442,14 +431,18 @@ def gerar_geojson():
             continue
 
         nm_norm = normalizar_nome(reg["nome"])
+        cap_norm = normalizar_nome(reg.get("cap_nome", ""))
         if not nm_norm:
             continue
 
-        # Validação cruzada: rebaixa distritos intrusos tagueados como admin_level=4 no OSM (ex: Paraguai)
+        # Validação cruzada dupla: aceita como Nível 1 se o nome bater com ADM1 oficial OU se a capital for PPLA/PPLC oficial
         oficiais_pais = adm1_oficiais_geonames.get(pais_iso, set())
+        sedes_pais = sedes_adm1_geonames.get(pais_iso, set())
         eh_nivel_1_real = True
-        if len(oficiais_pais) >= 4 and nm_norm not in oficiais_pais:
-            if pais_iso not in ("AO", "DZ", "ML"):
+        if len(oficiais_pais) >= 4:
+            bate_nome = nm_norm in oficiais_pais
+            bate_capital = bool(cap_norm and cap_norm in sedes_pais)
+            if not bate_nome and not bate_capital and pais_iso not in ("AO", "DZ", "ML"):
                 eh_nivel_1_real = False
 
         if not eh_nivel_1_real:
