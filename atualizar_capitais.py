@@ -358,7 +358,9 @@ def gerar_geojson():
             continue
 
         nm_n3 = normalizar_nome(nome_ascii or nome)
-        coincide_com_cidade = pop >= 2000 or any(
+        # Mantém a capital de Nível 3 se for sede oficial de distrito/arrondissement (pop >= 10000, como Soissons),
+        # suprimindo apenas pequenas comunas/vilas locais que coincidem com pontos do basemap
+        coincide_com_cidade = (pop < 10000) and any(
             (nm_c == nm_n3 and distancia_km(lat, lng, clat, clng) < 10.0)
             for nm_c, clat, clng in cidades_urbanas_por_pais.get(pais_iso, [])
         )
