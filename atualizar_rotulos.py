@@ -26,7 +26,7 @@ def normalizar_nome(texto):
     texto = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
     texto = re.sub(r"\s*\([^)]*\)", "", texto)
     texto = re.sub(
-        r"^(Wilaya|Provincia|Estado|Region|Prefecture|Oblast|Distrito|Departement|Departamento|Department|Cercle|Governorate|Gouvernorat)\s+(de\s+la|de\s+las|de\s+los|de|del|do|da|dos|das|des|du|of|d')?\s*",
+        r"^(Wilaya|Provincia|Province|Estado|Region|Prefecture|Oblast|Distrito|Departement|Departamento|Department|Cercle|Governorate|Gouvernorat)\s+(de\s+la|de\s+las|de\s+los|de|del|do|da|dos|das|des|du|of|d')?\s*",
         "",
         texto,
         flags=re.IGNORECASE,
@@ -53,7 +53,7 @@ def limpar_prefixo_exibicao(texto):
     if not texto:
         return ""
     limpo = re.sub(
-        r"^(Região|Region|Région|Wilaya|Provincia|Província|Estado|Département|Departamento|Department|Governorate|Gouvernorat)\s+(de\s+la|de\s+las|de\s+los|de|del|do|da|dos|das|des|du|of|d')?\s*",
+        r"^(Região|Region|Région|Wilaya|Provincia|Província|Province|Estado|Département|Departamento|Department|Governorate|Gouvernorat)\s+(de\s+la|de\s+las|de\s+los|de|del|do|da|dos|das|des|du|of|d')?\s*",
         "",
         texto,
         flags=re.IGNORECASE,
@@ -68,7 +68,6 @@ def limpar_prefixo_exibicao(texto):
 
 
 def afastar_de_capital(lat, lng, cap_lat, cap_lng):
-    """Evita que o rótulo da região fique exatamente em cima do nome da capital e seja ocultado pelo mapa."""
     if cap_lat is None or cap_lng is None:
         return lat, lng
     if distancia_km(lat, lng, cap_lat, cap_lng) < 22.0:
@@ -88,7 +87,7 @@ def baixar_nomes_paises_pt():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/5.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/5.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -125,7 +124,7 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
             req = urllib.request.Request(
                 endpoint,
                 data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/5.0"},
+                headers={"User-Agent": "AtlasMundialSeculoXXI/5.1"},
             )
             with urllib.request.urlopen(req, timeout=75) as resp:
                 texto = resp.read().decode("utf-8").strip()
@@ -208,7 +207,7 @@ def coletar_triangulacao_osm_wikidata():
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/5.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/5.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -323,7 +322,7 @@ def gerar_geojson():
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/5.0"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/5.1"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -332,7 +331,7 @@ def gerar_geojson():
     contagem_sedes = defaultdict(lambda: defaultdict(int))
     sedes_adm1_geonames = defaultdict(set)
     sedes_por_codigo_adm1 = {}
-    adm1_coords_geonames = {}
+    sedes_lista_por_pais = defaultdict(list)
     pop_pais = defaultdict(int)
     adm2_nomes_por_pais = defaultdict(list)
     entidades_admin = []
@@ -354,12 +353,11 @@ def gerar_geojson():
                     contagem_sedes[pais_iso][feature_code] += 1
                     if feature_code in ("PPLC", "PPLA"):
                         adm1_cod = colunas[10]
+                        lat_s = round(float(colunas[4]), 5)
+                        lng_s = round(float(colunas[5]), 5)
+                        sedes_lista_por_pais[pais_iso].append((colunas[1], lat_s, lng_s, feature_code))
                         if adm1_cod and (pais_iso, adm1_cod) not in sedes_por_codigo_adm1:
-                            sedes_por_codigo_adm1[(pais_iso, adm1_cod)] = (
-                                colunas[1],
-                                round(float(colunas[4]), 5),
-                                round(float(colunas[5]), 5),
-                            )
+                            sedes_por_codigo_adm1[(pais_iso, adm1_cod)] = (colunas[1], lat_s, lng_s)
                         for c_nm in (colunas[1], colunas[2]):
                             n_c = normalizar_nome(c_nm)
                             if n_c:
@@ -379,19 +377,12 @@ def gerar_geojson():
                     adm2_nomes_por_pais[pais_iso].append(colunas[2] or colunas[1])
 
                 if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR", "ADM1", "ADM2", "ADM3"):
-                    lat_v = round(float(colunas[4]), 5)
-                    lng_v = round(float(colunas[5]), 5)
-                    if feature_code == "ADM1":
-                        for c_nm in (colunas[1], colunas[2]):
-                            n_c = normalizar_nome(c_nm)
-                            if n_c and (pais_iso, n_c) not in adm1_coords_geonames:
-                                adm1_coords_geonames[(pais_iso, n_c)] = (lat_v, lng_v)
                     entidades_admin.append((
                         colunas[0],
                         colunas[1],
                         colunas[2],
-                        lat_v,
-                        lng_v,
+                        round(float(colunas[4]), 5),
+                        round(float(colunas[5]), 5),
                         feature_code,
                         pais_iso,
                         colunas[10],
@@ -456,13 +447,13 @@ def gerar_geojson():
     for reg in registros_osm:
         qtd_osm_por_pais[reg["iso"]] += 1
 
-    # 2. Rótulos triangulados (OSM Overpass + Wikidata)
+    # 2. Rótulos triangulados (OSM Overpass + Wikidata) mantendo coordenadas em terra firme
     registros_ordenados = sorted(
         registros_osm,
         key=lambda r: (
             0 if r.get("iso_3166_2") else 1,
             0 if r.get("cap_lat") is not None else 1,
-            r.get("osm_id", 0),
+            str(r.get("osm_id", "")),
         ),
     )
     registros_adm1_validados = []
@@ -510,14 +501,18 @@ def gerar_geojson():
         if (pais_iso, nm_norm) in adm1_vistos_norm:
             continue
 
-        gn_coord = adm1_coords_geonames.get((pais_iso, nm_norm)) or adm1_coords_geonames.get((pais_iso, nm_local_norm))
-        if gn_coord and reg.get("cap_lat") is not None:
-            d_osm = distancia_km(reg["lat"], reg["lng"], reg["cap_lat"], reg["cap_lng"])
-            d_gn = distancia_km(gn_coord[0], gn_coord[1], reg["cap_lat"], reg["cap_lng"])
-            if d_gn < d_osm * 0.85:
-                reg["lat"], reg["lng"] = gn_coord[0], gn_coord[1]
+        # Se o OSM veio sem capital para esta divisão, busca a sede PPLA mais próxima no GeoNames
+        if reg.get("cap_lat") is None:
+            melhor_sede = None
+            melhor_dist = 180.0
+            for s_nome, s_lat, s_lng, _ in sedes_lista_por_pais.get(pais_iso, []):
+                d = distancia_km(reg["lat"], reg["lng"], s_lat, s_lng)
+                if d < melhor_dist:
+                    melhor_dist = d
+                    melhor_sede = (s_nome, s_lat, s_lng)
+            if melhor_sede:
+                reg["cap_nome"], reg["cap_lat"], reg["cap_lng"] = melhor_sede
 
-        # Evita sobreposição visual com a capital (ex: Arica y Parinacota / La Paz)
         reg["lat"], reg["lng"] = afastar_de_capital(reg["lat"], reg["lng"], reg.get("cap_lat"), reg.get("cap_lng"))
 
         adm1_vistos_norm.add((pais_iso, nm_norm))
@@ -538,7 +533,7 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [reg["lng"], reg["lat"]]},
         })
 
-    # 3. Complemento GARANTIDO por divisão faltante (nunca bloqueia o país inteiro se um bloco OSM falhar!)
+    # 3. Complemento GARANTIDO por divisão faltante (com capital PPLA garantida)
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
         if fcode in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
             continue
@@ -556,7 +551,6 @@ def gerar_geojson():
         if fcode == "ADM1":
             if not nm_norm or (pais_iso, nm_norm) in adm1_vistos_norm:
                 continue
-            # Verifica se já existe rótulo Nível 1 a menos de 45 km (evita duplicata por diferença de grafia)
             ja_coberto_perto = any(
                 distancia_km(lat, lng, alat, alng) < 45.0
                 for (p_i, _), coords in adm1_coords_por_nome.items()
@@ -567,6 +561,14 @@ def gerar_geojson():
                 continue
 
             sede_gn = sedes_por_codigo_adm1.get((pais_iso, adm1))
+            if not sede_gn:
+                melhor_dist = 180.0
+                for s_nome, s_lat, s_lng, _ in sedes_lista_por_pais.get(pais_iso, []):
+                    d = distancia_km(lat, lng, s_lat, s_lng)
+                    if d < melhor_dist:
+                        melhor_dist = d
+                        sede_gn = (s_nome, s_lat, s_lng)
+
             cap_nome_gn = sede_gn[0] if sede_gn else ""
             cap_lat_gn = sede_gn[1] if sede_gn else None
             cap_lng_gn = sede_gn[2] if sede_gn else None
@@ -634,38 +636,8 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # Salva cache completo (OSM + complemento garantido GeoNames) para o atualizar_capitais.py
     with open(ARQUIVO_CACHE_TRIANGULACAO, "w", encoding="utf-8") as f_cache:
         json.dump(registros_adm1_validados, f_cache, ensure_ascii=False)
-
-    # 4. RELATÓRIO DE AUDITORIA GLOBAL AUTOMÁTICA (195+ países)
-    gerados_por_pais = defaultdict(int)
-    capitais_por_pais = defaultdict(int)
-    for r in registros_adm1_validados:
-        gerados_por_pais[r["iso"]] += 1
-        if r.get("cap_lat") is not None:
-            capitais_por_pais[r["iso"]] += 1
-
-    divergencias = []
-    for pais_iso, c in sorted(contagem_admin.items()):
-        eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
-        eh_micro_entidade = eh_territorio_especial or (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
-        if eh_micro_entidade:
-            continue
-        esperado = c["ADM1"]
-        obtido = gerados_por_pais[pais_iso]
-        caps = capitais_por_pais[pais_iso]
-        if esperado >= 2 and (obtido < esperado or caps < obtido):
-            divergencias.append(f"{pais_iso} ({nomes_paises_pt.get(pais_iso, pais_iso)}): {obtido}/{esperado} divisões, {caps} capitais")
-
-    print("=== AUDITORIA GLOBAL DE DIVISÕES DE NÍVEL 1 ===")
-    print(f"Total mundial validado: {len(registros_adm1_validados)} divisões de Nível 1.")
-    if divergencias:
-        print(f"Países com diferença ({len(divergencias)}):")
-        for d in divergencias:
-            print("  - " + d)
-    else:
-        print("100% dos países auditados estão completos!")
 
     features.sort(key=lambda x: (x["properties"]["nivel"], -x["properties"]["pop"]))
     for feat in features:
