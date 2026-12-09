@@ -396,12 +396,23 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 2. Rótulos de Nível 1 triangulados (prioriza relações com admin_centre)
+    # Mapeia os nomes normalizados oficiais de ADM1 do GeoNames por país
+    adm1_oficiais_geonames = defaultdict(set)
+    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
+        if fcode == "ADM1":
+            for cand in (nome, nome_ascii, limpar_prefixo_exibicao(nome), limpar_prefixo_exibicao(nome_ascii)):
+                n_cand = normalizar_nome(cand)
+                if n_cand:
+                    adm1_oficiais_geonames[pais_iso].add(n_cand)
+
+    # 2. Rótulos triangulados (OSM Overpass + Wikidata) validados contra hierarquia ADM1
     registros_ordenados = sorted(
         registros_osm,
         key=lambda r: (0 if r.get("cap_lat") is not None else 1, r.get("osm_id", 0)),
     )
     paises_cobertos_osm = set()
+    registros_adm1_validados = []
+
     for reg in registros_ordenados:
         pais_iso = reg["iso"]
         c = contagem_admin[pais_iso]
@@ -411,11 +422,43 @@ def gerar_geojson():
             continue
 
         nm_norm = normalizar_nome(reg["nome"])
-        if not nm_norm or (pais_iso, nm_norm) in adm1_vistos_norm:
+        if not nm_norm:
+            continue
+
+        # Verificação cruzada: se o país tem ADM1 mapeado no GeoNames, confere se esta relação OSM
+        # é realmente Nível 1 (Departamento/Estado) ou se é um Distrito/Município (Nível 2) tagueado errado no OSM
+        oficiais_pais = adm1_oficiais_geonames.get(pais_iso, set())
+        eh_nivel_1_real = True
+        if len(oficiais_pais) >= 4 and nm_norm not in oficiais_pais:
+            # Permite exceções de reformas muito recentes (Angola, Argélia, Mali) que têm QID válido no Wikidata
+            # mas rebaixa distritos intrusos (ex: distritos do Paraguai) para Nível 2
+            if pais_iso not in ("AO", "DZ", "ML"):
+                eh_nivel_1_real = False
+
+        if not eh_nivel_1_real:
+            # Reclassifica automaticamente como Nível 2 (Distrito/Subdivisão) e não envia para capitais Nível 1
+            if (pais_iso, nm_norm) not in adm1_vistos_norm:
+                features.append({
+                    "type": "Feature",
+                    "properties": {
+                        "id": f"osm_{reg['osm_id']}",
+                        "nome": reg["nome"].upper(),
+                        "pais": pais_iso,
+                        "nivel": 2,
+                        "pop": 15000,
+                    },
+                    "geometry": {"type": "Point", "coordinates": [reg["lng"], reg["lat"]]},
+                })
+            continue
+
+        if (pais_iso, nm_norm) in adm1_vistos_norm:
             continue
 
         adm1_vistos_norm.add((pais_iso, nm_norm))
+        adm1_coords_por_nome[(pais_iso, nm_norm)].append((reg["lat"], reg["lng"]))
         paises_cobertos_osm.add(pais_iso)
+        registros_adm1_validados.append(reg)
+
         features.append({
             "type": "Feature",
             "properties": {
@@ -427,6 +470,10 @@ def gerar_geojson():
             },
             "geometry": {"type": "Point", "coordinates": [reg["lng"], reg["lat"]]},
         })
+
+    # Sobrescreve o cache _triangulacao_adm1.json apenas com as divisões validadas de Nível 1
+    with open(ARQUIVO_CACHE_TRIANGULACAO, "w", encoding="utf-8") as f_cache:
+        json.dump(registros_adm1_validados, f_cache, ensure_ascii=False)
 
     # 3. Complemento GeoNames para ADM1 (países sem retorno OSM) + ADM2 e ADM3 globais
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
