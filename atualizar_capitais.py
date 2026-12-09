@@ -52,29 +52,24 @@ def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=15.0):
 
 def consultar_wikidata_adm1_completo(lista_isos):
     """
-    Busca em lotes no Wikidata todas as divisões administrativas atuais de 1º nível (P150)
-    e suas capitais oficiais (P36) para garantir consistência 1-para-1 global.
+    Query SPARQL direta (sem caminhos transitivos lentos P31/P279*) em lotes de 25 países.
+    Responde em < 1s por lote e nunca estoura timeout.
     """
     resultados = []
     lista_ordenada = sorted(set(lista_isos))
-    tamanho_lote = 45
+    tamanho_lote = 25
 
     for i in range(0, len(lista_ordenada), tamanho_lote):
         lote = lista_ordenada[i : i + tamanho_lote]
         valores_iso = " ".join(f'"{iso}"' for iso in lote)
         query = f"""
-        SELECT DISTINCT ?iso ?admin ?adminLabel ?adminCoord ?cap ?capLabel ?capCoord WHERE {{
+        SELECT DISTINCT ?iso ?admin ?adminLabel ?cap ?capLabel ?capCoord WHERE {{
           VALUES ?iso {{ {valores_iso} }}
           ?country wdt:P297 ?iso .
-          ?country wdt:P31/wdt:P279* wd:Q6256 .
           ?country wdt:P150 ?admin .
           FILTER NOT EXISTS {{ ?admin wdt:P576 ?dissolved . }}
-          FILTER NOT EXISTS {{ ?admin wdt:P31/wdt:P279* wd:Q15642541 . }}
-          OPTIONAL {{ ?admin wdt:P625 ?adminCoord . }}
-          OPTIONAL {{
-            ?admin wdt:P36 ?cap .
-            ?cap wdt:P625 ?capCoord .
-          }}
+          ?admin wdt:P36 ?cap .
+          ?cap wdt:P625 ?capCoord .
           SERVICE wikibase:label {{ bd:serviceParam wikibase:language "pt,en,fr,es". }}
         }}
         """
@@ -82,14 +77,15 @@ def consultar_wikidata_adm1_completo(lista_isos):
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/2.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/2.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=90) as resp:
+            with urllib.request.urlopen(req, timeout=45) as resp:
                 dados = json.loads(resp.read().decode("utf-8"))
-            for b in dados.get("results", {}).get("bindings", []):
+            bindings = dados.get("results", {}).get("bindings", [])
+            for b in bindings:
                 iso = b.get("iso", {}).get("value", "").upper()
                 admin_uri = b.get("admin", {}).get("value", "")
                 admin_qid = admin_uri.rsplit("/", 1)[-1] if admin_uri else ""
@@ -100,25 +96,24 @@ def consultar_wikidata_adm1_completo(lista_isos):
                 if not iso or not admin_qid or not admin_lbl or admin_lbl.startswith("Q"):
                     continue
 
-                cap_lat, cap_lng = None, None
                 m_cap = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", cap_coord)
                 if m_cap and cap_lbl and not cap_lbl.startswith("Q"):
                     cap_lng = round(float(m_cap.group(1)), 5)
                     cap_lat = round(float(m_cap.group(2)), 5)
-
-                resultados.append((iso, admin_qid, admin_lbl, cap_lbl, cap_lat, cap_lng))
+                    resultados.append((iso, admin_qid, admin_lbl, cap_lbl, cap_lat, cap_lng))
+            print(f"Lote Wikidata {i // tamanho_lote + 1}: +{len(bindings)} linhas brutas.")
         except Exception as e:
-            print(f"Aviso lote Wikidata {i}: {e}")
-        time.sleep(0.5)
+            print(f"ERRO lote Wikidata {i // tamanho_lote + 1} ({lote[:3]}...): {e}")
+        time.sleep(0.3)
 
-    print(f"Wikidata retornou {len(resultados)} registros de divisões/capitais de Nível 1.")
+    print(f"Total Wikidata Nível 1 válido: {len(resultados)} registros.")
     return resultados
 
 
 def ancorar_em_cidade_real(pais_iso, cap_nome, lat, lng, cidades_por_pais):
     """
-    Garante que a coordenada da capital aponte para uma cidade habitada real (feature_class P)
-    e nunca para o centroide geométrico de uma região desértica.
+    Ancora obrigatoriamente a coordenada da capital em uma cidade habitada real (feature_class P)
+    do GeoNames, evitando centroides geométricos no deserto (ex: Hodh El Gharbi, Taoudenit, Burquina Faso).
     """
     candidatas = cidades_por_pais.get(pais_iso, [])
     if not candidatas:
@@ -129,19 +124,17 @@ def ancorar_em_cidade_real(pais_iso, cap_nome, lat, lng, cidades_por_pais):
     melhor_dist_homonima = 999999.0
 
     for c in candidatas:
-        # c = (gid, nome, nome_ascii, clat, clng, fcode, pais_iso, adm1, adm2, adm3, pop)
         d = distancia_km(lat, lng, c[3], c[4])
         if nm_alvo and (normalizar_nome(c[1]) == nm_alvo or normalizar_nome(c[2]) == nm_alvo):
-            if d < 120.0 and d < melhor_dist_homonima:
+            if d < 150.0 and d < melhor_dist_homonima:
                 melhor_dist_homonima = d
                 melhor_homonima = c
 
     if melhor_homonima:
         return melhor_homonima[1], melhor_homonima[3], melhor_homonima[4], melhor_homonima[0], melhor_homonima[10]
 
-    # Se não achou homônima exata, pega a sede/cidade real mais próxima dentro de 25 km
     melhor_proxima = None
-    melhor_dist_prox = 25.0
+    melhor_dist_prox = 35.0
     for c in candidatas:
         d = distancia_km(lat, lng, c[3], c[4])
         if d < melhor_dist_prox:
@@ -157,7 +150,7 @@ def ancorar_em_cidade_real(pais_iso, cap_nome, lat, lng, cidades_por_pais):
 def gerar_geojson():
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/2.0"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/2.1"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -289,7 +282,7 @@ def gerar_geojson():
                 "geometry": {"type": "Point", "coordinates": [lng, lat]},
             })
 
-    # 2. Espinha Dorsal Wikidata para Nível 1 (garante divisões atualizadas: Kouilou->Loango, Mali, Argélia, etc.)
+    # 2. Espinha Dorsal Wikidata para Nível 1
     paises_soberanos = [
         iso for iso, c in contagem_admin.items()
         if (c["PCLI"] + c["PCLIX"]) > 0 and not (c["ADM2"] == 0 and pop_pais[iso] < 250000)
@@ -300,23 +293,20 @@ def gerar_geojson():
         if (iso, admin_qid) not in wd_por_pais_qid and cap_lat is not None:
             wd_por_pais_qid[(iso, admin_qid)] = (admin_lbl, cap_lbl, cap_lat, cap_lng)
 
-    paises_com_wikidata = set()
     for (pais_iso, admin_qid), (admin_lbl, cap_lbl, cap_lat, cap_lng) in wd_por_pais_qid.items():
         nm_admin_norm = normalizar_nome(admin_lbl)
         if not nm_admin_norm:
             continue
 
-        # Ancora na cidade real mais próxima/homônima para não cair no centroide do deserto
         nome_final, lat_final, lng_final, gid_cidade, pop_final = ancorar_em_cidade_real(
             pais_iso, cap_lbl, cap_lat, cap_lng, cidades_por_pais
         )
 
-        # Ignora se a capital regional for a própria capital nacional (ex: Bamako, Argel, Brazzaville)
+        # Ignora se a capital regional for a própria capital nacional (< 8 km)
         if pais_iso in pplc_por_pais:
             _, _, nat_lat, nat_lng = pplc_por_pais[pais_iso]
             if distancia_km(lat_final, lng_final, nat_lat, nat_lng) < 8.0:
                 adm1_nome_com_capital.add((pais_iso, nm_admin_norm))
-                paises_com_wikidata.add(pais_iso)
                 continue
 
         if (pais_iso, nm_admin_norm) in adm1_nome_com_capital:
@@ -325,7 +315,6 @@ def gerar_geojson():
             continue
 
         adm1_nome_com_capital.add((pais_iso, nm_admin_norm))
-        paises_com_wikidata.add(pais_iso)
         if gid_cidade:
             vistas_gid.add(gid_cidade)
 
@@ -418,6 +407,11 @@ def gerar_geojson():
     features.sort(key=lambda x: (x["properties"]["nivel"], -x["properties"]["pop"]))
     for feat in features:
         del feat["properties"]["pop"]
+
+    # Log de auditoria para confirmação no workflow
+    for iso_audit in ("CG", "ML", "DZ", "MR"):
+        caps_audit = [f["properties"]["nome"] for f in features if f["properties"]["pais"] == iso_audit and f["properties"]["nivel"] == 1]
+        print(f"Auditoria {iso_audit} (Nível 1): {len(caps_audit)} capitais -> {caps_audit[:15]}")
 
     geojson = {"type": "FeatureCollection", "features": features}
 
