@@ -8,7 +8,6 @@ import zipfile
 from collections import defaultdict
 
 URL_GEONAMES = "https://download.geonames.org/export/dump/allCountries.zip"
-URL_COUNTRY_INFO = "https://download.geonames.org/export/dump/countryInfo.txt"
 URL_WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 
@@ -33,10 +32,6 @@ def normalizar_nome(texto):
 
 
 def baixar_nomes_paises_pt():
-    """
-    Obtém nomes oficiais em português dos países e territórios via Wikidata,
-    com fallback para countryInfo.txt do GeoNames.
-    """
     nomes_pt = {}
     query = """
     SELECT DISTINCT ?iso ?countryLabel WHERE {
@@ -48,12 +43,12 @@ def baixar_nomes_paises_pt():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/2.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/2.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=45) as resp:
             dados = json.loads(resp.read().decode("utf-8"))
         for b in dados.get("results", {}).get("bindings", []):
             iso = b.get("iso", {}).get("value", "").upper()
@@ -66,13 +61,9 @@ def baixar_nomes_paises_pt():
 
 
 def consultar_wikidata_rotulos_adm1(lista_isos):
-    """
-    Busca em lotes as divisões atuais de 1º nível (P150) no Wikidata para alinhar
-    1-para-1 os rótulos regionais com as fronteiras do mapa e com capitais.geojson.
-    """
     resultados = []
     lista_ordenada = sorted(set(lista_isos))
-    tamanho_lote = 45
+    tamanho_lote = 25
 
     for i in range(0, len(lista_ordenada), tamanho_lote):
         lote = lista_ordenada[i : i + tamanho_lote]
@@ -81,10 +72,8 @@ def consultar_wikidata_rotulos_adm1(lista_isos):
         SELECT DISTINCT ?iso ?admin ?adminLabel ?adminCoord ?capCoord WHERE {{
           VALUES ?iso {{ {valores_iso} }}
           ?country wdt:P297 ?iso .
-          ?country wdt:P31/wdt:P279* wd:Q6256 .
           ?country wdt:P150 ?admin .
           FILTER NOT EXISTS {{ ?admin wdt:P576 ?dissolved . }}
-          FILTER NOT EXISTS {{ ?admin wdt:P31/wdt:P279* wd:Q15642541 . }}
           OPTIONAL {{ ?admin wdt:P625 ?adminCoord . }}
           OPTIONAL {{
             ?admin wdt:P36 ?cap .
@@ -97,12 +86,12 @@ def consultar_wikidata_rotulos_adm1(lista_isos):
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/2.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/2.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=90) as resp:
+            with urllib.request.urlopen(req, timeout=45) as resp:
                 dados = json.loads(resp.read().decode("utf-8"))
             for b in dados.get("results", {}).get("bindings", []):
                 iso = b.get("iso", {}).get("value", "").upper()
@@ -117,8 +106,8 @@ def consultar_wikidata_rotulos_adm1(lista_isos):
                     lat = round(float(m.group(2)), 5)
                     resultados.append((iso, admin_qid, admin_lbl, lat, lng))
         except Exception as e:
-            print(f"Aviso lote rótulos Wikidata {i}: {e}")
-        time.sleep(0.5)
+            print(f"ERRO lote rótulos Wikidata {i // tamanho_lote + 1}: {e}")
+        time.sleep(0.3)
 
     return resultados
 
@@ -128,7 +117,7 @@ def gerar_geojson():
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/2.0"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/2.1"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -226,7 +215,7 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 2. Espinha Dorsal Wikidata para Rótulos de Nível 1 (sincronizado 1-para-1 com capitais.geojson)
+    # 2. Espinha Dorsal Wikidata para Rótulos de Nível 1
     paises_soberanos = [
         iso for iso, c in contagem_admin.items()
         if (c["PCLI"] + c["PCLIX"]) > 0 and not (c["ADM2"] == 0 and pop_pais[iso] < 250000)
@@ -239,7 +228,6 @@ def gerar_geojson():
 
     paises_cobertos_wd = set()
     for (pais_iso, admin_qid), (admin_lbl, lat, lng) in wd_unicos.items():
-        # Limpa prefixos genéricos para exibição limpa no mapa (ex: "Região de Nara" -> "NARA")
         nome_limpo = re.sub(
             r"^(Região|Region|Région|Wilaya|Provincia|Província|Estado|Département|Department|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
             "",
