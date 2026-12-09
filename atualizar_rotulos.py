@@ -67,149 +67,6 @@ def limpar_prefixo_exibicao(texto):
     return limpo or texto
 
 
-def ponto_no_anel(lon, lat, anel):
-    dentro = False
-    n = len(anel)
-    if n < 3:
-        return False
-    j = n - 1
-    for i in range(n):
-        xi, yi = anel[i]
-        xj, yj = anel[j]
-        if ((yi > lat) != (yj > lat)) and (lon < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi):
-            dentro = not dentro
-        j = i
-    return dentro
-
-
-def dist_min_borda(lon, lat, anel):
-    melhor = float("inf")
-    n = len(anel)
-    for i in range(n - 1):
-        x1, y1 = anel[i]
-        x2, y2 = anel[i + 1]
-        dx, dy = x2 - x1, y2 - y1
-        if dx == 0 and dy == 0:
-            d = math.hypot(lon - x1, lat - y1)
-        else:
-            t = max(0.0, min(1.0, ((lon - x1) * dx + (lat - y1) * dy) / (dx * dx + dy * dy)))
-            d = math.hypot(lon - (x1 + t * dx), lat - (y1 + t * dy))
-        if d < melhor:
-            melhor = d
-    return melhor
-
-
-def construir_aneis_outer(el):
-    segmentos = []
-    for m in el.get("members", []):
-        if m.get("type") == "way" and m.get("role") in ("outer", "") and m.get("geometry"):
-            pts = [(round(p["lon"], 4), round(p["lat"], 4)) for p in m["geometry"] if "lat" in p and "lon" in p]
-            if len(pts) >= 2:
-                segmentos.append(pts)
-
-    if not segmentos:
-        return []
-
-    aneis = []
-    usados = [False] * len(segmentos)
-
-    for idx in range(len(segmentos)):
-        if usados[idx]:
-            continue
-        usados[idx] = True
-        cadeia = list(segmentos[idx])
-        mudou = True
-        while mudou and cadeia[0] != cadeia[-1]:
-            mudou = False
-            for j in range(len(segmentos)):
-                if usados[j]:
-                    continue
-                seg = segmentos[j]
-                if seg[0] == cadeia[-1]:
-                    cadeia.extend(seg[1:])
-                    usados[j] = True
-                    mudou = True
-                    break
-                elif seg[-1] == cadeia[-1]:
-                    cadeia.extend(reversed(seg[:-1]))
-                    usados[j] = True
-                    mudou = True
-                    break
-                elif seg[-1] == cadeia[0]:
-                    cadeia = seg[:-1] + cadeia
-                    usados[j] = True
-                    mudou = True
-                    break
-                elif seg[0] == cadeia[0]:
-                    cadeia = list(reversed(seg[1:])) + cadeia
-                    usados[j] = True
-                    mudou = True
-                    break
-        if len(cadeia) >= 4:
-            if cadeia[0] != cadeia[-1]:
-                cadeia.append(cadeia[0])
-            aneis.append(cadeia)
-
-    return aneis
-
-
-def calcular_centro_interno_geom(el, lat_fallback, lng_fallback):
-    aneis = construir_aneis_outer(el)
-    if not aneis:
-        return lat_fallback, lng_fallback
-
-    melhor_anel = None
-    maior_area = -1.0
-    melhor_cx, melhor_cy = None, None
-
-    for anel in aneis:
-        area2 = 0.0
-        cx = 0.0
-        cy = 0.0
-        for i in range(len(anel) - 1):
-            x0, y0 = anel[i]
-            x1, y1 = anel[i + 1]
-            cross = x0 * y1 - x1 * y0
-            area2 += cross
-            cx += (x0 + x1) * cross
-            cy += (y0 + y1) * cross
-        area_abs = abs(area2) * 0.5
-        if area_abs > maior_area and area2 != 0:
-            maior_area = area_abs
-            melhor_anel = anel
-            melhor_cx = cx / (3.0 * area2)
-            melhor_cy = cy / (3.0 * area2)
-
-    if melhor_anel is None:
-        return lat_fallback, lng_fallback
-
-    if ponto_no_anel(melhor_cx, melhor_cy, melhor_anel):
-        return round(melhor_cy, 5), round(melhor_cx, 5)
-
-    xs = [p[0] for p in melhor_anel]
-    ys = [p[1] for p in melhor_anel]
-    min_x, max_x = min(xs), max(xs)
-    min_y, max_y = min(ys), max(ys)
-
-    melhor_pt = None
-    maior_prof = -1.0
-    passos = 14
-    for ix in range(1, passos):
-        px = min_x + (max_x - min_x) * (ix / passos)
-        for iy in range(1, passos):
-            py = min_y + (max_y - min_y) * (iy / passos)
-            if ponto_no_anel(px, py, melhor_anel):
-                prof = dist_min_borda(px, py, melhor_anel)
-                if prof > maior_prof:
-                    maior_prof = prof
-                    melhor_pt = (py, px)
-
-    if melhor_pt is not None:
-        return round(melhor_pt[0], 5), round(melhor_pt[1], 5)
-
-    return lat_fallback, lng_fallback
-
-
 def baixar_nomes_paises_pt():
     nomes_pt = {}
     query = """
@@ -222,7 +79,7 @@ def baixar_nomes_paises_pt():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/4.7 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/4.5 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -240,7 +97,6 @@ def baixar_nomes_paises_pt():
 
 
 def consultar_overpass_bloco(bbox_str, nome_bloco):
-    """Query leve e rápida (v4.5) com adição de nós 'label' sem sobrecarregar o Overpass."""
     query_leve = f"""
     [out:json][timeout:60][bbox:{bbox_str}];
     relation["boundary"="administrative"]["admin_level"="4"]->.rels;
@@ -260,7 +116,7 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
             req = urllib.request.Request(
                 endpoint,
                 data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/4.7"},
+                headers={"User-Agent": "AtlasMundialSeculoXXI/4.5"},
             )
             with urllib.request.urlopen(req, timeout=75) as resp:
                 texto = resp.read().decode("utf-8").strip()
@@ -279,51 +135,6 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
 
     print(f"FALHA definitiva no bloco [{nome_bloco}] após 4 tentativas.")
     return []
-
-
-def centralizar_lotes_relacoes(registros_validados, relacoes_por_id):
-    """
-    Para relações sem nó 'label' oficial no OSM, consulta 'out geom;' em lotes pequenos de 25 IDs
-    (rápido e seguro) para centralizar o rótulo estritamente dentro da área (ex: Lualaba).
-    """
-    ids_para_centralizar = []
-    for reg in registros_validados:
-        if not reg.get("tem_no_label"):
-            ids_para_centralizar.append(reg["osm_id"])
-
-    centros_corrigidos = {}
-    tamanho_lote = 25
-    for i in range(0, len(ids_para_centralizar), tamanho_lote):
-        lote = ids_para_centralizar[i : i + tamanho_lote]
-        ids_str = ",".join(str(x) for x in lote)
-        query = f"[out:json][timeout:35];relation(id:{ids_str});out geom;"
-        payload = urllib.parse.urlencode({"data": query}).encode("utf-8")
-        endpoint = OVERPASS_ENDPOINTS[(i // tamanho_lote) % len(OVERPASS_ENDPOINTS)]
-        try:
-            req = urllib.request.Request(
-                endpoint,
-                data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/4.7"},
-            )
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                texto = resp.read().decode("utf-8").strip()
-                if texto.startswith("{"):
-                    dados = json.loads(texto)
-                    for el in dados.get("elements", []):
-                        if el.get("type") == "relation":
-                            eid = el.get("id")
-                            orig = relacoes_por_id.get(eid, {}).get("center", {})
-                            lat_f = round(float(orig.get("lat", 0)), 5)
-                            lng_f = round(float(orig.get("lon", 0)), 5)
-                            centros_corrigidos[eid] = calcular_centro_interno_geom(el, lat_f, lng_f)
-        except Exception:
-            pass
-        time.sleep(1.2)
-
-    for reg in registros_validados:
-        eid = reg["osm_id"]
-        if eid in centros_corrigidos:
-            reg["lat"], reg["lng"] = centros_corrigidos[eid]
 
 
 def coletar_triangulacao_osm_wikidata():
@@ -388,7 +199,7 @@ def coletar_triangulacao_osm_wikidata():
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/4.7 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/4.5 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -455,7 +266,6 @@ def coletar_triangulacao_osm_wikidata():
 
         lat_rotulo = round(float(center["lat"]), 5)
         lng_rotulo = round(float(center["lon"]), 5)
-        tem_no_label = False
 
         cap_nome = ""
         cap_lat = None
@@ -470,7 +280,6 @@ def coletar_triangulacao_osm_wikidata():
             if role == "label":
                 lat_rotulo = round(float(no["lat"]), 5)
                 lng_rotulo = round(float(no["lon"]), 5)
-                tem_no_label = True
             elif role in ("admin_centre", "capital") and cap_lat is None:
                 ntags = no.get("tags", {})
                 cap_nome = ntags.get("name:pt") or ntags.get("name") or ntags.get("int_name") or ""
@@ -490,23 +299,22 @@ def coletar_triangulacao_osm_wikidata():
             "nome_local": limpar_prefixo_exibicao(tags.get("name", "") or nome_bruto),
             "lat": lat_rotulo,
             "lng": lng_rotulo,
-            "tem_no_label": tem_no_label,
             "wikidata": wd_qid,
             "cap_nome": cap_nome,
             "cap_lat": cap_lat,
             "cap_lng": cap_lng,
         })
 
-    return registros_triangulados, relacoes_por_id
+    return registros_triangulados
 
 
 def gerar_geojson():
     nomes_paises_pt = baixar_nomes_paises_pt()
-    registros_osm, relacoes_por_id = coletar_triangulacao_osm_wikidata()
+    registros_osm = coletar_triangulacao_osm_wikidata()
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.7"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.5"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -514,6 +322,7 @@ def gerar_geojson():
     contagem_admin = defaultdict(lambda: defaultdict(int))
     contagem_sedes = defaultdict(lambda: defaultdict(int))
     sedes_adm1_geonames = defaultdict(set)
+    adm1_coords_geonames = {}
     pop_pais = defaultdict(int)
     adm2_nomes_por_pais = defaultdict(list)
     entidades_admin = []
@@ -553,12 +362,19 @@ def gerar_geojson():
                     adm2_nomes_por_pais[pais_iso].append(colunas[2] or colunas[1])
 
                 if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR", "ADM1", "ADM2", "ADM3"):
+                    lat_v = round(float(colunas[4]), 5)
+                    lng_v = round(float(colunas[5]), 5)
+                    if feature_code == "ADM1":
+                        for c_nm in (colunas[1], colunas[2]):
+                            n_c = normalizar_nome(c_nm)
+                            if n_c and (pais_iso, n_c) not in adm1_coords_geonames:
+                                adm1_coords_geonames[(pais_iso, n_c)] = (lat_v, lng_v)
                     entidades_admin.append((
                         colunas[0],
                         colunas[1],
                         colunas[2],
-                        round(float(colunas[4]), 5),
-                        round(float(colunas[5]), 5),
+                        lat_v,
+                        lng_v,
                         feature_code,
                         pais_iso,
                         colunas[10],
@@ -678,25 +494,28 @@ def gerar_geojson():
         if (pais_iso, nm_norm) in adm1_vistos_norm:
             continue
 
+        # Se o GeoNames tiver uma coordenada interna para essa ADM1 mais próxima da capital
+        # (evitando centros de bounding box fora do polígono como Lualaba), usa a coordenada interna do GeoNames
+        gn_coord = adm1_coords_geonames.get((pais_iso, nm_norm)) or adm1_coords_geonames.get((pais_iso, nm_local_norm))
+        if gn_coord and reg.get("cap_lat") is not None:
+            d_osm = distancia_km(reg["lat"], reg["lng"], reg["cap_lat"], reg["cap_lng"])
+            d_gn = distancia_km(gn_coord[0], gn_coord[1], reg["cap_lat"], reg["cap_lng"])
+            if d_gn < d_osm * 0.85:
+                reg["lat"], reg["lng"] = gn_coord[0], gn_coord[1]
+
         adm1_vistos_norm.add((pais_iso, nm_norm))
         if nm_local_norm:
             adm1_vistos_norm.add((pais_iso, nm_local_norm))
+        adm1_coords_por_nome[(pais_iso, nm_norm)].append((reg["lat"], reg["lng"]))
         paises_cobertos_osm.add(pais_iso)
         registros_adm1_validados.append(reg)
 
-    # Centraliza internamente (Polylabel em lotes de 25) apenas as divisões validadas
-    print("Centralizando rótulos dentro das fronteiras...")
-    centralizar_lotes_relacoes(registros_adm1_validados, relacoes_por_id)
-
-    for reg in registros_adm1_validados:
-        nm_norm = normalizar_nome(reg["nome"])
-        adm1_coords_por_nome[(reg["iso"], nm_norm)].append((reg["lat"], reg["lng"]))
         features.append({
             "type": "Feature",
             "properties": {
                 "id": f"osm_{reg['osm_id']}",
                 "nome": reg["nome"].upper(),
-                "pais": reg["iso"],
+                "pais": pais_iso,
                 "nivel": 1,
                 "pop": 50000,
             },
