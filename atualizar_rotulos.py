@@ -68,7 +68,6 @@ def limpar_prefixo_exibicao(texto):
 
 
 def ponto_no_anel(lon, lat, anel):
-    """Ray-casting Point-in-Polygon para verificar se (lon, lat) está estritamente dentro do anel."""
     dentro = False
     n = len(anel)
     if n < 3:
@@ -84,7 +83,6 @@ def ponto_no_anel(lon, lat, anel):
 
 
 def dist_min_borda(lon, lat, anel):
-    """Distância aproximada do ponto até o segmento mais próximo da fronteira do anel."""
     melhor = float("inf")
     n = len(anel)
     for i in range(n - 1):
@@ -102,11 +100,10 @@ def dist_min_borda(lon, lat, anel):
 
 
 def construir_aneis_outer(el):
-    """Reconstrói os polígonos fechados 'outer' a partir dos membros ways com geometria do Overpass."""
     segmentos = []
     for m in el.get("members", []):
         if m.get("type") == "way" and m.get("role") in ("outer", "") and m.get("geometry"):
-            pts = [(round(p["lon"], 5), round(p["lat"], 5)) for p in m["geometry"] if "lat" in p and "lon" in p]
+            pts = [(round(p["lon"], 4), round(p["lat"], 4)) for p in m["geometry"] if "lat" in p and "lon" in p]
             if len(pts) >= 2:
                 segmentos.append(pts)
 
@@ -156,86 +153,61 @@ def construir_aneis_outer(el):
     return aneis
 
 
-def calcular_centro_visual_relacao(el):
-    """
-    Calcula o ponto central visual garantidamente DENTRO da província/estado:
-    1. Usa nó 'label' oficial do OSM se existir;
-    2. Calcula centroide ponderado pela área do maior polígono outer;
-    3. Se a província for côncava (em 'L' ou 'C', como Lualaba) e o centroide cair fora,
-       executa uma busca em grade interna (estilo Polylabel) para achar o ponto mais profundo dentro da área.
-    """
-    for m in el.get("members", []):
-        if m.get("role") == "label" and m.get("type") == "node" and "lat" in m and "lon" in m:
-            return round(float(m["lat"]), 5), round(float(m["lon"]), 5)
-
+def calcular_centro_interno_geom(el, lat_fallback, lng_fallback):
     aneis = construir_aneis_outer(el)
-    if aneis:
-        melhor_anel = None
-        maior_area = -1.0
-        melhor_cx, melhor_cy = None, None
+    if not aneis:
+        return lat_fallback, lng_fallback
 
-        for anel in aneis:
-            area2 = 0.0
-            cx = 0.0
-            cy = 0.0
-            for i in range(len(anel) - 1):
-                x0, y0 = anel[i]
-                x1, y1 = anel[i + 1]
-                cross = x0 * y1 - x1 * y0
-                area2 += cross
-                cx += (x0 + x1) * cross
-                cy += (y0 + y1) * cross
-            area_abs = abs(area2) * 0.5
-            if area_abs > maior_area and area2 != 0:
-                maior_area = area_abs
-                melhor_anel = anel
-                melhor_cx = cx / (3.0 * area2)
-                melhor_cy = cy / (3.0 * area2)
+    melhor_anel = None
+    maior_area = -1.0
+    melhor_cx, melhor_cy = None, None
 
-        if melhor_anel is not None:
-            # Se o centroide já está dentro do polígono, retorna direto
-            if ponto_no_anel(melhor_cx, melhor_cy, melhor_anel):
-                return round(melhor_cy, 5), round(melhor_cx, 5)
+    for anel in aneis:
+        area2 = 0.0
+        cx = 0.0
+        cy = 0.0
+        for i in range(len(anel) - 1):
+            x0, y0 = anel[i]
+            x1, y1 = anel[i + 1]
+            cross = x0 * y1 - x1 * y0
+            area2 += cross
+            cx += (x0 + x1) * cross
+            cy += (y0 + y1) * cross
+        area_abs = abs(area2) * 0.5
+        if area_abs > maior_area and area2 != 0:
+            maior_area = area_abs
+            melhor_anel = anel
+            melhor_cx = cx / (3.0 * area2)
+            melhor_cy = cy / (3.0 * area2)
 
-            # Região côncava (ex: Lualaba em 'L'): busca o ponto interno mais afastado das bordas (Polylabel)
-            xs = [p[0] for p in melhor_anel]
-            ys = [p[1] for p in melhor_anel]
-            min_x, max_x = min(xs), max(xs)
-            min_y, max_y = min(ys), max(ys)
+    if melhor_anel is None:
+        return lat_fallback, lng_fallback
 
-            melhor_pt = None
-            maior_profundidade = -1.0
-            passos = 14
-            for ix in range(1, passos):
-                px = min_x + (max_x - min_x) * (ix / passos)
-                for iy in range(1, passos):
-                    py = min_y + (max_y - min_y) * (iy / passos)
-                    if ponto_no_anel(px, py, melhor_anel):
-                        prof = dist_min_borda(px, py, melhor_anel)
-                        if prof > maior_profundidade:
-                            maior_profundidade = prof
-                            melhor_pt = (py, px)
+    if ponto_no_anel(melhor_cx, melhor_cy, melhor_anel):
+        return round(melhor_cy, 5), round(melhor_cx, 5)
 
-            if melhor_pt is not None:
-                # Refinamento fino 5x5 em torno do melhor ponto interno
-                by, bx = melhor_pt
-                step_x = (max_x - min_x) / (passos * 4)
-                step_y = (max_y - min_y) / (passos * 4)
-                for dx in range(-2, 3):
-                    for dy in range(-2, 3):
-                        px = bx + dx * step_x
-                        py = by + dy * step_y
-                        if ponto_no_anel(px, py, melhor_anel):
-                            prof = dist_min_borda(px, py, melhor_anel)
-                            if prof > maior_profundidade:
-                                maior_profundidade = prof
-                                melhor_pt = (py, px)
-                return round(melhor_pt[0], 5), round(melhor_pt[1], 5)
+    xs = [p[0] for p in melhor_anel]
+    ys = [p[1] for p in melhor_anel]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
 
-    center = el.get("center", {})
-    if "lat" in center and "lon" in center:
-        return round(float(center["lat"]), 5), round(float(center["lon"]), 5)
-    return None, None
+    melhor_pt = None
+    maior_prof = -1.0
+    passos = 14
+    for ix in range(1, passos):
+        px = min_x + (max_x - min_x) * (ix / passos)
+        for iy in range(1, passos):
+            py = min_y + (max_y - min_y) * (iy / passos)
+            if ponto_no_anel(px, py, melhor_anel):
+                prof = dist_min_borda(px, py, melhor_anel)
+                if prof > maior_prof:
+                    maior_prof = prof
+                    melhor_pt = (py, px)
+
+    if melhor_pt is not None:
+        return round(melhor_pt[0], 5), round(melhor_pt[1], 5)
+
+    return lat_fallback, lng_fallback
 
 
 def baixar_nomes_paises_pt():
@@ -250,7 +222,7 @@ def baixar_nomes_paises_pt():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/4.6 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/4.7 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -268,20 +240,19 @@ def baixar_nomes_paises_pt():
 
 
 def consultar_overpass_bloco(bbox_str, nome_bloco):
-    """
-    Usa 'out geom;' para extrair a geometria real dos polígonos outer (garantindo que o rótulo
-    fique estritamente dentro de regiões côncavas como Lualaba) + nós admin_centre/capital.
-    """
-    query_geom = f"""
-    [out:json][timeout:75][bbox:{bbox_str}];
+    """Query leve e rápida (v4.5) com adição de nós 'label' sem sobrecarregar o Overpass."""
+    query_leve = f"""
+    [out:json][timeout:60][bbox:{bbox_str}];
     relation["boundary"="administrative"]["admin_level"="4"]->.rels;
-    .rels out geom;
+    .rels out body center;
     node(r.rels:"admin_centre");
     out tags center;
     node(r.rels:"capital");
     out tags center;
+    node(r.rels:"label");
+    out tags center;
     """
-    payload = urllib.parse.urlencode({"data": query_geom}).encode("utf-8")
+    payload = urllib.parse.urlencode({"data": query_leve}).encode("utf-8")
 
     for tentativa in range(1, 5):
         endpoint = OVERPASS_ENDPOINTS[(tentativa - 1) % len(OVERPASS_ENDPOINTS)]
@@ -289,9 +260,9 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
             req = urllib.request.Request(
                 endpoint,
                 data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/4.6"},
+                headers={"User-Agent": "AtlasMundialSeculoXXI/4.7"},
             )
-            with urllib.request.urlopen(req, timeout=90) as resp:
+            with urllib.request.urlopen(req, timeout=75) as resp:
                 texto = resp.read().decode("utf-8").strip()
                 if not texto.startswith("{"):
                     raise ValueError("Resposta vazia/não-JSON do Overpass")
@@ -299,7 +270,7 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
             elementos = dados.get("elements", [])
             n_rels = sum(1 for e in elementos if e.get("type") == "relation")
             n_nodes = sum(1 for e in elementos if e.get("type") == "node")
-            print(f"Overpass [{nome_bloco}]: {n_rels} relações com geometria e {n_nodes} nós capitais.")
+            print(f"Overpass [{nome_bloco}]: {n_rels} relações e {n_nodes} nós.")
             return elementos
         except Exception as e:
             espera = 5 * tentativa
@@ -308,6 +279,51 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
 
     print(f"FALHA definitiva no bloco [{nome_bloco}] após 4 tentativas.")
     return []
+
+
+def centralizar_lotes_relacoes(registros_validados, relacoes_por_id):
+    """
+    Para relações sem nó 'label' oficial no OSM, consulta 'out geom;' em lotes pequenos de 25 IDs
+    (rápido e seguro) para centralizar o rótulo estritamente dentro da área (ex: Lualaba).
+    """
+    ids_para_centralizar = []
+    for reg in registros_validados:
+        if not reg.get("tem_no_label"):
+            ids_para_centralizar.append(reg["osm_id"])
+
+    centros_corrigidos = {}
+    tamanho_lote = 25
+    for i in range(0, len(ids_para_centralizar), tamanho_lote):
+        lote = ids_para_centralizar[i : i + tamanho_lote]
+        ids_str = ",".join(str(x) for x in lote)
+        query = f"[out:json][timeout:35];relation(id:{ids_str});out geom;"
+        payload = urllib.parse.urlencode({"data": query}).encode("utf-8")
+        endpoint = OVERPASS_ENDPOINTS[(i // tamanho_lote) % len(OVERPASS_ENDPOINTS)]
+        try:
+            req = urllib.request.Request(
+                endpoint,
+                data=payload,
+                headers={"User-Agent": "AtlasMundialSeculoXXI/4.7"},
+            )
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                texto = resp.read().decode("utf-8").strip()
+                if texto.startswith("{"):
+                    dados = json.loads(texto)
+                    for el in dados.get("elements", []):
+                        if el.get("type") == "relation":
+                            eid = el.get("id")
+                            orig = relacoes_por_id.get(eid, {}).get("center", {})
+                            lat_f = round(float(orig.get("lat", 0)), 5)
+                            lng_f = round(float(orig.get("lon", 0)), 5)
+                            centros_corrigidos[eid] = calcular_centro_interno_geom(el, lat_f, lng_f)
+        except Exception:
+            pass
+        time.sleep(1.2)
+
+    for reg in registros_validados:
+        eid = reg["osm_id"]
+        if eid in centros_corrigidos:
+            reg["lat"], reg["lng"] = centros_corrigidos[eid]
 
 
 def coletar_triangulacao_osm_wikidata():
@@ -327,7 +343,7 @@ def coletar_triangulacao_osm_wikidata():
     ]
 
     relacoes_por_id = {}
-    nos_admin_centre = {}
+    nos_osm = {}
 
     for bbox, titulo in blocos:
         elems = consultar_overpass_bloco(bbox, titulo)
@@ -337,10 +353,10 @@ def coletar_triangulacao_osm_wikidata():
             if tipo == "relation" and eid:
                 relacoes_por_id[eid] = el
             elif tipo == "node" and eid and "lat" in el and "lon" in el:
-                nos_admin_centre[eid] = el
+                nos_osm[eid] = el
         time.sleep(3.5)
 
-    print(f"Total único: {len(relacoes_por_id)} relações OSM e {len(nos_admin_centre)} nós capitais.")
+    print(f"Total único: {len(relacoes_por_id)} relações OSM e {len(nos_osm)} nós.")
 
     qids = set()
     for el in relacoes_por_id.values():
@@ -372,7 +388,7 @@ def coletar_triangulacao_osm_wikidata():
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/4.6 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/4.7 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -409,11 +425,10 @@ def coletar_triangulacao_osm_wikidata():
     registros_triangulados = []
     for osm_id, el in relacoes_por_id.items():
         tags = el.get("tags", {})
-        if tags.get("maritime") == "yes" or tags.get("boundary") != "administrative":
+        center = el.get("center", {})
+        if "lat" not in center or "lon" not in center:
             continue
-
-        lat_visual, lng_visual = calcular_centro_visual_relacao(el)
-        if lat_visual is None or lng_visual is None:
+        if tags.get("maritime") == "yes" or tags.get("boundary") != "administrative":
             continue
 
         wd_qid = tags.get("wikidata", "").strip()
@@ -438,18 +453,29 @@ def coletar_triangulacao_osm_wikidata():
         if not nome_bruto:
             continue
 
+        lat_rotulo = round(float(center["lat"]), 5)
+        lng_rotulo = round(float(center["lon"]), 5)
+        tem_no_label = False
+
         cap_nome = ""
         cap_lat = None
         cap_lng = None
         for m in el.get("members", []):
-            if m.get("role") in ("admin_centre", "capital") and m.get("type") == "node":
-                no = nos_admin_centre.get(m.get("ref"))
-                if no:
-                    ntags = no.get("tags", {})
-                    cap_nome = ntags.get("name:pt") or ntags.get("name") or ntags.get("int_name") or ""
-                    cap_lat = round(float(no["lat"]), 5)
-                    cap_lng = round(float(no["lon"]), 5)
-                    break
+            if m.get("type") != "node":
+                continue
+            role = m.get("role")
+            no = nos_osm.get(m.get("ref"))
+            if not no:
+                continue
+            if role == "label":
+                lat_rotulo = round(float(no["lat"]), 5)
+                lng_rotulo = round(float(no["lon"]), 5)
+                tem_no_label = True
+            elif role in ("admin_centre", "capital") and cap_lat is None:
+                ntags = no.get("tags", {})
+                cap_nome = ntags.get("name:pt") or ntags.get("name") or ntags.get("int_name") or ""
+                cap_lat = round(float(no["lat"]), 5)
+                cap_lng = round(float(no["lon"]), 5)
 
         if cap_lat is None and info_wd.get("cap_lat") is not None:
             cap_nome = info_wd.get("cap_nome", "")
@@ -462,24 +488,25 @@ def coletar_triangulacao_osm_wikidata():
             "iso_3166_2": iso_3166_2,
             "nome": limpar_prefixo_exibicao(nome_bruto),
             "nome_local": limpar_prefixo_exibicao(tags.get("name", "") or nome_bruto),
-            "lat": lat_visual,
-            "lng": lng_visual,
+            "lat": lat_rotulo,
+            "lng": lng_rotulo,
+            "tem_no_label": tem_no_label,
             "wikidata": wd_qid,
             "cap_nome": cap_nome,
             "cap_lat": cap_lat,
             "cap_lng": cap_lng,
         })
 
-    return registros_triangulados
+    return registros_triangulados, relacoes_por_id
 
 
 def gerar_geojson():
     nomes_paises_pt = baixar_nomes_paises_pt()
-    registros_osm = coletar_triangulacao_osm_wikidata()
+    registros_osm, relacoes_por_id = coletar_triangulacao_osm_wikidata()
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.6"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.7"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -584,7 +611,6 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # Mapeia os nomes normalizados oficiais de ADM1 do GeoNames por país
     adm1_oficiais_geonames = defaultdict(set)
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
         if fcode == "ADM1":
@@ -597,7 +623,7 @@ def gerar_geojson():
     for reg in registros_osm:
         qtd_osm_por_pais[reg["iso"]] += 1
 
-    # 2. Rótulos triangulados com centro visual garantidamente interno
+    # 2. Rótulos triangulados (OSM Overpass + Wikidata)
     registros_ordenados = sorted(
         registros_osm,
         key=lambda r: (
@@ -655,16 +681,22 @@ def gerar_geojson():
         adm1_vistos_norm.add((pais_iso, nm_norm))
         if nm_local_norm:
             adm1_vistos_norm.add((pais_iso, nm_local_norm))
-        adm1_coords_por_nome[(pais_iso, nm_norm)].append((reg["lat"], reg["lng"]))
         paises_cobertos_osm.add(pais_iso)
         registros_adm1_validados.append(reg)
 
+    # Centraliza internamente (Polylabel em lotes de 25) apenas as divisões validadas
+    print("Centralizando rótulos dentro das fronteiras...")
+    centralizar_lotes_relacoes(registros_adm1_validados, relacoes_por_id)
+
+    for reg in registros_adm1_validados:
+        nm_norm = normalizar_nome(reg["nome"])
+        adm1_coords_por_nome[(reg["iso"], nm_norm)].append((reg["lat"], reg["lng"]))
         features.append({
             "type": "Feature",
             "properties": {
                 "id": f"osm_{reg['osm_id']}",
                 "nome": reg["nome"].upper(),
-                "pais": pais_iso,
+                "pais": reg["iso"],
                 "nivel": 1,
                 "pop": 50000,
             },
