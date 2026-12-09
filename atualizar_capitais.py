@@ -265,7 +265,11 @@ def gerar_geojson():
     # 2. Capitais de Nível 1 diretas dos nós admin_centre do OSM + Wikidata
     registros_ordenados = sorted(
         registros_osm,
-        key=lambda r: (0 if r.get("cap_lat") is not None else 1, str(r.get("osm_id", "")),
+        key=lambda r: (
+            0 if r.get("iso_3166_2") else 1,
+            0 if r.get("cap_lat") is not None else 1,
+            str(r.get("osm_id", "")),
+        ),
     )
 
     for reg in registros_ordenados:
