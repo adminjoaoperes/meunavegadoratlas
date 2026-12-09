@@ -23,13 +23,6 @@ OVERPASS_ENDPOINTS = [
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 ARQUIVO_CACHE_TRIANGULACAO = "_triangulacao_adm1.json"
 
-# Classes ontológicas Wikidata (P31) usadas SOMENTE no desempate quando OSM, Wikidata e GeoNames divergem
-CLASSES_WD_NIVEL_0 = {"Q6256", "Q3624078"}  # País / Estado soberano
-CLASSES_WD_NIVEL_4 = {"Q161243", "Q46395", "Q1763527", "Q783733"}  # Território dependente / ultramarino
-CLASSES_WD_NIVEL_1 = {"Q10864048", "Q1799794", "Q843752"}  # Subdivisão administrativa de 1º nível
-CLASSES_WD_NIVEL_2 = {"Q13220204", "Q56061"}  # Subdivisão administrativa de 2º nível
-CLASSES_WD_NIVEL_3 = {"Q13221722"}  # Subdivisão administrativa de 3º nível
-
 
 def normalizar_nome(texto):
     if not texto:
@@ -79,7 +72,6 @@ def limpar_prefixo_exibicao(texto):
 
 
 def transliterar_para_portugues(texto):
-    """Traduz termos geográficos residuais e adapta transliterações estrangeiras ao português."""
     if not texto:
         return ""
     t = limpar_prefixo_exibicao(texto)
@@ -146,7 +138,6 @@ def transliterar_para_portugues(texto):
 
 
 def escolher_melhor_nome_pt(wiki_pt="", wd_pt="", osm_pt="", osm_local="", geonames_nome=""):
-    """Eleição hierárquica do nome mais correto em português entre Wikidata, Wikipédia PT, OSM e GeoNames."""
     for candidato_direto in (wiki_pt, wd_pt, osm_pt):
         if candidato_direto and not candidato_direto.startswith("Q"):
             limpo = limpar_prefixo_exibicao(candidato_direto)
@@ -162,146 +153,27 @@ def escolher_melhor_nome_pt(wiki_pt="", wd_pt="", osm_pt="", osm_local="", geona
     return ""
 
 
-def resolver_divergencia_nivel_wikidata(pares_divergentes):
-    """Acionado SOMENTE quando OSM, Wikidata e GeoNames divergem sobre o nível (0, 1, 2, 3 ou 4)."""
-    if not pares_divergentes:
-        return {}
-    print(f"Juiz de Desempate: consultando {len(pares_divergentes)} casos com divergência entre fontes...")
-    decisoes = {}
-    lista = sorted(set(pares_divergentes))
-    tamanho_lote = 50
-    for i in range(0, len(lista), tamanho_lote):
-        lote = lista[i : i + tamanho_lote]
-        blocos = []
-        for iso, nome in lote:
-            nome_esc = nome.replace('"', '\\"')
-            blocos.append(
-                f'{{ ?item rdfs:label "{nome_esc}"@en . ?item wdt:P17 ?c . ?c wdt:P297 "{iso}" . BIND("{iso}|{nome_esc}" AS ?chave) }}'
-            )
-            blocos.append(
-                f'{{ ?item rdfs:label "{nome_esc}"@pt . ?item wdt:P17 ?c . ?c wdt:P297 "{iso}" . BIND("{iso}|{nome_esc}" AS ?chave) }}'
-            )
-        query = f"""
-        SELECT DISTINCT ?chave ?classe ?ptLabel WHERE {{
-          {" UNION ".join(blocos)}
-          OPTIONAL {{ ?item wdt:P31/wdt:P279* ?classe . }}
-          OPTIONAL {{
-            ?item rdfs:label ?ptLabel .
-            FILTER(LANG(?ptLabel) = "pt" || LANG(?ptLabel) = "pt-br")
-          }}
-        }}
-        """
-        url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
-        req = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": "AtlasMundialSeculoXXI/8.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
-                "Accept": "application/sparql-results+json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                dados = json.loads(resp.read().decode("utf-8"))
-            agrupado = defaultdict(lambda: {"classes": set(), "pt": ""})
-            for b in dados.get("results", {}).get("bindings", []):
-                chave = b.get("chave", {}).get("value", "")
-                cls_uri = b.get("classe", {}).get("value", "")
-                cls_qid = cls_uri.rsplit("/", 1)[-1] if cls_uri else ""
-                pt_lbl = b.get("ptLabel", {}).get("value", "")
-                if "|" in chave:
-                    if cls_qid:
-                        agrupado[chave]["classes"].add(cls_qid)
-                    if pt_lbl and not pt_lbl.startswith("Q"):
-                        agrupado[chave]["pt"] = limpar_prefixo_exibicao(pt_lbl)
-
-            for chave, info in agrupado.items():
-                iso_k, nome_k = chave.split("|", 1)
-                classes = info["classes"]
-                nivel_decidido = None
-                if classes & CLASSES_WD_NIVEL_4:
-                    nivel_decidido = 4
-                elif classes & CLASSES_WD_NIVEL_0:
-                    nivel_decidido = 0
-                elif classes & CLASSES_WD_NIVEL_1:
-                    nivel_decidido = 1
-                elif classes & CLASSES_WD_NIVEL_2:
-                    nivel_decidido = 2
-                elif classes & CLASSES_WD_NIVEL_3:
-                    nivel_decidido = 3
-                decisoes[(iso_k, nome_k)] = {
-                    "nivel": nivel_decidido,
-                    "nome_pt": info["pt"],
-                }
-        except Exception as e:
-            print(f"Aviso desempate lote {i // tamanho_lote + 1}: {e}")
-        time.sleep(0.35)
-    return decisoes
-
-
-def traduzir_lote_wikidata_pt(pares_pais_nome):
-    traducoes = {}
-    lista = sorted(set(pares_pais_nome))
-    tamanho_lote = 50
-    for i in range(0, len(lista), tamanho_lote):
-        lote = lista[i : i + tamanho_lote]
-        blocos_union = []
-        for iso, nome in lote:
-            nome_esc = nome.replace('"', '\\"')
-            blocos_union.append(
-                f'{{ ?item rdfs:label "{nome_esc}"@en . ?item wdt:P17 ?c . ?c wdt:P297 "{iso}" . BIND("{iso}|{nome_esc}" AS ?chave) }}'
-            )
-            blocos_union.append(
-                f'{{ ?item rdfs:label "{nome_esc} Province"@en . ?item wdt:P17 ?c . ?c wdt:P297 "{iso}" . BIND("{iso}|{nome_esc}" AS ?chave) }}'
-            )
-            blocos_union.append(
-                f'{{ ?item rdfs:label "{nome_esc} Region"@en . ?item wdt:P17 ?c . ?c wdt:P297 "{iso}" . BIND("{iso}|{nome_esc}" AS ?chave) }}'
-            )
-        query = f"""
-        SELECT DISTINCT ?chave ?ptLabel ?wikiPtTitle WHERE {{
-          {" UNION ".join(blocos_union)}
-          OPTIONAL {{
-            ?item rdfs:label ?ptLabel .
-            FILTER(LANG(?ptLabel) = "pt" || LANG(?ptLabel) = "pt-br")
-          }}
-          OPTIONAL {{
-            ?sitelink schema:about ?item ;
-                      schema:isPartOf <https://pt.wikipedia.org/> ;
-                      schema:name ?wikiPtTitle .
-          }}
-        }}
-        """
-        url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
-        req = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": "AtlasMundialSeculoXXI/8.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
-                "Accept": "application/sparql-results+json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                dados = json.loads(resp.read().decode("utf-8"))
-            for b in dados.get("results", {}).get("bindings", []):
-                chave = b.get("chave", {}).get("value", "")
-                pt_lbl = b.get("ptLabel", {}).get("value", "")
-                wiki_pt = b.get("wikiPtTitle", {}).get("value", "")
-                if wiki_pt:
-                    wiki_pt = re.sub(r"\s*\([^)]*\)", "", wiki_pt).strip()
-                escolhido = escolher_melhor_nome_pt(wiki_pt=wiki_pt, wd_pt=pt_lbl)
-                if "|" in chave and escolhido:
-                    iso_k, nome_k = chave.split("|", 1)
-                    traducoes[(iso_k, nome_k)] = escolhido
-        except Exception as e:
-            print(f"Aviso tradução lote Wikidata/Wikipedia {i // tamanho_lote + 1}: {e}")
-        time.sleep(0.35)
-    return traducoes
+def adicionar_capital_unica(lista_caps, nome, lat, lng):
+    if not nome or lat is None or lng is None:
+        return
+    nm_novo = normalizar_nome(nome)
+    for c in lista_caps:
+        if normalizar_nome(c["nome"]) == nm_novo:
+            return
+        if distancia_km(lat, lng, c["lat"], c["lng"]) < 15.0:
+            return
+    lista_caps.append({
+        "nome": nome,
+        "lat": round(float(lat), 5),
+        "lng": round(float(lng), 5),
+    })
 
 
 def carregar_grade_poligonos_adm1():
     print("Baixando grade global de fronteiras ADM1 (geoBoundaries CGAZ)...")
     req = urllib.request.Request(
         URL_GEOBOUNDARIES_ADM1,
-        headers={"User-Agent": "AtlasMundialSeculoXXI/8.0"},
+        headers={"User-Agent": "AtlasMundialSeculoXXI/9.0"},
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados = json.loads(resp.read().decode("utf-8"))
@@ -436,7 +308,7 @@ def baixar_nomes_paises_pt():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/8.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/9.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -477,7 +349,7 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
             req = urllib.request.Request(
                 endpoint,
                 data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/8.0"},
+                headers={"User-Agent": "AtlasMundialSeculoXXI/9.0"},
             )
             with urllib.request.urlopen(req, timeout=75) as resp:
                 texto = resp.read().decode("utf-8").strip()
@@ -494,27 +366,11 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
             print(f"Retentativa {tentativa}/4 Overpass [{nome_bloco}] após {espera}s ({e})")
             time.sleep(espera)
 
-    print(f"AVISO: Bloco [{nome_bloco}] usará complemento automático do GeoNames.")
+    print(f"AVISO: Bloco [{nome_bloco}] falhou; países afetados saltarão automaticamente para Wikidata/GeoNames.")
     return []
 
 
-def adicionar_capital_unica(lista_caps, nome, lat, lng):
-    if not nome or lat is None or lng is None:
-        return
-    nm_novo = normalizar_nome(nome)
-    for c in lista_caps:
-        if normalizar_nome(c["nome"]) == nm_novo:
-            return
-        if distancia_km(lat, lng, c["lat"], c["lng"]) < 15.0:
-            return
-    lista_caps.append({
-        "nome": nome,
-        "lat": round(float(lat), 5),
-        "lng": round(float(lng), 5),
-    })
-
-
-def coletar_triangulacao_osm_wikidata():
+def coletar_fonte1_osm():
     blocos = [
         ("0,-20,38,55", "África Norte & Oriente Médio"),
         ("-36,-20,0,55", "África Sul & Central"),
@@ -543,8 +399,6 @@ def coletar_triangulacao_osm_wikidata():
             elif tipo == "node" and eid and "lat" in el and "lon" in el:
                 nos_osm[eid] = el
         time.sleep(3.5)
-
-    print(f"Total único: {len(relacoes_por_id)} relações OSM e {len(nos_osm)} nós.")
 
     qids = set()
     for el in relacoes_por_id.values():
@@ -586,7 +440,7 @@ def coletar_triangulacao_osm_wikidata():
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/8.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/9.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -622,13 +476,12 @@ def coletar_triangulacao_osm_wikidata():
                     if iso and not atual["iso"]:
                         atual["iso"] = iso
                     if cap_lat is not None:
-                        melhor_cap = cap_wiki_pt or cap_lbl
-                        adicionar_capital_unica(atual["capitais"], melhor_cap, cap_lat, cap_lng)
+                        adicionar_capital_unica(atual["capitais"], cap_wiki_pt or cap_lbl, cap_lat, cap_lng)
         except Exception as e:
-            print(f"Aviso lote QIDs Wikidata {i // tamanho_lote + 1}: {e}")
+            print(f"Aviso lote QIDs OSM/Wikidata {i // tamanho_lote + 1}: {e}")
         time.sleep(0.3)
 
-    registros_triangulados = []
+    por_pais = defaultdict(list)
     for osm_id, el in relacoes_por_id.items():
         tags = el.get("tags", {})
         center = el.get("center", {})
@@ -684,7 +537,8 @@ def coletar_triangulacao_osm_wikidata():
             adicionar_capital_unica(capitais_reg, cap_wd["nome"], cap_wd["lat"], cap_wd["lng"])
 
         cap_principal = capitais_reg[0] if capitais_reg else {}
-        registros_triangulados.append({
+        por_pais[iso].append({
+            "fonte": "OSM",
             "osm_id": osm_id,
             "iso": iso,
             "iso_3166_2": iso_3166_2,
@@ -699,24 +553,200 @@ def coletar_triangulacao_osm_wikidata():
             "cap_lng": cap_principal.get("lng"),
         })
 
-    return registros_triangulados
+    return por_pais
+
+
+def coletar_fonte2_wikidata_puro(isos_paises):
+    """Fonte 2 independente (Wikidata P150) acionada para qualquer país onde o OSM falhou ou misturou níveis."""
+    if not isos_paises:
+        return {}
+    print(f"Failover para Fonte 2 (Wikidata P150 puro) em {len(isos_paises)} países...")
+    por_pais = defaultdict(list)
+    lista = sorted(set(isos_paises))
+    tamanho_lote = 25
+    for i in range(0, len(lista), tamanho_lote):
+        lote = lista[i : i + tamanho_lote]
+        valores_iso = " ".join(f'"{iso}"' for iso in lote)
+        query = f"""
+        SELECT DISTINCT ?iso ?sub ?subLabel ?wikiPtTitle ?subCoord ?capLabel ?capWikiPt ?capCoord WHERE {{
+          VALUES ?iso {{ {valores_iso} }}
+          ?country wdt:P297 ?iso .
+          ?country wdt:P150 ?sub .
+          FILTER NOT EXISTS {{ ?sub wdt:P576 ?dissolved }}
+          OPTIONAL {{ ?sub wdt:P625 ?subCoord . }}
+          OPTIONAL {{
+            ?sub wdt:P36 ?cap .
+            ?cap wdt:P625 ?capCoord .
+            OPTIONAL {{
+              ?capSitelink schema:about ?cap ;
+                           schema:isPartOf <https://pt.wikipedia.org/> ;
+                           schema:name ?capWikiPt .
+            }}
+          }}
+          OPTIONAL {{
+            ?sitelink schema:about ?sub ;
+                      schema:isPartOf <https://pt.wikipedia.org/> ;
+                      schema:name ?wikiPtTitle .
+          }}
+          SERVICE wikibase:label {{ bd:serviceParam wikibase:language "pt,pt-br,en,fr,es". }}
+        }}
+        """
+        url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "AtlasMundialSeculoXXI/9.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "Accept": "application/sparql-results+json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                dados = json.loads(resp.read().decode("utf-8"))
+            agrupado = {}
+            for b in dados.get("results", {}).get("bindings", []):
+                iso = b.get("iso", {}).get("value", "").upper()
+                sub_uri = b.get("sub", {}).get("value", "")
+                qid = sub_uri.rsplit("/", 1)[-1] if sub_uri else ""
+                if not iso or not qid:
+                    continue
+
+                lbl = b.get("subLabel", {}).get("value", "")
+                wiki_pt = b.get("wikiPtTitle", {}).get("value", "")
+                if wiki_pt:
+                    wiki_pt = re.sub(r"\s*\([^)]*\)", "", wiki_pt).strip()
+                sub_coord = b.get("subCoord", {}).get("value", "")
+                m_sub = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", sub_coord)
+                if not m_sub:
+                    continue
+
+                nome_pt = escolher_melhor_nome_pt(wiki_pt=wiki_pt, wd_pt=lbl)
+                if not nome_pt:
+                    continue
+
+                rec = agrupado.setdefault((iso, qid), {
+                    "fonte": "WIKIDATA",
+                    "osm_id": f"wd_{qid}",
+                    "iso": iso,
+                    "iso_3166_2": "",
+                    "nome": nome_pt,
+                    "nome_local": lbl or nome_pt,
+                    "lat": round(float(m_sub.group(2)), 5),
+                    "lng": round(float(m_sub.group(1)), 5),
+                    "wikidata": qid,
+                    "capitais": [],
+                })
+
+                cap_lbl = b.get("capLabel", {}).get("value", "")
+                cap_wiki_pt = b.get("capWikiPt", {}).get("value", "")
+                if cap_wiki_pt:
+                    cap_wiki_pt = re.sub(r"\s*\([^)]*\)", "", cap_wiki_pt).strip()
+                cap_coord = b.get("capCoord", {}).get("value", "")
+                m_cap = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", cap_coord)
+                if m_cap and (cap_wiki_pt or (cap_lbl and not cap_lbl.startswith("Q"))):
+                    adicionar_capital_unica(
+                        rec["capitais"], cap_wiki_pt or cap_lbl, float(m_cap.group(2)), float(m_cap.group(1))
+                    )
+
+            for (iso, _), rec in agrupado.items():
+                cap_p = rec["capitais"][0] if rec["capitais"] else {}
+                rec["cap_nome"] = cap_p.get("nome", "")
+                rec["cap_lat"] = cap_p.get("lat")
+                rec["cap_lng"] = cap_p.get("lng")
+                por_pais[iso].append(rec)
+        except Exception as e:
+            print(f"Aviso Fonte 2 Wikidata lote {i // tamanho_lote + 1}: {e}")
+        time.sleep(0.4)
+
+    return por_pais
+
+
+def traduzir_lote_wikidata_pt(pares_pais_nome):
+    traducoes = {}
+    lista = sorted(set(pares_pais_nome))
+    tamanho_lote = 50
+    for i in range(0, len(lista), tamanho_lote):
+        lote = lista[i : i + tamanho_lote]
+        blocos_union = []
+        for iso, nome in lote:
+            nome_esc = nome.replace('"', '\\"')
+            blocos_union.append(
+                f'{{ ?item rdfs:label "{nome_esc}"@en . ?item wdt:P17 ?c . ?c wdt:P297 "{iso}" . BIND("{iso}|{nome_esc}" AS ?chave) }}'
+            )
+            blocos_union.append(
+                f'{{ ?item rdfs:label "{nome_esc} Province"@en . ?item wdt:P17 ?c . ?c wdt:P297 "{iso}" . BIND("{iso}|{nome_esc}" AS ?chave) }}'
+            )
+            blocos_union.append(
+                f'{{ ?item rdfs:label "{nome_esc} Region"@en . ?item wdt:P17 ?c . ?c wdt:P297 "{iso}" . BIND("{iso}|{nome_esc}" AS ?chave) }}'
+            )
+        query = f"""
+        SELECT DISTINCT ?chave ?ptLabel ?wikiPtTitle WHERE {{
+          {" UNION ".join(blocos_union)}
+          OPTIONAL {{
+            ?item rdfs:label ?ptLabel .
+            FILTER(LANG(?ptLabel) = "pt" || LANG(?ptLabel) = "pt-br")
+          }}
+          OPTIONAL {{
+            ?sitelink schema:about ?item ;
+                      schema:isPartOf <https://pt.wikipedia.org/> ;
+                      schema:name ?wikiPtTitle .
+          }}
+        }}
+        """
+        url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "AtlasMundialSeculoXXI/9.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "Accept": "application/sparql-results+json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                dados = json.loads(resp.read().decode("utf-8"))
+            for b in dados.get("results", {}).get("bindings", []):
+                chave = b.get("chave", {}).get("value", "")
+                pt_lbl = b.get("ptLabel", {}).get("value", "")
+                wiki_pt = b.get("wikiPtTitle", {}).get("value", "")
+                if wiki_pt:
+                    wiki_pt = re.sub(r"\s*\([^)]*\)", "", wiki_pt).strip()
+                escolhido = escolher_melhor_nome_pt(wiki_pt=wiki_pt, wd_pt=pt_lbl)
+                if "|" in chave and escolhido:
+                    iso_k, nome_k = chave.split("|", 1)
+                    traducoes[(iso_k, nome_k)] = escolhido
+        except Exception as e:
+            print(f"Aviso tradução lote Wikidata/Wikipedia {i // tamanho_lote + 1}: {e}")
+        time.sleep(0.35)
+    return traducoes
+
+
+def fonte_esta_coerente_para_pais(lista_regs, esperado_gn, min_ratio=0.80, max_ratio=1.30):
+    """Audita se a fonte trouxe o conjunto completo e sem mistura de níveis para aquele país."""
+    if not lista_regs:
+        return False
+    # Remove duplicatas internas antes de auditar contagem
+    nomes_unicos = {normalizar_nome(r["nome"]) for r in lista_regs if normalizar_nome(r["nome"])}
+    qtd = len(nomes_unicos)
+    if esperado_gn <= 0:
+        return qtd >= 1
+    if esperado_gn <= 3:
+        return 1 <= qtd <= 6
+    return (esperado_gn * min_ratio) <= qtd <= (esperado_gn * max_ratio)
 
 
 def gerar_geojson():
     geometrias, metadados_poly, arvore_poly = carregar_grade_poligonos_adm1()
     nomes_paises_pt = baixar_nomes_paises_pt()
-    registros_osm = coletar_triangulacao_osm_wikidata()
+    osm_por_pais = coletar_fonte1_osm()
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/8.0"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/9.0"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
     contagem_admin = defaultdict(lambda: defaultdict(int))
     contagem_sedes = defaultdict(lambda: defaultdict(int))
-    sedes_adm1_geonames = defaultdict(set)
     sedes_por_poligono = defaultdict(list)
     sedes_por_codigo_adm1 = defaultdict(list)
     sedes_locais_por_chave = defaultdict(list)
@@ -752,10 +782,6 @@ def gerar_geojson():
                         p_idx = localizar_poligono(lat_s, lng_s, geometrias, arvore_poly)
                         if p_idx is not None:
                             sedes_por_poligono[p_idx].append((colunas[1], lat_s, lng_s, pop_s))
-                        for c_nm in (colunas[1], colunas[2]):
-                            n_c = normalizar_nome(c_nm)
-                            if n_c:
-                                sedes_adm1_geonames[pais_iso].add(n_c)
                     elif feature_code == "PPLA2" and adm1_cod and adm2_cod:
                         sedes_locais_por_chave[(pais_iso, adm1_cod, adm2_cod, "")].append((lat_s, lng_s))
                     elif feature_code == "PPLA3" and adm1_cod and adm2_cod and adm3_cod:
@@ -808,11 +834,11 @@ def gerar_geojson():
     poligonos_trancados = set()
     adm1_vistos_norm = set()
     adm1_coords_por_nome = defaultdict(list)
-    adm1_pai_valido = set()  # Guarda (pais_iso, adm1_code) validados como pai obrigatório para Nível 2 e 3
-    adm2_pai_valido = set()  # Guarda (pais_iso, adm1_code, adm2_code) validados como pai obrigatório para Nível 3
+    adm1_pai_valido = set()
+    adm2_pai_valido = set()
     chaves_subdivisoes_trancadas = set()
 
-    # 1. Nível 0 (Países) e Nível 4 (Territórios Especiais) — Raiz da Hierarquia
+    # 1. Nível 0 (Países) e Nível 4 (Territórios Especiais)
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
         if fcode not in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
             continue
@@ -838,257 +864,199 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    adm1_oficiais_geonames = defaultdict(set)
+    # Indexa ADM1 do GeoNames por país para auditoria e fallback
+    gn_adm1_por_pais = defaultdict(list)
     adm1_codigo_por_nome = {}
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
         if fcode == "ADM1":
+            gn_adm1_por_pais[pais_iso].append((gid, nome, nome_ascii, lat, lng, adm1, pop))
             for cand in (nome, nome_ascii, limpar_prefixo_exibicao(nome), limpar_prefixo_exibicao(nome_ascii)):
                 n_cand = normalizar_nome(cand)
-                if n_cand:
-                    adm1_oficiais_geonames[pais_iso].add(n_cand)
-                    if adm1:
-                        adm1_codigo_por_nome[(pais_iso, n_cand)] = adm1
+                if n_cand and adm1:
+                    adm1_codigo_por_nome[(pais_iso, n_cand)] = adm1
 
-    qtd_osm_por_pais = defaultdict(int)
-    for reg in registros_osm:
-        qtd_osm_por_pais[reg["iso"]] += 1
+    # 2. DECISÃO DE FONTE POR PAÍS PARA NÍVEL 1:
+    # Testa OSM -> se incoerente/misturado, pula país inteiro para Wikidata P150 -> se incoerente, pula para GeoNames!
+    paises_para_fonte2_wd = []
+    fonte_escolhida_por_pais = {}
 
-    # Detecta divergências de nível no OSM antes de trancar
-    pares_divergentes_osm = []
-    for reg in registros_osm:
-        pais_iso = reg["iso"]
-        oficiais_pais = adm1_oficiais_geonames.get(pais_iso, set())
-        nm_norm = normalizar_nome(reg["nome"])
-        nm_local_norm = normalizar_nome(reg.get("nome_local", ""))
-        pais_inflado = len(oficiais_pais) >= 4 and qtd_osm_por_pais[pais_iso] > (len(oficiais_pais) * 1.6)
-        if pais_inflado and not reg.get("iso_3166_2") and nm_norm not in oficiais_pais and nm_local_norm not in oficiais_pais:
-            pares_divergentes_osm.append((pais_iso, reg.get("nome_local") or reg["nome"]))
-
-    decisoes_desempate_osm = resolver_divergencia_nivel_wikidata(pares_divergentes_osm)
-
-    # 2. Nível 1 (OSM + Wikidata + Desempate Condicional) — Depende do País Pai + Trava Espacial ADM1
-    registros_ordenados = sorted(
-        registros_osm,
-        key=lambda r: (
-            0 if r.get("iso_3166_2") else 1,
-            -len(r.get("capitais", [])),
-            str(r.get("osm_id", "")),
-        ),
-    )
-    registros_adm1_validados = []
-
-    for reg in registros_ordenados:
-        pais_iso = reg["iso"]
-        if pais_iso not in vistas_pais:
-            continue
-
+    for pais_iso in sorted(vistas_pais):
         c = contagem_admin[pais_iso]
         eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
         eh_micro_entidade = eh_territorio_especial or (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
         if eh_micro_entidade:
             continue
 
-        nm_norm = normalizar_nome(reg["nome"])
-        nm_local_norm = normalizar_nome(reg.get("nome_local", ""))
-        cap_norm = normalizar_nome(reg.get("cap_nome", ""))
-        if not nm_norm:
-            continue
+        esperado_gn = len(gn_adm1_por_pais[pais_iso])
+        regs_osm = osm_por_pais.get(pais_iso, [])
+        if fonte_esta_coerente_para_pais(regs_osm, esperado_gn):
+            fonte_escolhida_por_pais[pais_iso] = "OSM"
+        else:
+            paises_para_fonte2_wd.append(pais_iso)
 
-        oficiais_pais = adm1_oficiais_geonames.get(pais_iso, set())
-        sedes_pais = sedes_adm1_geonames.get(pais_iso, set())
-        pais_inflado_no_osm = len(oficiais_pais) >= 4 and qtd_osm_por_pais[pais_iso] > (len(oficiais_pais) * 1.6)
+    wd_puro_por_pais = coletar_fonte2_wikidata_puro(paises_para_fonte2_wd)
+    paises_para_fonte3_gn = []
 
-        nivel_resolvido = 1
-        if pais_inflado_no_osm and not reg.get("iso_3166_2"):
-            bate_nome = (nm_norm in oficiais_pais) or (nm_local_norm in oficiais_pais)
-            bate_capital = bool(cap_norm and cap_norm in sedes_pais)
-            if not bate_nome and not bate_capital:
-                chave_div = (pais_iso, reg.get("nome_local") or reg["nome"])
-                decisao = decisoes_desempate_osm.get(chave_div, {})
-                nivel_resolvido = decisao.get("nivel") or 2
-                if decisao.get("nome_pt"):
-                    reg["nome"] = decisao["nome_pt"]
-                    nm_norm = normalizar_nome(reg["nome"])
+    for pais_iso in paises_para_fonte2_wd:
+        esperado_gn = len(gn_adm1_por_pais[pais_iso])
+        regs_wd = wd_puro_por_pais.get(pais_iso, [])
+        if fonte_esta_coerente_para_pais(regs_wd, esperado_gn):
+            fonte_escolhida_por_pais[pais_iso] = "WIKIDATA"
+        else:
+            fonte_escolhida_por_pais[pais_iso] = "GEONAMES"
+            paises_para_fonte3_gn.append(pais_iso)
 
-        if nivel_resolvido != 1:
-            if (pais_iso, nm_norm) not in adm1_vistos_norm:
-                r_lat, r_lng = ajustar_ponto_subdivisao_local(
-                    reg["lat"], reg["lng"], geometrias, arvore_poly, [], raio_anti_colisao_km=8.0
-                )
+    print(
+        f"Eleição de Fonte ADM1 por país: "
+        f"{sum(1 for v in fonte_escolhida_por_pais.values() if v == 'OSM')} via OSM | "
+        f"{sum(1 for v in fonte_escolhida_por_pais.values() if v == 'WIKIDATA')} via Wikidata P150 | "
+        f"{len(paises_para_fonte3_gn)} via GeoNames."
+    )
+
+    # Traduz em lote os nomes ADM1 dos países que saltaram para GeoNames
+    pares_gn_traduzir = []
+    for pais_iso in paises_para_fonte3_gn:
+        for _, nome, nome_ascii, _, _, _, _ in gn_adm1_por_pais[pais_iso]:
+            pares_gn_traduzir.append((pais_iso, limpar_prefixo_exibicao(nome_ascii or nome)))
+    traducoes_gn_pt = traduzir_lote_wikidata_pt(pares_gn_traduzir)
+
+    # 3. Constrói a lista unificada e limpa de Nível 1 usando APENAS a fonte vencedora de cada país
+    registros_adm1_validados = []
+
+    for pais_iso, fonte_vencedora in sorted(fonte_escolhida_por_pais.items()):
+        if fonte_vencedora in ("OSM", "WIKIDATA"):
+            lista_bruta = osm_por_pais[pais_iso] if fonte_vencedora == "OSM" else wd_puro_por_pais[pais_iso]
+            lista_ord = sorted(
+                lista_bruta,
+                key=lambda r: (0 if r.get("iso_3166_2") else 1, -len(r.get("capitais", [])), str(r.get("osm_id", ""))),
+            )
+            for reg in lista_ord:
+                nm_norm = normalizar_nome(reg["nome"])
+                nm_local_norm = normalizar_nome(reg.get("nome_local", ""))
+                if not nm_norm or (pais_iso, nm_norm) in adm1_vistos_norm:
+                    continue
+
+                poly_idx = None
+                if reg.get("cap_lat") is not None and reg.get("cap_lng") is not None:
+                    poly_idx = localizar_poligono(reg["cap_lat"], reg["cap_lng"], geometrias, arvore_poly)
+                if poly_idx is None:
+                    poly_idx = localizar_poligono(reg["lat"], reg["lng"], geometrias, arvore_poly)
+
+                eh_reforma_nova = bool(reg.get("iso_3166_2") and (pais_iso, nm_norm) not in adm1_vistos_norm)
+                if poly_idx is not None and poly_idx in poligonos_trancados and not eh_reforma_nova:
+                    continue
+
+                caps_regionais = list(reg.get("capitais", []))
+                if not caps_regionais and poly_idx is not None and poly_idx in sedes_por_poligono:
+                    for s_nome, s_lat, s_lng, _ in sorted(sedes_por_poligono[poly_idx], key=lambda x: -x[3]):
+                        adicionar_capital_unica(caps_regionais, transliterar_para_portugues(s_nome), s_lat, s_lng)
+
+                reg["capitais"] = caps_regionais
+                if caps_regionais:
+                    reg["cap_nome"] = caps_regionais[0]["nome"]
+                    reg["cap_lat"] = caps_regionais[0]["lat"]
+                    reg["cap_lng"] = caps_regionais[0]["lng"]
+
+                if poly_idx is not None and not eh_reforma_nova:
+                    reg["lat"], reg["lng"] = ajustar_ponto_no_poligono(
+                        reg["lat"], reg["lng"], poly_idx, geometrias, metadados_poly, caps_regionais
+                    )
+                    poligonos_trancados.add(poly_idx)
+
+                adm1_vistos_norm.add((pais_iso, nm_norm))
+                if nm_local_norm:
+                    adm1_vistos_norm.add((pais_iso, nm_local_norm))
+                adm1_coords_por_nome[(pais_iso, nm_norm)].append((reg["lat"], reg["lng"]))
+
+                cod_adm1_gn = adm1_codigo_por_nome.get((pais_iso, nm_norm)) or adm1_codigo_por_nome.get((pais_iso, nm_local_norm))
+                if cod_adm1_gn:
+                    adm1_pai_valido.add((pais_iso, cod_adm1_gn))
+
+                reg["poly_idx"] = None if eh_reforma_nova else poly_idx
+                registros_adm1_validados.append(reg)
+
                 features.append({
                     "type": "Feature",
                     "properties": {
-                        "id": f"osm_{reg['osm_id']}",
+                        "id": f"{fonte_vencedora.lower()}_{reg['osm_id']}",
                         "nome": reg["nome"].upper(),
                         "pais": pais_iso,
-                        "nivel": nivel_resolvido,
-                        "pop": 15000,
+                        "nivel": 1,
+                        "pop": 50000,
                     },
-                    "geometry": {"type": "Point", "coordinates": [r_lng, r_lat]},
+                    "geometry": {"type": "Point", "coordinates": [reg["lng"], reg["lat"]]},
                 })
-            continue
 
-        poly_idx = None
-        if reg.get("cap_lat") is not None and reg.get("cap_lng") is not None:
-            poly_idx = localizar_poligono(reg["cap_lat"], reg["cap_lng"], geometrias, arvore_poly)
-        if poly_idx is None:
-            poly_idx = localizar_poligono(reg["lat"], reg["lng"], geometrias, arvore_poly)
+        else:  # GEONAMES
+            for gid, nome, nome_ascii, lat, lng, adm1, pop in gn_adm1_por_pais[pais_iso]:
+                nm_norm = normalizar_nome(nome_ascii or nome)
+                if not nm_norm or (pais_iso, nm_norm) in adm1_vistos_norm:
+                    continue
 
-        eh_reforma_nova = bool(reg.get("iso_3166_2") and (pais_iso, nm_norm) not in adm1_vistos_norm)
-        if poly_idx is not None:
-            if poly_idx in poligonos_trancados and not eh_reforma_nova:
-                continue
-        elif (pais_iso, nm_norm) in adm1_vistos_norm:
-            continue
+                poly_idx = localizar_poligono(lat, lng, geometrias, arvore_poly)
+                if poly_idx is not None and poly_idx in poligonos_trancados:
+                    continue
 
-        caps_regionais = list(reg.get("capitais", []))
-        if poly_idx is not None and poly_idx in sedes_por_poligono and not caps_regionais:
-            sedes_poly_ord = sorted(sedes_por_poligono[poly_idx], key=lambda x: -x[3])
-            for s_nome, s_lat, s_lng, _ in sedes_poly_ord:
-                s_nome_pt = transliterar_para_portugues(s_nome)
-                adicionar_capital_unica(caps_regionais, s_nome_pt, s_lat, s_lng)
+                nome_limpo_en = limpar_prefixo_exibicao(nome_ascii or nome)
+                nome_pt_final = escolher_melhor_nome_pt(
+                    wd_pt=traducoes_gn_pt.get((pais_iso, nome_limpo_en), ""),
+                    geonames_nome=nome_limpo_en,
+                )
 
-        reg["capitais"] = caps_regionais
-        if caps_regionais:
-            reg["cap_nome"] = caps_regionais[0]["nome"]
-            reg["cap_lat"] = caps_regionais[0]["lat"]
-            reg["cap_lng"] = caps_regionais[0]["lng"]
+                caps_gn = []
+                if (pais_iso, adm1) in sedes_por_codigo_adm1:
+                    for s_nome, s_lat, s_lng, _ in sorted(sedes_por_codigo_adm1[(pais_iso, adm1)], key=lambda x: -x[3]):
+                        adicionar_capital_unica(caps_gn, transliterar_para_portugues(s_nome), s_lat, s_lng)
+                if not caps_gn and poly_idx is not None and poly_idx in sedes_por_poligono:
+                    for s_nome, s_lat, s_lng, _ in sorted(sedes_por_poligono[poly_idx], key=lambda x: -x[3]):
+                        adicionar_capital_unica(caps_gn, transliterar_para_portugues(s_nome), s_lat, s_lng)
 
-        if poly_idx is not None and not eh_reforma_nova:
-            reg["lat"], reg["lng"] = ajustar_ponto_no_poligono(
-                reg["lat"], reg["lng"], poly_idx, geometrias, metadados_poly, caps_regionais
-            )
-            poligonos_trancados.add(poly_idx)
+                if poly_idx is not None:
+                    lat, lng = ajustar_ponto_no_poligono(lat, lng, poly_idx, geometrias, metadados_poly, caps_gn)
+                    poligonos_trancados.add(poly_idx)
 
-        adm1_vistos_norm.add((pais_iso, nm_norm))
-        if nm_local_norm:
-            adm1_vistos_norm.add((pais_iso, nm_local_norm))
-        adm1_coords_por_nome[(pais_iso, nm_norm)].append((reg["lat"], reg["lng"]))
+                adm1_vistos_norm.add((pais_iso, nm_norm))
+                adm1_coords_por_nome[(pais_iso, nm_norm)].append((lat, lng))
+                if adm1:
+                    adm1_pai_valido.add((pais_iso, adm1))
+                cap_p = caps_gn[0] if caps_gn else {}
 
-        # Registra este ADM1 como PAI VÁLIDO para liberar seus filhos de Nível 2 e 3
-        cod_adm1_gn = adm1_codigo_por_nome.get((pais_iso, nm_norm)) or adm1_codigo_por_nome.get((pais_iso, nm_local_norm))
-        if cod_adm1_gn:
-            adm1_pai_valido.add((pais_iso, cod_adm1_gn))
+                registros_adm1_validados.append({
+                    "fonte": "GEONAMES",
+                    "osm_id": f"gn_{gid}",
+                    "iso": pais_iso,
+                    "iso_3166_2": "",
+                    "nome": nome_pt_final,
+                    "nome_local": nome_limpo_en,
+                    "lat": lat,
+                    "lng": lng,
+                    "wikidata": "",
+                    "capitais": caps_gn,
+                    "cap_nome": cap_p.get("nome", ""),
+                    "cap_lat": cap_p.get("lat"),
+                    "cap_lng": cap_p.get("lng"),
+                    "poly_idx": poly_idx,
+                })
 
-        reg["poly_idx"] = None if eh_reforma_nova else poly_idx
-        registros_adm1_validados.append(reg)
+                features.append({
+                    "type": "Feature",
+                    "properties": {
+                        "id": gid,
+                        "nome": nome_pt_final.upper(),
+                        "pais": pais_iso,
+                        "nivel": 1,
+                        "pop": pop,
+                    },
+                    "geometry": {"type": "Point", "coordinates": [lng, lat]},
+                })
 
-        features.append({
-            "type": "Feature",
-            "properties": {
-                "id": f"osm_{reg['osm_id']}",
-                "nome": reg["nome"].upper(),
-                "pais": pais_iso,
-                "nivel": 1,
-                "pop": 50000,
-            },
-            "geometry": {"type": "Point", "coordinates": [reg["lng"], reg["lat"]]},
-        })
-
-    # 3. Complemento Nível 1 (GeoNames -> Wikidata/Wikipedia PT -> Trava Espacial ADM1)
-    candidatos_fallback_adm1 = []
-    pares_para_traduzir = []
-
-    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
-        if fcode != "ADM1" or pais_iso not in vistas_pais:
-            continue
-        c = contagem_admin[pais_iso]
-        eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
-        eh_micro_entidade = eh_territorio_especial or (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
-        if eh_micro_entidade:
-            continue
-
-        nm_norm = normalizar_nome(nome_ascii or nome)
-        if not nm_norm:
-            continue
-
-        poly_idx = localizar_poligono(lat, lng, geometrias, arvore_poly)
-        if poly_idx is not None and poly_idx in poligonos_trancados:
-            if adm1:
-                adm1_pai_valido.add((pais_iso, adm1))
-            continue
-        if (pais_iso, nm_norm) in adm1_vistos_norm:
-            if adm1:
-                adm1_pai_valido.add((pais_iso, adm1))
-            continue
-
-        nome_limpo_en = limpar_prefixo_exibicao(nome_ascii or nome)
-        pares_para_traduzir.append((pais_iso, nome_limpo_en))
-        candidatos_fallback_adm1.append((gid, nome, nome_ascii, lat, lng, pais_iso, adm1, pop, poly_idx, nome_limpo_en))
-
-    traducoes_pt_fallback = traduzir_lote_wikidata_pt(pares_para_traduzir)
-
-    for gid, nome, nome_ascii, lat, lng, pais_iso, adm1, pop, poly_idx, nome_limpo_en in candidatos_fallback_adm1:
-        nm_norm = normalizar_nome(nome_ascii or nome)
-        if poly_idx is not None and poly_idx in poligonos_trancados:
-            if adm1:
-                adm1_pai_valido.add((pais_iso, adm1))
-            continue
-        if (pais_iso, nm_norm) in adm1_vistos_norm:
-            if adm1:
-                adm1_pai_valido.add((pais_iso, adm1))
-            continue
-
-        nome_pt_final = escolher_melhor_nome_pt(
-            wd_pt=traducoes_pt_fallback.get((pais_iso, nome_limpo_en), ""),
-            geonames_nome=nome_limpo_en,
-        )
-
-        caps_gn = []
-        if poly_idx is not None and poly_idx in sedes_por_poligono:
-            for s_nome, s_lat, s_lng, _ in sorted(sedes_por_poligono[poly_idx], key=lambda x: -x[3]):
-                adicionar_capital_unica(caps_gn, transliterar_para_portugues(s_nome), s_lat, s_lng)
-        if not caps_gn and (pais_iso, adm1) in sedes_por_codigo_adm1:
-            for s_nome, s_lat, s_lng, _ in sorted(sedes_por_codigo_adm1[(pais_iso, adm1)], key=lambda x: -x[3]):
-                adicionar_capital_unica(caps_gn, transliterar_para_portugues(s_nome), s_lat, s_lng)
-
-        if poly_idx is not None:
-            lat, lng = ajustar_ponto_no_poligono(lat, lng, poly_idx, geometrias, metadados_poly, caps_gn)
-            poligonos_trancados.add(poly_idx)
-
-        adm1_vistos_norm.add((pais_iso, nm_norm))
-        adm1_coords_por_nome[(pais_iso, nm_norm)].append((lat, lng))
-        if adm1:
-            adm1_pai_valido.add((pais_iso, adm1))
-        cap_principal = caps_gn[0] if caps_gn else {}
-
-        registros_adm1_validados.append({
-            "osm_id": f"gn_{gid}",
-            "iso": pais_iso,
-            "iso_3166_2": "",
-            "nome": nome_pt_final,
-            "nome_local": nome_limpo_en,
-            "lat": lat,
-            "lng": lng,
-            "wikidata": "",
-            "capitais": caps_gn,
-            "cap_nome": cap_principal.get("nome", ""),
-            "cap_lat": cap_principal.get("lat"),
-            "cap_lng": cap_principal.get("lng"),
-            "poly_idx": poly_idx,
-        })
-
-        features.append({
-            "type": "Feature",
-            "properties": {
-                "id": gid,
-                "nome": nome_pt_final.upper(),
-                "pais": pais_iso,
-                "nivel": 1,
-                "pop": pop,
-            },
-            "geometry": {"type": "Point", "coordinates": [lng, lat]},
-        })
-
-    # 4. Nível 2: Exige PAI ADM1 VALIDADO + Trava por Chave Hierárquica (pais, adm1, adm2)
+    # 4. Nível 2 e Nível 3: Validação hierárquica Pai -> Filho + Coerência de densidade
     subdivisoes_n2 = []
     pares_sub_traduzir = []
 
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
         if fcode not in ("ADM2", "ADM3") or pais_iso not in vistas_pais:
             continue
-
-        # Regra rígida de descendência: só entra se o PAI ADM1 estiver validado
         if adm1 and (pais_iso, adm1) not in adm1_pai_valido:
             continue
 
@@ -1137,7 +1105,6 @@ def gerar_geojson():
             nome_limpo = limpar_prefixo_exibicao(nome_ascii or nome)
             subdivisoes_n2.append((gid, nome, nome_ascii, lat, lng, pais_iso, chave_n2, pop, nome_limpo))
 
-    # 5. Nível 3: Exige PAI ADM2 VALIDADO + Trava por Chave Hierárquica (pais, adm1, adm2, adm3)
     subdivisoes_n3 = []
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
         if fcode != "ADM3" or pais_iso not in vistas_pais:
@@ -1146,8 +1113,6 @@ def gerar_geojson():
         modo = estrutura_pais.get(pais_iso, "APENAS_ADM1")
         if not (modo == "USA_ADM2" and c["ADM3"] <= 1500 and contagem_sedes[pais_iso]["PPLA3"] >= 10):
             continue
-
-        # Regra rígida de descendência: só entra se o PAI ADM2 existir e estiver validado
         if adm1 and adm2 and (pais_iso, adm1, adm2) not in adm2_pai_valido:
             continue
 
@@ -1185,18 +1150,18 @@ def gerar_geojson():
                 "geometry": {"type": "Point", "coordinates": [lng, lat]},
             })
 
-    # Exporta também as chaves hierárquicas validadas no cache para sincronização rígida com atualizar_capitais.py
     pacote_cache = {
         "adm1_validados": registros_adm1_validados,
         "paises_validos": sorted(vistas_pais),
         "adm1_pais_validos": [list(k) for k in sorted(adm1_pai_valido)],
         "adm2_pais_validos": [list(k) for k in sorted(adm2_pai_valido)],
+        "fonte_por_pais": fonte_escolhida_por_pais,
     }
     with open(ARQUIVO_CACHE_TRIANGULACAO, "w", encoding="utf-8") as f_cache:
         json.dump(pacote_cache, f_cache, ensure_ascii=False)
 
     print(
-        f"Total final rígido: {len(poligonos_trancados)} polígonos ADM1 trancados | "
+        f"Total final com failover de fonte: {len(poligonos_trancados)} polígonos ADM1 trancados | "
         f"{len(adm1_pai_valido)} pais ADM1 | {len(adm2_pai_valido)} pais ADM2."
     )
 
