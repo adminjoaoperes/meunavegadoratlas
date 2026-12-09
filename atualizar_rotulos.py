@@ -1,5 +1,6 @@
 import io
 import json
+import math
 import re
 import time
 import urllib.parse
@@ -9,7 +10,12 @@ from collections import defaultdict
 
 URL_GEONAMES = "https://download.geonames.org/export/dump/allCountries.zip"
 URL_WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
+OVERPASS_ENDPOINTS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
+ARQUIVO_CACHE_TRIANGULACAO = "_triangulacao_adm1.json"
 
 
 def normalizar_nome(texto):
@@ -31,6 +37,18 @@ def normalizar_nome(texto):
     return re.sub(r"[^a-z0-9]", "", texto.lower())
 
 
+def limpar_prefixo_exibicao(texto):
+    if not texto:
+        return ""
+    limpo = re.sub(
+        r"^(Região|Region|Région|Wilaya|Provincia|Província|Estado|Département|Department|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
+        "",
+        texto,
+        flags=re.IGNORECASE,
+    ).strip()
+    return limpo or texto
+
+
 def baixar_nomes_paises_pt():
     nomes_pt = {}
     query = """
@@ -43,7 +61,7 @@ def baixar_nomes_paises_pt():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/2.2 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/3.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -60,28 +78,82 @@ def baixar_nomes_paises_pt():
     return nomes_pt
 
 
-def consultar_wikidata_rotulos_adm1(lista_isos):
-    resultados = []
-    lista_ordenada = sorted(set(lista_isos))
-    tamanho_lote = 20
+def consultar_overpass_bloco(bbox_str, nome_bloco):
+    """
+    Consulta relações administrativas de 1º nível (admin_level=4) no OpenStreetMap (Overpass API)
+    com 'out center' para obter a geometria central exata e os membros admin_centre/capital.
+    """
+    query = f"""
+    [out:json][timeout:60][bbox:{bbox_str}];
+    relation["boundary"="administrative"]["admin_level"="4"];
+    out center;
+    """
+    payload = urllib.parse.urlencode({"data": query}).encode("utf-8")
 
-    for i in range(0, len(lista_ordenada), tamanho_lote):
-        lote = lista_ordenada[i : i + tamanho_lote]
-        valores_iso = " ".join(f'"{iso}"' for iso in lote)
+    for endpoint in OVERPASS_ENDPOINTS:
+        try:
+            req = urllib.request.Request(
+                endpoint,
+                data=payload,
+                headers={"User-Agent": "AtlasMundialSeculoXXI/3.0"},
+            )
+            with urllib.request.urlopen(req, timeout=75) as resp:
+                dados = json.loads(resp.read().decode("utf-8"))
+            elementos = dados.get("elements", [])
+            print(f"Overpass [{nome_bloco}]: {len(elementos)} relações admin_level=4 obtidas.")
+            return elementos
+        except Exception as e:
+            print(f"Aviso Overpass [{nome_bloco}] em {endpoint}: {e}")
+            time.sleep(2.0)
+    return []
+
+
+def coletar_triangulacao_osm_wikidata():
+    """
+    Varre o globo em 6 macro-faixas geográficas no Overpass API para extrair 100% das divisões
+    admin_level=4 desenhadas pelo MapTiler, enriquecendo com Wikidata por QID direto.
+    """
+    blocos = [
+        ("-36,-20,38,55", "África & Oriente Médio"),
+        ("35,-25,72,65", "Europa"),
+        ("-10,55,78,180", "Ásia & Oceania Norte"),
+        ("-50,110,-5,180", "Oceania Sul"),
+        ("5,-170,75,-50", "América do Norte & Central"),
+        ("-58,-85,15,-32", "América do Sul"),
+    ]
+
+    relacoes_por_id = {}
+    for bbox, titulo in blocos:
+        elems = consultar_overpass_bloco(bbox, titulo)
+        for el in elems:
+            if el.get("type") == "relation" and "id" in el:
+                relacoes_por_id[el["id"]] = el
+        time.sleep(1.5)
+
+    print(f"Total único de relações OSM admin_level=4: {len(relacoes_por_id)}")
+
+    # Coleta QIDs do Wikidata presentes nas relações OSM para buscar nomes PT e capitais oficiais (P36)
+    qids = set()
+    for el in relacoes_por_id.values():
+        wd = el.get("tags", {}).get("wikidata", "").strip()
+        if re.match(r"^Q\d+$", wd):
+            qids.add(wd)
+
+    wd_info = {}
+    lista_qids = sorted(qids)
+    tamanho_lote = 180
+    for i in range(0, len(lista_qids), tamanho_lote):
+        lote = lista_qids[i : i + tamanho_lote]
+        valores_q = " ".join(f"wd:{q}" for q in lote)
         query = f"""
-        SELECT DISTINCT ?iso ?admin ?adminLabel ?adminCoord ?capCoord WHERE {{
-          VALUES ?iso {{ {valores_iso} }}
-          ?country wdt:P297 ?iso .
-          {{
-            ?country wdt:P150 ?admin .
-          }} UNION {{
-            ?admin wdt:P17 ?country .
-            ?admin wdt:P31 wd:Q10864048 .
-          }}
-          FILTER NOT EXISTS {{ ?admin wdt:P576 ?dissolved . }}
-          OPTIONAL {{ ?admin wdt:P625 ?adminCoord . }}
+        SELECT DISTINCT ?item ?itemLabel ?iso ?capLabel ?capCoord WHERE {{
+          VALUES ?item {{ {valores_q} }}
           OPTIONAL {{
-            ?admin wdt:P36 ?cap .
+            ?item wdt:P17 ?country .
+            ?country wdt:P297 ?iso .
+          }}
+          OPTIONAL {{
+            ?item wdt:P36 ?cap .
             ?cap wdt:P625 ?capCoord .
           }}
           SERVICE wikibase:label {{ bd:serviceParam wikibase:language "pt,en,fr,es". }}
@@ -91,7 +163,7 @@ def consultar_wikidata_rotulos_adm1(lista_isos):
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/2.2 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/3.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -99,30 +171,98 @@ def consultar_wikidata_rotulos_adm1(lista_isos):
             with urllib.request.urlopen(req, timeout=45) as resp:
                 dados = json.loads(resp.read().decode("utf-8"))
             for b in dados.get("results", {}).get("bindings", []):
+                item_uri = b.get("item", {}).get("value", "")
+                qid = item_uri.rsplit("/", 1)[-1] if item_uri else ""
+                lbl = b.get("itemLabel", {}).get("value", "")
                 iso = b.get("iso", {}).get("value", "").upper()
-                admin_uri = b.get("admin", {}).get("value", "")
-                admin_qid = admin_uri.rsplit("/", 1)[-1] if admin_uri else ""
-                admin_lbl = b.get("adminLabel", {}).get("value", "")
-                coord_raw = b.get("adminCoord", {}).get("value", "") or b.get("capCoord", {}).get("value", "")
+                cap_lbl = b.get("capLabel", {}).get("value", "")
+                cap_coord = b.get("capCoord", {}).get("value", "")
 
-                m = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", coord_raw)
-                if iso and admin_qid and admin_lbl and not admin_lbl.startswith("Q") and m:
-                    lng = round(float(m.group(1)), 5)
-                    lat = round(float(m.group(2)), 5)
-                    resultados.append((iso, admin_qid, admin_lbl, lat, lng))
+                cap_lat, cap_lng = None, None
+                m = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", cap_coord)
+                if m and cap_lbl and not cap_lbl.startswith("Q"):
+                    cap_lng = round(float(m.group(1)), 5)
+                    cap_lat = round(float(m.group(2)), 5)
+
+                if qid:
+                    atual = wd_info.get(qid, {})
+                    wd_info[qid] = {
+                        "label_pt": lbl if (lbl and not lbl.startswith("Q")) else atual.get("label_pt", ""),
+                        "iso": iso or atual.get("iso", ""),
+                        "cap_nome": cap_lbl if cap_lat is not None else atual.get("cap_nome", ""),
+                        "cap_lat": cap_lat if cap_lat is not None else atual.get("cap_lat"),
+                        "cap_lng": cap_lng if cap_lng is not None else atual.get("cap_lng"),
+                    }
         except Exception as e:
-            print(f"Aviso lote rótulos Wikidata {i // tamanho_lote + 1}: {e}")
-        time.sleep(0.3)
+            print(f"Aviso lote QIDs Wikidata {i // tamanho_lote + 1}: {e}")
+        time.sleep(0.25)
 
-    return resultados
+    registros_triangulados = []
+    for osm_id, el in relacoes_por_id.items():
+        tags = el.get("tags", {})
+        center = el.get("center", {})
+        if "lat" not in center or "lon" not in center:
+            continue
+
+        # Ignora subdivisões puramente marítimas ou históricas
+        if tags.get("maritime") == "yes" or tags.get("boundary") != "administrative":
+            continue
+
+        wd_qid = tags.get("wikidata", "").strip()
+        info_wd = wd_info.get(wd_qid, {})
+
+        iso = (
+            tags.get("ISO3166-1:alpha2")
+            or tags.get("ISO3166-2", "")[:2]
+            or info_wd.get("iso", "")
+        ).upper()
+        if not re.match(r"^[A-Z]{2}$", iso):
+            continue
+
+        nome_bruto = (
+            info_wd.get("label_pt")
+            or tags.get("name:pt")
+            or tags.get("name")
+            or tags.get("int_name")
+            or ""
+        )
+        if not nome_bruto:
+            continue
+
+        # Extrai eventual membro admin_centre ou capital diretamente da relação OSM
+        osm_cap_id = None
+        for m in el.get("members", []):
+            if m.get("role") in ("admin_centre", "capital") and m.get("type") == "node":
+                osm_cap_id = m.get("ref")
+                break
+
+        registros_triangulados.append({
+            "osm_id": osm_id,
+            "iso": iso,
+            "nome": limpar_prefixo_exibicao(nome_bruto),
+            "lat": round(float(center["lat"]), 5),
+            "lng": round(float(center["lon"]), 5),
+            "wikidata": wd_qid,
+            "osm_cap_node": osm_cap_id,
+            "cap_nome": info_wd.get("cap_nome", ""),
+            "cap_lat": info_wd.get("cap_lat"),
+            "cap_lng": info_wd.get("cap_lng"),
+        })
+
+    return registros_triangulados
 
 
 def gerar_geojson():
     nomes_paises_pt = baixar_nomes_paises_pt()
+    registros_osm = coletar_triangulacao_osm_wikidata()
+
+    with open(ARQUIVO_CACHE_TRIANGULACAO, "w", encoding="utf-8") as f_cache:
+        json.dump(registros_osm, f_cache, ensure_ascii=False)
+    print(f"Cache de triangulação salvo com {len(registros_osm)} divisões de Nível 1.")
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/2.2"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/3.0"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -220,45 +360,35 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 2. Espinha Dorsal Wikidata para Rótulos de Nível 1
-    paises_soberanos = [
-        iso for iso, c in contagem_admin.items()
-        if (c["PCLI"] + c["PCLIX"]) > 0 and not (c["ADM2"] == 0 and pop_pais[iso] < 250000)
-    ]
-    wd_rotulos = consultar_wikidata_rotulos_adm1(paises_soberanos)
-    wd_unicos = {}
-    for iso, admin_qid, admin_lbl, lat, lng in wd_rotulos:
-        if (iso, admin_qid) not in wd_unicos:
-            wd_unicos[(iso, admin_qid)] = (admin_lbl, lat, lng)
+    # 2. Rótulos de Nível 1 triangulados (OSM Overpass + Wikidata)
+    paises_cobertos_osm = set()
+    for reg in registros_osm:
+        pais_iso = reg["iso"]
+        c = contagem_admin[pais_iso]
+        eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
+        eh_micro_entidade = eh_territorio_especial or (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
+        if eh_micro_entidade:
+            continue
 
-    paises_cobertos_wd = set()
-    for (pais_iso, admin_qid), (admin_lbl, lat, lng) in wd_unicos.items():
-        nome_limpo = re.sub(
-            r"^(Região|Region|Région|Wilaya|Provincia|Província|Estado|Département|Department|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
-            "",
-            admin_lbl,
-            flags=re.IGNORECASE,
-        ).strip() or admin_lbl
-
-        nm_norm = normalizar_nome(nome_limpo)
+        nm_norm = normalizar_nome(reg["nome"])
         if not nm_norm or (pais_iso, nm_norm) in adm1_vistos_norm:
             continue
 
         adm1_vistos_norm.add((pais_iso, nm_norm))
-        paises_cobertos_wd.add(pais_iso)
+        paises_cobertos_osm.add(pais_iso)
         features.append({
             "type": "Feature",
             "properties": {
-                "id": f"wd_{pais_iso}_{admin_qid}",
-                "nome": nome_limpo.upper(),
+                "id": f"osm_{reg['osm_id']}",
+                "nome": reg["nome"].upper(),
                 "pais": pais_iso,
                 "nivel": 1,
                 "pop": 50000,
             },
-            "geometry": {"type": "Point", "coordinates": [lng, lat]},
+            "geometry": {"type": "Point", "coordinates": [reg["lng"], reg["lat"]]},
         })
 
-    # 3. Complemento GeoNames para ADM1 (países sem Wikidata) + ADM2 e ADM3 globais
+    # 3. Complemento GeoNames para ADM1 (países sem retorno OSM) + ADM2 e ADM3 globais
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
         if fcode in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
             continue
@@ -272,7 +402,7 @@ def gerar_geojson():
             continue
 
         if fcode == "ADM1":
-            if pais_iso in paises_cobertos_wd:
+            if pais_iso in paises_cobertos_osm:
                 continue
             nm_norm = normalizar_nome(nome_ascii or nome)
             if not nm_norm or (pais_iso, nm_norm) in adm1_vistos_norm:
@@ -323,7 +453,7 @@ def gerar_geojson():
     with open(ARQUIVO_SAIDA, "w", encoding="utf-8") as out:
         json.dump(geojson, out, ensure_ascii=False, separators=(",", ":"))
 
-    print(f"Concluído: {len(features)} rótulos sincronizados salvos em {ARQUIVO_SAIDA}.")
+    print(f"Concluído: {len(features)} rótulos triangulados salvos em {ARQUIVO_SAIDA}.")
 
 
 if __name__ == "__main__":
