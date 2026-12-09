@@ -3,6 +3,7 @@ import json
 import math
 import os
 import re
+import unicodedata
 import urllib.request
 import zipfile
 from collections import defaultdict
@@ -15,20 +16,23 @@ ARQUIVO_SAIDA = "capitais.geojson"
 def normalizar_nome(texto):
     if not texto:
         return ""
+    texto = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
     texto = re.sub(r"\s*\([^)]*\)", "", texto)
     texto = re.sub(
-        r"^(Wilaya|Provincia|Província|Estado|Región|Region|Prefecture|Oblast|Distrito|Département|Department|Cercle|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
+        r"^(Wilaya|Provincia|Estado|Region|Prefecture|Oblast|Distrito|Departement|Department|Cercle|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
         "",
         texto,
         flags=re.IGNORECASE,
     )
     texto = re.sub(
-        r"\s+(Province|Província|Provincia|State|Estado|Region|Região|Región|Prefecture|Oblast|District|Distrito|Department|Departamento|Département|Governorate|ili|Büyükşehir Belediyesi)$",
+        r"\s+(Province|Provincia|State|Estado|Region|Prefecture|Oblast|District|Distrito|Department|Departamento|Departement|Governorate|ili|Buyuksehir Belediyesi)$",
         "",
         texto,
         flags=re.IGNORECASE,
     )
-    return re.sub(r"[^a-z0-9]", "", texto.lower())
+    limpo = re.sub(r"[^a-z0-9]", "", texto.lower())
+    # Equivalência fonética c/k (ex: M'banza Congo <-> Mbanza-Kongo)
+    return limpo.replace("k", "c")
 
 
 def distancia_km(lat1, lon1, lat2, lon2):
@@ -40,7 +44,7 @@ def distancia_km(lat1, lon1, lat2, lon2):
     return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=5.0):
+def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=15.0):
     for f in features:
         if f["properties"]["pais"] == pais_iso and f["properties"]["nivel"] == nivel:
             flon, flat = f["geometry"]["coordinates"]
@@ -49,10 +53,11 @@ def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=5.0):
     return False
 
 
-def ancorar_em_cidade_real(pais_iso, nome_busca, lat, lng, cidades_por_pais):
+def ancorar_em_cidade_real(pais_iso, nome_busca, lat, lng, cidades_por_pais, exigir_sede=False):
     """
-    Ancora a capital em uma cidade habitada real (feature_class P) do GeoNames,
-    priorizando sedes oficiais (PPLC/PPLA/PPLA2) sobre localidades menores.
+    Ancora a capital em uma cidade habitada real (feature_class P) do GeoNames.
+    Quando exigir_sede=True, considera apenas sedes administrativas (PPLC/PPLA/PPLA2/PPLA3)
+    para jamais cair em vilarejos aleatórios perto do centroide de um estado.
     """
     candidatas = cidades_por_pais.get(pais_iso, [])
     if not candidatas:
@@ -63,11 +68,14 @@ def ancorar_em_cidade_real(pais_iso, nome_busca, lat, lng, cidades_por_pais):
     melhor_score_homonima = None
 
     prioridade_sede = {"PPLC": 0, "PPLA": 1, "PPLA2": 2, "PPLA3": 3, "PPLA4": 4, "PPL": 5}
+    sedes_validas = ("PPLC", "PPLA", "PPLA2", "PPLA3")
 
     for c in candidatas:
+        if exigir_sede and c[5] not in sedes_validas:
+            continue
         if nm_alvo and (normalizar_nome(c[1]) == nm_alvo or normalizar_nome(c[2]) == nm_alvo):
             dist = distancia_km(lat, lng, c[3], c[4]) if (lat is not None and lng is not None) else 0.0
-            if lat is not None and lng is not None and dist >= 180.0:
+            if lat is not None and lng is not None and dist >= 220.0:
                 continue
             score = (prioridade_sede.get(c[5], 9), -c[10], dist)
             if melhor_score_homonima is None or score < melhor_score_homonima:
@@ -79,8 +87,10 @@ def ancorar_em_cidade_real(pais_iso, nome_busca, lat, lng, cidades_por_pais):
 
     if lat is not None and lng is not None:
         melhor_proxima = None
-        melhor_dist_prox = 35.0
+        melhor_dist_prox = 30.0
         for c in candidatas:
+            if exigir_sede and c[5] not in sedes_validas:
+                continue
             d = distancia_km(lat, lng, c[3], c[4])
             if d < melhor_dist_prox:
                 melhor_dist_prox = d
@@ -88,6 +98,9 @@ def ancorar_em_cidade_real(pais_iso, nome_busca, lat, lng, cidades_por_pais):
 
         if melhor_proxima:
             return melhor_proxima[1], melhor_proxima[3], melhor_proxima[4], melhor_proxima[0], melhor_proxima[10]
+
+    if exigir_sede:
+        return None, None, None, None, 0
 
     return nome_busca, lat, lng, None, 10000
 
@@ -103,7 +116,7 @@ def gerar_geojson():
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/3.1"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/3.2"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -200,7 +213,7 @@ def gerar_geojson():
     vistas_divisao = set()
     adm1_com_capital = set()
     adm1_nome_com_capital = set()
-    capitais_nivel1_vistas = set()  # (pais_iso, nome_capital_normalizado) para evitar duplicata como Konya
+    capitais_nivel1_vistas = set()
 
     # 1. Capitais Nacionais (Nível 0) e de Territórios Especiais (Nível 4)
     pplc_por_pais = {}
@@ -237,8 +250,6 @@ def gerar_geojson():
             })
 
     # 2. Capitais de Nível 1 trianguladas (OSM Overpass + Wikidata + ancoragem em cidade GeoNames)
-    paises_cobertos_osm = set()
-    # Prioriza registros que já têm cap_nome definido no Wikidata antes dos sem cap_nome
     registros_ordenados = sorted(
         registros_osm,
         key=lambda r: (0 if r.get("cap_lat") is not None else 1, r.get("osm_id", 0)),
@@ -252,37 +263,35 @@ def gerar_geojson():
         if eh_micro_entidade:
             continue
 
-        paises_cobertos_osm.add(pais_iso)
         nm_admin_norm = normalizar_nome(reg["nome"])
         if not nm_admin_norm or (pais_iso, nm_admin_norm) in adm1_nome_com_capital:
             continue
 
         if reg.get("cap_lat") is not None and reg.get("cap_nome"):
             nome_final, lat_final, lng_final, gid_cidade, pop_final = ancorar_em_cidade_real(
-                pais_iso, reg["cap_nome"], reg["cap_lat"], reg["cap_lng"], cidades_por_pais
+                pais_iso, reg["cap_nome"], reg["cap_lat"], reg["cap_lng"], cidades_por_pais, exigir_sede=False
             )
         else:
+            # Só ancora sem P36 se existir uma sede administrativa real homônima no GeoNames (nunca vilarejo genérico!)
             nome_final, lat_final, lng_final, gid_cidade, pop_final = ancorar_em_cidade_real(
-                pais_iso, reg["nome"], reg["lat"], reg["lng"], cidades_por_pais
+                pais_iso, reg["nome"], reg["lat"], reg["lng"], cidades_por_pais, exigir_sede=True
             )
 
         if lat_final is None or lng_final is None:
             continue
 
-        # Ignora se a capital regional for a própria capital nacional (< 3 km)
         if pais_iso in pplc_por_pais:
             _, _, nat_lat, nat_lng = pplc_por_pais[pais_iso]
             if distancia_km(lat_final, lng_final, nat_lat, nat_lng) < 3.0:
                 adm1_nome_com_capital.add((pais_iso, nm_admin_norm))
                 continue
 
-        # Evita duplicar a mesma cidade/capital (ex: Konya província vs Konya município metropolitano)
         nm_cap_norm = normalizar_nome(nome_final)
         if (gid_cidade and gid_cidade in vistas_gid) or (nm_cap_norm and (pais_iso, nm_cap_norm) in capitais_nivel1_vistas):
             adm1_nome_com_capital.add((pais_iso, nm_admin_norm))
             continue
 
-        if existe_capital_proxima(features, pais_iso, lat_final, lng_final, 1, 5.0):
+        if existe_capital_proxima(features, pais_iso, lat_final, lng_final, 1, 12.0):
             adm1_nome_com_capital.add((pais_iso, nm_admin_norm))
             continue
 
@@ -305,7 +314,7 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng_final, lat_final]},
         })
 
-    # 3. Complemento GeoNames para Nível 1 (APENAS países sem cobertura OSM) + Nível 2 e Nível 3 globais
+    # 3. Complemento GeoNames para PPLA ainda faltantes (ex: M'banza Congo / Zaire) + Nível 2 e Nível 3
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades:
         if gid in vistas_gid:
             continue
@@ -316,9 +325,7 @@ def gerar_geojson():
         eh_micro_entidade = eh_territorio_especial or (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
 
         if fcode == "PPLA":
-            # Não injeta PPLA antiga/fantasma do GeoNames (ex: antigo centroide de Ícolo e Bengo)
-            # se o país já foi triangulado pelo OpenStreetMap + Wikidata!
-            if eh_micro_entidade or pais_iso in paises_cobertos_osm:
+            if eh_micro_entidade:
                 continue
             if pais_iso in pplc_por_pais and pplc_por_pais[pais_iso][1] == adm1:
                 continue
@@ -331,7 +338,8 @@ def gerar_geojson():
                 or (nm_cap_norm and (pais_iso, nm_cap_norm) in capitais_nivel1_vistas)
             ):
                 continue
-            if existe_capital_proxima(features, pais_iso, lat, lng, 1, 5.0):
+            # Bloqueia PPLA se já houver qualquer capital de Nível 1 a menos de 45 km (evita duplicar Uíge ou Ícolo e Bengo)
+            if existe_capital_proxima(features, pais_iso, lat, lng, 1, 45.0):
                 continue
 
             nivel, tipo = 1, "Capital de Estado / Província / Região de nível 1"
