@@ -79,7 +79,7 @@ def baixar_nomes_paises_pt():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/4.4 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/4.5 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -114,7 +114,7 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
             req = urllib.request.Request(
                 endpoint,
                 data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/4.4"},
+                headers={"User-Agent": "AtlasMundialSeculoXXI/4.5"},
             )
             with urllib.request.urlopen(req, timeout=75) as resp:
                 texto = resp.read().decode("utf-8").strip()
@@ -197,7 +197,7 @@ def coletar_triangulacao_osm_wikidata():
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/4.4 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/4.5 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -243,9 +243,10 @@ def coletar_triangulacao_osm_wikidata():
         wd_qid = tags.get("wikidata", "").strip()
         info_wd = wd_info.get(wd_qid, {})
 
+        iso_3166_2 = tags.get("ISO3166-2", "").strip().upper()
         iso = (
             tags.get("ISO3166-1:alpha2")
-            or tags.get("ISO3166-2", "")[:2]
+            or iso_3166_2[:2]
             or info_wd.get("iso", "")
         ).upper()
         if not re.match(r"^[A-Z]{2}$", iso):
@@ -282,7 +283,9 @@ def coletar_triangulacao_osm_wikidata():
         registros_triangulados.append({
             "osm_id": osm_id,
             "iso": iso,
+            "iso_3166_2": iso_3166_2,
             "nome": limpar_prefixo_exibicao(nome_bruto),
+            "nome_local": limpar_prefixo_exibicao(tags.get("name", "") or nome_bruto),
             "lat": round(float(center["lat"]), 5),
             "lng": round(float(center["lon"]), 5),
             "wikidata": wd_qid,
@@ -300,7 +303,7 @@ def gerar_geojson():
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.4"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.5"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -414,10 +417,19 @@ def gerar_geojson():
                 if n_cand:
                     adm1_oficiais_geonames[pais_iso].add(n_cand)
 
-    # 2. Rótulos triangulados (OSM Overpass + Wikidata) validados contra hierarquia ADM1
+    # Conta quantas relações OSM existem por país para detectar inflação (como no Paraguai)
+    qtd_osm_por_pais = defaultdict(int)
+    for reg in registros_osm:
+        qtd_osm_por_pais[reg["iso"]] += 1
+
+    # 2. Rótulos triangulados (OSM Overpass + Wikidata) validados sem perder traduções (Kasaï/Tanganyika/Kwilu)
     registros_ordenados = sorted(
         registros_osm,
-        key=lambda r: (0 if r.get("cap_lat") is not None else 1, r.get("osm_id", 0)),
+        key=lambda r: (
+            0 if r.get("iso_3166_2") else 1,
+            0 if r.get("cap_lat") is not None else 1,
+            r.get("osm_id", 0),
+        ),
     )
     paises_cobertos_osm = set()
     registros_adm1_validados = []
@@ -431,18 +443,22 @@ def gerar_geojson():
             continue
 
         nm_norm = normalizar_nome(reg["nome"])
+        nm_local_norm = normalizar_nome(reg.get("nome_local", ""))
         cap_norm = normalizar_nome(reg.get("cap_nome", ""))
         if not nm_norm:
             continue
 
-        # Validação cruzada dupla: aceita como Nível 1 se o nome bater com ADM1 oficial OU se a capital for PPLA/PPLC oficial
+        # Só aplica filtro de rebaixamento para Nível 2 em países onde o OSM inflou admin_level=4
+        # muito acima da contagem oficial ADM1 do GeoNames (ex: Paraguai: >100 relações vs 18 ADM1)
         oficiais_pais = adm1_oficiais_geonames.get(pais_iso, set())
         sedes_pais = sedes_adm1_geonames.get(pais_iso, set())
+        pais_inflado_no_osm = len(oficiais_pais) >= 4 and qtd_osm_por_pais[pais_iso] > (len(oficiais_pais) * 1.6)
+
         eh_nivel_1_real = True
-        if len(oficiais_pais) >= 4:
-            bate_nome = nm_norm in oficiais_pais
+        if pais_inflado_no_osm and not reg.get("iso_3166_2"):
+            bate_nome = (nm_norm in oficiais_pais) or (nm_local_norm in oficiais_pais)
             bate_capital = bool(cap_norm and cap_norm in sedes_pais)
-            if not bate_nome and not bate_capital and pais_iso not in ("AO", "DZ", "ML"):
+            if not bate_nome and not bate_capital:
                 eh_nivel_1_real = False
 
         if not eh_nivel_1_real:
@@ -464,6 +480,8 @@ def gerar_geojson():
             continue
 
         adm1_vistos_norm.add((pais_iso, nm_norm))
+        if nm_local_norm:
+            adm1_vistos_norm.add((pais_iso, nm_local_norm))
         adm1_coords_por_nome[(pais_iso, nm_norm)].append((reg["lat"], reg["lng"]))
         paises_cobertos_osm.add(pais_iso)
         registros_adm1_validados.append(reg)
