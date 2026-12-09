@@ -35,11 +35,16 @@ def distancia_km(lat1, lon1, lat2, lon2):
 def baixar_capitais_nacionais_wikidata():
     capitais_wd = []
     query = """
-    SELECT DISTINCT ?iso ?capLabel ?capCoord WHERE {
+    SELECT DISTINCT ?iso ?capLabel ?capWikiPt ?capCoord WHERE {
       ?country wdt:P297 ?iso .
       ?country wdt:P36 ?cap .
       ?cap wdt:P625 ?capCoord .
       FILTER NOT EXISTS { ?country wdt:P31 wd:Q3024240 }
+      OPTIONAL {
+        ?sitelink schema:about ?cap ;
+                  schema:isPartOf <https://pt.wikipedia.org/> ;
+                  schema:name ?capWikiPt .
+      }
       SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,pt-br,en,es,fr". }
     }
     """
@@ -47,7 +52,7 @@ def baixar_capitais_nacionais_wikidata():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/7.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/8.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -57,12 +62,16 @@ def baixar_capitais_nacionais_wikidata():
         for b in dados.get("results", {}).get("bindings", []):
             iso = b.get("iso", {}).get("value", "").upper()
             cap_lbl = b.get("capLabel", {}).get("value", "")
+            cap_wiki_pt = b.get("capWikiPt", {}).get("value", "")
+            if cap_wiki_pt:
+                cap_wiki_pt = re.sub(r"\s*\([^)]*\)", "", cap_wiki_pt).strip()
             cap_coord = b.get("capCoord", {}).get("value", "")
             m = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", cap_coord)
-            if iso and cap_lbl and not cap_lbl.startswith("Q") and m:
+            melhor_nome = cap_wiki_pt or (cap_lbl if (cap_lbl and not cap_lbl.startswith("Q")) else "")
+            if iso and melhor_nome and m:
                 capitais_wd.append({
                     "iso": iso,
-                    "nome": cap_lbl,
+                    "nome": melhor_nome,
                     "lng": round(float(m.group(1)), 5),
                     "lat": round(float(m.group(2)), 5),
                 })
@@ -76,14 +85,29 @@ def gerar_geojson():
     capitais_wd_nacionais = baixar_capitais_nacionais_wikidata()
 
     registros_osm = []
+    paises_validos = set()
+    adm1_pais_validos = set()
+    adm2_pais_validos = set()
+
     if os.path.exists(ARQUIVO_CACHE_TRIANGULACAO):
         with open(ARQUIVO_CACHE_TRIANGULACAO, "r", encoding="utf-8") as f_cache:
-            registros_osm = json.load(f_cache)
-    print(f"Carregadas {len(registros_osm)} divisões trancadas por polígono.")
+            pacote = json.load(f_cache)
+            if isinstance(pacote, dict):
+                registros_osm = pacote.get("adm1_validados", [])
+                paises_validos = set(pacote.get("paises_validos", []))
+                adm1_pais_validos = {tuple(x) for x in pacote.get("adm1_pais_validos", [])}
+                adm2_pais_validos = {tuple(x) for x in pacote.get("adm2_pais_validos", [])}
+            else:
+                registros_osm = pacote
+
+    print(
+        f"Sincronização rígida carregada: {len(registros_osm)} ADM1 | "
+        f"{len(adm1_pais_validos)} pais ADM1 | {len(adm2_pais_validos)} pais ADM2."
+    )
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/7.0"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/8.0"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -123,7 +147,6 @@ def gerar_geojson():
                 lng_p = round(float(colunas[5]), 5)
                 pop_p = int(colunas[14] or 0)
 
-                # Indexa localidades urbanas/cidades conhecidas para evitar redundância visual com Nível 3
                 if feature_code in ("PPL", "PPLA4", "PPLX") and pop_p >= 1000:
                     cidades_urbanas_por_pais[pais_iso].append((normalizar_nome(colunas[2] or colunas[1]), lat_p, lng_p))
 
@@ -170,27 +193,7 @@ def gerar_geojson():
             return True
         return any(distancia_km(lat, lng, plat, plng) < raio_km for plat, plng in lista_coords)
 
-    # 1A. Capitais Nacionais via GeoNames (PPLC)
-    sedes_nacionais_gn.sort(key=lambda x: -x[7])
-    for gid, nome, nome_ascii, lat, lng, pais_iso, adm1, pop in sedes_nacionais_gn:
-        if ja_existe_capital(pais_iso, nome_ascii or nome, lat, lng, nacionais_por_pais[pais_iso], 10.0):
-            continue
-        nacionais_por_pais[pais_iso].append((lat, lng))
-        nomes_capitais_por_pais[pais_iso].add(normalizar_nome(nome_ascii or nome))
-        features.append({
-            "type": "Feature",
-            "properties": {
-                "id": gid,
-                "nome": nome,
-                "pais": pais_iso,
-                "nivel": 0,
-                "capital": 1,
-                "pop": max(pop, 500000),
-            },
-            "geometry": {"type": "Point", "coordinates": [lng, lat]},
-        })
-
-    # 1B. Completa TODAS as capitais nacionais faltantes ou múltiplas via Wikidata (P36)
+    # 1A. Capitais Nacionais via Wikidata/Wikipédia PT (prioriza nome em português)
     for idx_w, cap_w in enumerate(capitais_wd_nacionais):
         pais_iso = cap_w["iso"]
         lat, lng = cap_w["lat"], cap_w["lng"]
@@ -211,7 +214,27 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 2. Capitais de Nível 1 trianguladas (sem duplicar Kenge ou sedes de múltiplas fontes)
+    # 1B. Complemento GeoNames (PPLC) para países sem capital no Wikidata
+    sedes_nacionais_gn.sort(key=lambda x: -x[7])
+    for gid, nome, nome_ascii, lat, lng, pais_iso, adm1, pop in sedes_nacionais_gn:
+        if ja_existe_capital(pais_iso, nome_ascii or nome, lat, lng, nacionais_por_pais[pais_iso], 10.0):
+            continue
+        nacionais_por_pais[pais_iso].append((lat, lng))
+        nomes_capitais_por_pais[pais_iso].add(normalizar_nome(nome_ascii or nome))
+        features.append({
+            "type": "Feature",
+            "properties": {
+                "id": gid,
+                "nome": nome,
+                "pais": pais_iso,
+                "nivel": 0,
+                "capital": 1,
+                "pop": max(pop, 500000),
+            },
+            "geometry": {"type": "Point", "coordinates": [lng, lat]},
+        })
+
+    # 2. Capitais de Nível 1 trianguladas (múltiplas capitais por região + nome PT eleito)
     registros_ordenados = sorted(
         registros_osm,
         key=lambda r: (-len(r.get("capitais", [])), str(r.get("osm_id", ""))),
@@ -263,7 +286,7 @@ def gerar_geojson():
         if poly_idx is not None:
             poligonos_com_capital.add(poly_idx)
 
-    # 3. Complemento GARANTIDO GeoNames PPLA para sedes estaduais faltantes
+    # 3. Complemento GeoNames PPLA para capitais de Nível 1 faltantes
     sedes_estaduais_gn.sort(key=lambda x: -x[7])
     for gid, nome, nome_ascii, lat, lng, pais_iso, adm1, pop in sedes_estaduais_gn:
         if ja_existe_capital(pais_iso, nome_ascii or nome, lat, lng, nacionais_por_pais[pais_iso], 12.0):
@@ -286,12 +309,15 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 4. Capitais de Nível 2 (PPLA2 / PPLA3 em países PULA_ADM2_USA_ADM3) — sem corte de população (garante Putre/Chile)
+    # 4. Capitais de Nível 2 — Exige PAI ADM1 VALIDADO + Trava Hierárquica (garante Putre/Chile)
     sedes_locais_gn.sort(key=lambda x: -x[10])
     nivel2_por_pais = defaultdict(list)
     chaves_n2_trancadas = set()
 
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in sedes_locais_gn:
+        if adm1_pais_validos and adm1 and (pais_iso, adm1) not in adm1_pais_validos:
+            continue
+
         modo = estrutura_pais.get(pais_iso, "APENAS_ADM1")
         eh_nivel_2 = (fcode == "PPLA2" and modo != "PULA_ADM2_USA_ADM3") or (
             fcode == "PPLA3" and modo == "PULA_ADM2_USA_ADM3"
@@ -324,19 +350,21 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 5. Capitais de Nível 3 (PPLA3): suprimidas sempre que coincidirem com núcleo urbano / cidade já exibida no basemap
+    # 5. Capitais de Nível 3 — Exige PAI ADM2 VALIDADO + Suprime quando coincidir com cidade
     nivel3_por_pais = defaultdict(list)
     chaves_n3_trancadas = set()
 
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in sedes_locais_gn:
         if fcode != "PPLA3":
             continue
+        if adm2_pais_validos and adm1 and adm2 and (pais_iso, adm1, adm2) not in adm2_pais_validos:
+            continue
+
         c = contagem_admin[pais_iso]
         modo = estrutura_pais.get(pais_iso, "APENAS_ADM1")
         if not (modo == "USA_ADM2" and c["ADM3"] <= 1500 and contagem_sedes[pais_iso]["PPLA3"] >= 10):
             continue
 
-        # Regra rígida: se o Nível 3 coincidir com nível de cidade (núcleo urbano/cidade homônima), não aparece
         nm_n3 = normalizar_nome(nome_ascii or nome)
         coincide_com_cidade = pop >= 2000 or any(
             (nm_c == nm_n3 and distancia_km(lat, lng, clat, clng) < 10.0)
