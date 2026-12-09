@@ -22,8 +22,8 @@ jobs:
 
       - name: Gerar capitais e rótulos administrativos atualizados
         run: |
-          python atualizar_capitais.py
           python atualizar_rotulos.py
+          python atualizar_capitais.py
 
       - name: Publicar atualização se houver mudanças geográficas
         run: |
