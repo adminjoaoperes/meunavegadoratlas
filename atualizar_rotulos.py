@@ -824,7 +824,7 @@ def gerar_geojson():
 
         if eh_pais_de_divisions and n3 >= 10:
             estrutura_pais[pais_iso] = "PULA_ADM2_USA_ADM3"
-        elif 2 <= n2 <= 4000 and (n3 >= 30 or n4 >= 30):
+        elif 2 <= n2 <= 4000 and (n3 >= 30 or n4 >= 30 or (n2 >= 10 and contagem_sedes[pais_iso]["PPLA2"] >= 10)):
             estrutura_pais[pais_iso] = "USA_ADM2"
         else:
             estrutura_pais[pais_iso] = "APENAS_ADM1"
@@ -968,9 +968,9 @@ def gerar_geojson():
                     adm1_vistos_norm.add((pais_iso, nm_local_norm))
                 adm1_coords_por_nome[(pais_iso, nm_norm)].append((reg["lat"], reg["lng"]))
 
-                cod_adm1_gn = adm1_codigo_por_nome.get((pais_iso, nm_norm)) or adm1_codigo_por_nome.get((pais_iso, nm_local_norm))
-                if cod_adm1_gn:
-                    adm1_pai_valido.add((pais_iso, cod_adm1_gn))
+                for _, _, _, _, _, adm1_g, _ in gn_adm1_por_pais[pais_iso]:
+                    if adm1_g:
+                        adm1_pai_valido.add((pais_iso, adm1_g))
 
                 reg["poly_idx"] = None if eh_reforma_nova else poly_idx
                 registros_adm1_validados.append(reg)
