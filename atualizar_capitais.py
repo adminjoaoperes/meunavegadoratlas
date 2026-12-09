@@ -52,7 +52,7 @@ def baixar_capitais_nacionais_wikidata():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/8.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/9.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -77,15 +77,13 @@ def baixar_capitais_nacionais_wikidata():
                 })
     except Exception as e:
         print(f"Aviso capitais nacionais Wikidata: {e}")
-    print(f"Wikidata: {len(capitais_wd)} registros de capitais nacionais carregados.")
     return capitais_wd
 
 
 def gerar_geojson():
     capitais_wd_nacionais = baixar_capitais_nacionais_wikidata()
 
-    registros_osm = []
-    paises_validos = set()
+    registros_adm1 = []
     adm1_pais_validos = set()
     adm2_pais_validos = set()
 
@@ -93,21 +91,15 @@ def gerar_geojson():
         with open(ARQUIVO_CACHE_TRIANGULACAO, "r", encoding="utf-8") as f_cache:
             pacote = json.load(f_cache)
             if isinstance(pacote, dict):
-                registros_osm = pacote.get("adm1_validados", [])
-                paises_validos = set(pacote.get("paises_validos", []))
+                registros_adm1 = pacote.get("adm1_validados", [])
                 adm1_pais_validos = {tuple(x) for x in pacote.get("adm1_pais_validos", [])}
                 adm2_pais_validos = {tuple(x) for x in pacote.get("adm2_pais_validos", [])}
             else:
-                registros_osm = pacote
-
-    print(
-        f"Sincronização rígida carregada: {len(registros_osm)} ADM1 | "
-        f"{len(adm1_pais_validos)} pais ADM1 | {len(adm2_pais_validos)} pais ADM2."
-    )
+                registros_adm1 = pacote
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/8.0"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/9.0"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -117,7 +109,7 @@ def gerar_geojson():
     adm2_nomes_por_pais = defaultdict(list)
     cidades_urbanas_por_pais = defaultdict(list)
     sedes_nacionais_gn = []
-    sedes_estaduais_gn = []
+    sedes_estaduais_gn_por_pais = defaultdict(list)
     sedes_locais_gn = []
 
     with zipfile.ZipFile(io.BytesIO(dados_zip)) as zf:
@@ -158,7 +150,7 @@ def gerar_geojson():
                         colunas[0], colunas[1], colunas[2], lat_p, lng_p, pais_iso, colunas[10], pop_p
                     ))
                 elif feature_code == "PPLA":
-                    sedes_estaduais_gn.append((
+                    sedes_estaduais_gn_por_pais[pais_iso].append((
                         colunas[0], colunas[1], colunas[2], lat_p, lng_p, pais_iso, colunas[10], pop_p
                     ))
                 elif feature_code in ("PPLA2", "PPLA3"):
@@ -185,7 +177,6 @@ def gerar_geojson():
     nacionais_por_pais = defaultdict(list)
     estaduais_por_pais = defaultdict(list)
     nomes_capitais_por_pais = defaultdict(set)
-    poligonos_com_capital = set()
 
     def ja_existe_capital(pais_iso, nome, lat, lng, lista_coords, raio_km=12.0):
         nm = normalizar_nome(nome)
@@ -193,123 +184,124 @@ def gerar_geojson():
             return True
         return any(distancia_km(lat, lng, plat, plng) < raio_km for plat, plng in lista_coords)
 
-    # 1A. Capitais Nacionais via Wikidata/Wikipédia PT (prioriza nome em português)
-    for idx_w, cap_w in enumerate(capitais_wd_nacionais):
-        pais_iso = cap_w["iso"]
-        lat, lng = cap_w["lat"], cap_w["lng"]
-        if ja_existe_capital(pais_iso, cap_w["nome"], lat, lng, nacionais_por_pais[pais_iso], 12.0):
-            continue
-        nacionais_por_pais[pais_iso].append((lat, lng))
-        nomes_capitais_por_pais[pais_iso].add(normalizar_nome(cap_w["nome"]))
-        features.append({
-            "type": "Feature",
-            "properties": {
-                "id": f"wd_cap0_{pais_iso}_{idx_w}",
-                "nome": cap_w["nome"],
-                "pais": pais_iso,
-                "nivel": 0,
-                "capital": 1,
-                "pop": 500000,
-            },
-            "geometry": {"type": "Point", "coordinates": [lng, lat]},
-        })
+    # 1. Capitais Nacionais (Wikidata PT -> failover GeoNames PPLC se país não tiver no Wikidata)
+    wd_nacionais_por_pais = defaultdict(list)
+    for cap_w in capitais_wd_nacionais:
+        wd_nacionais_por_pais[cap_w["iso"]].append(cap_w)
 
-    # 1B. Complemento GeoNames (PPLC) para países sem capital no Wikidata
-    sedes_nacionais_gn.sort(key=lambda x: -x[7])
-    for gid, nome, nome_ascii, lat, lng, pais_iso, adm1, pop in sedes_nacionais_gn:
-        if ja_existe_capital(pais_iso, nome_ascii or nome, lat, lng, nacionais_por_pais[pais_iso], 10.0):
-            continue
-        nacionais_por_pais[pais_iso].append((lat, lng))
-        nomes_capitais_por_pais[pais_iso].add(normalizar_nome(nome_ascii or nome))
-        features.append({
-            "type": "Feature",
-            "properties": {
-                "id": gid,
-                "nome": nome,
-                "pais": pais_iso,
-                "nivel": 0,
-                "capital": 1,
-                "pop": max(pop, 500000),
-            },
-            "geometry": {"type": "Point", "coordinates": [lng, lat]},
-        })
+    todos_paises_cap0 = sorted(set(wd_nacionais_por_pais.keys()) | {x[5] for x in sedes_nacionais_gn})
+    for pais_iso in todos_paises_cap0:
+        if wd_nacionais_por_pais[pais_iso]:
+            for idx_w, cap_w in enumerate(wd_nacionais_por_pais[pais_iso]):
+                lat, lng = cap_w["lat"], cap_w["lng"]
+                if ja_existe_capital(pais_iso, cap_w["nome"], lat, lng, nacionais_por_pais[pais_iso], 12.0):
+                    continue
+                nacionais_por_pais[pais_iso].append((lat, lng))
+                nomes_capitais_por_pais[pais_iso].add(normalizar_nome(cap_w["nome"]))
+                features.append({
+                    "type": "Feature",
+                    "properties": {
+                        "id": f"wd_cap0_{pais_iso}_{idx_w}",
+                        "nome": cap_w["nome"],
+                        "pais": pais_iso,
+                        "nivel": 0,
+                        "capital": 1,
+                        "pop": 500000,
+                    },
+                    "geometry": {"type": "Point", "coordinates": [lng, lat]},
+                })
+        else:
+            for gid, nome, nome_ascii, lat, lng, _, adm1, pop in sedes_nacionais_gn:
+                if _ != pais_iso:
+                    continue
+                if ja_existe_capital(pais_iso, nome_ascii or nome, lat, lng, nacionais_por_pais[pais_iso], 10.0):
+                    continue
+                nacionais_por_pais[pais_iso].append((lat, lng))
+                nomes_capitais_por_pais[pais_iso].add(normalizar_nome(nome_ascii or nome))
+                features.append({
+                    "type": "Feature",
+                    "properties": {
+                        "id": gid,
+                        "nome": nome,
+                        "pais": pais_iso,
+                        "nivel": 0,
+                        "capital": 1,
+                        "pop": max(pop, 500000),
+                    },
+                    "geometry": {"type": "Point", "coordinates": [lng, lat]},
+                })
 
-    # 2. Capitais de Nível 1 trianguladas (múltiplas capitais por região + nome PT eleito)
-    registros_ordenados = sorted(
-        registros_osm,
-        key=lambda r: (-len(r.get("capitais", [])), str(r.get("osm_id", ""))),
-    )
+    # 2. Capitais de Nível 1 com Failover de Fonte por País:
+    # Se os registros da fonte vencedora de rótulos trouxerem >= 80% das capitais daquele país, usa exclusivamente eles;
+    # caso contrário, salta o país inteiro para GeoNames PPLA (evitando mistura de fontes dentro do mesmo país).
+    regs_adm1_por_pais = defaultdict(list)
+    for reg in registros_adm1:
+        if reg.get("iso"):
+            regs_adm1_por_pais[reg["iso"]].append(reg)
 
-    for reg in registros_ordenados:
-        pais_iso = reg.get("iso", "")
-        poly_idx = reg.get("poly_idx")
-        if not pais_iso:
-            continue
+    todos_paises_cap1 = sorted(set(regs_adm1_por_pais.keys()) | set(sedes_estaduais_gn_por_pais.keys()))
+    for pais_iso in todos_paises_cap1:
+        regs_p = regs_adm1_por_pais[pais_iso]
+        caps_extraidas = []
+        for reg in regs_p:
+            lista_c = reg.get("capitais") or []
+            if not lista_c and reg.get("cap_lat") is not None:
+                lista_c = [{"nome": reg.get("cap_nome", ""), "lat": reg["cap_lat"], "lng": reg["cap_lng"]}]
+            for idx_c, c_item in enumerate(lista_c):
+                caps_extraidas.append((f"cap_{reg['osm_id']}_{idx_c}", c_item["nome"], c_item["lat"], c_item["lng"]))
 
-        if poly_idx is not None and poly_idx in poligonos_com_capital:
-            continue
+        esperado_gn = len(sedes_estaduais_gn_por_pais[pais_iso])
+        usar_fonte_triangulada = len(caps_extraidas) > 0 and (
+            esperado_gn == 0 or len(caps_extraidas) >= (esperado_gn * 0.80)
+        )
 
-        lista_caps = reg.get("capitais") or []
-        if not lista_caps and reg.get("cap_lat") is not None:
-            lista_caps = [{"nome": reg.get("cap_nome", ""), "lat": reg["cap_lat"], "lng": reg["cap_lng"]}]
+        if usar_fonte_triangulada:
+            for cid, cap_nome, cap_lat, cap_lng in caps_extraidas:
+                if not cap_nome or cap_lat is None or cap_lng is None:
+                    continue
+                if ja_existe_capital(pais_iso, cap_nome, cap_lat, cap_lng, nacionais_por_pais[pais_iso], 12.0):
+                    continue
+                if ja_existe_capital(pais_iso, cap_nome, cap_lat, cap_lng, estaduais_por_pais[pais_iso], 15.0):
+                    continue
+                estaduais_por_pais[pais_iso].append((cap_lat, cap_lng))
+                nomes_capitais_por_pais[pais_iso].add(normalizar_nome(cap_nome))
+                features.append({
+                    "type": "Feature",
+                    "properties": {
+                        "id": cid,
+                        "nome": cap_nome,
+                        "pais": pais_iso,
+                        "nivel": 1,
+                        "capital": 2,
+                        "pop": 100000,
+                    },
+                    "geometry": {"type": "Point", "coordinates": [cap_lng, cap_lat]},
+                })
+        else:
+            # Failover limpo para GeoNames PPLA naquele país
+            for gid, nome, nome_ascii, lat, lng, _, adm1, pop in sorted(
+                sedes_estaduais_gn_por_pais[pais_iso], key=lambda x: -x[7]
+            ):
+                if ja_existe_capital(pais_iso, nome_ascii or nome, lat, lng, nacionais_por_pais[pais_iso], 12.0):
+                    continue
+                if ja_existe_capital(pais_iso, nome_ascii or nome, lat, lng, estaduais_por_pais[pais_iso], 15.0):
+                    continue
+                estaduais_por_pais[pais_iso].append((lat, lng))
+                nomes_capitais_por_pais[pais_iso].add(normalizar_nome(nome_ascii or nome))
+                features.append({
+                    "type": "Feature",
+                    "properties": {
+                        "id": gid,
+                        "nome": nome,
+                        "pais": pais_iso,
+                        "nivel": 1,
+                        "capital": 2,
+                        "pop": max(pop, 50000),
+                    },
+                    "geometry": {"type": "Point", "coordinates": [lng, lat]},
+                })
 
-        if not lista_caps:
-            continue
-
-        for idx_c, cap in enumerate(lista_caps):
-            cap_nome = cap.get("nome", "").strip()
-            cap_lat = cap.get("lat")
-            cap_lng = cap.get("lng")
-            if not cap_nome or cap_lat is None or cap_lng is None:
-                continue
-
-            if ja_existe_capital(pais_iso, cap_nome, cap_lat, cap_lng, nacionais_por_pais[pais_iso], 12.0):
-                continue
-            if ja_existe_capital(pais_iso, cap_nome, cap_lat, cap_lng, estaduais_por_pais[pais_iso], 15.0):
-                continue
-
-            estaduais_por_pais[pais_iso].append((cap_lat, cap_lng))
-            nomes_capitais_por_pais[pais_iso].add(normalizar_nome(cap_nome))
-            features.append({
-                "type": "Feature",
-                "properties": {
-                    "id": f"cap_{reg['osm_id']}_{idx_c}",
-                    "nome": cap_nome,
-                    "pais": pais_iso,
-                    "nivel": 1,
-                    "capital": 2,
-                    "pop": 100000 - idx_c,
-                },
-                "geometry": {"type": "Point", "coordinates": [cap_lng, cap_lat]},
-            })
-
-        if poly_idx is not None:
-            poligonos_com_capital.add(poly_idx)
-
-    # 3. Complemento GeoNames PPLA para capitais de Nível 1 faltantes
-    sedes_estaduais_gn.sort(key=lambda x: -x[7])
-    for gid, nome, nome_ascii, lat, lng, pais_iso, adm1, pop in sedes_estaduais_gn:
-        if ja_existe_capital(pais_iso, nome_ascii or nome, lat, lng, nacionais_por_pais[pais_iso], 12.0):
-            continue
-        if ja_existe_capital(pais_iso, nome_ascii or nome, lat, lng, estaduais_por_pais[pais_iso], 15.0):
-            continue
-
-        estaduais_por_pais[pais_iso].append((lat, lng))
-        nomes_capitais_por_pais[pais_iso].add(normalizar_nome(nome_ascii or nome))
-        features.append({
-            "type": "Feature",
-            "properties": {
-                "id": gid,
-                "nome": nome,
-                "pais": pais_iso,
-                "nivel": 1,
-                "capital": 2,
-                "pop": max(pop, 50000),
-            },
-            "geometry": {"type": "Point", "coordinates": [lng, lat]},
-        })
-
-    # 4. Capitais de Nível 2 — Exige PAI ADM1 VALIDADO + Trava Hierárquica (garante Putre/Chile)
+    # 3. Capitais de Nível 2 (exige Pai ADM1 validado + sem corte de população — garante Putre/Chile)
     sedes_locais_gn.sort(key=lambda x: -x[10])
     nivel2_por_pais = defaultdict(list)
     chaves_n2_trancadas = set()
@@ -350,7 +342,7 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 5. Capitais de Nível 3 — Exige PAI ADM2 VALIDADO + Suprime quando coincidir com cidade
+    # 4. Capitais de Nível 3 (exige Pai ADM2 validado + suprime se coincidir com cidade base)
     nivel3_por_pais = defaultdict(list)
     chaves_n3_trancadas = set()
 
