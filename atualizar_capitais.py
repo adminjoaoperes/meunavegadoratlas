@@ -41,7 +41,7 @@ def distancia_km(lat1, lon1, lat2, lon2):
     return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=15.0):
+def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=2.0):
     for f in features:
         if f["properties"]["pais"] == pais_iso and f["properties"]["nivel"] == nivel:
             flon, flat = f["geometry"]["coordinates"]
@@ -52,24 +52,32 @@ def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=15.0):
 
 def consultar_wikidata_adm1_completo(lista_isos):
     """
-    Query SPARQL direta (sem caminhos transitivos lentos P31/P279*) em lotes de 25 países.
-    Responde em < 1s por lote e nunca estoura timeout.
+    Busca divisões de 1º nível (P150 ou instância de Q10864048) com OPTIONAL na capital (P36),
+    garantindo que províncias/wilayas recentes (Angola, Argélia, Mali, Congo) nunca sejam descartadas.
     """
     resultados = []
     lista_ordenada = sorted(set(lista_isos))
-    tamanho_lote = 25
+    tamanho_lote = 20
 
     for i in range(0, len(lista_ordenada), tamanho_lote):
         lote = lista_ordenada[i : i + tamanho_lote]
         valores_iso = " ".join(f'"{iso}"' for iso in lote)
         query = f"""
-        SELECT DISTINCT ?iso ?admin ?adminLabel ?cap ?capLabel ?capCoord WHERE {{
+        SELECT DISTINCT ?iso ?admin ?adminLabel ?adminCoord ?capLabel ?capCoord WHERE {{
           VALUES ?iso {{ {valores_iso} }}
           ?country wdt:P297 ?iso .
-          ?country wdt:P150 ?admin .
+          {{
+            ?country wdt:P150 ?admin .
+          }} UNION {{
+            ?admin wdt:P17 ?country .
+            ?admin wdt:P31 wd:Q10864048 .
+          }}
           FILTER NOT EXISTS {{ ?admin wdt:P576 ?dissolved . }}
-          ?admin wdt:P36 ?cap .
-          ?cap wdt:P625 ?capCoord .
+          OPTIONAL {{ ?admin wdt:P625 ?adminCoord . }}
+          OPTIONAL {{
+            ?admin wdt:P36 ?cap .
+            ?cap wdt:P625 ?capCoord .
+          }}
           SERVICE wikibase:label {{ bd:serviceParam wikibase:language "pt,en,fr,es". }}
         }}
         """
@@ -77,7 +85,7 @@ def consultar_wikidata_adm1_completo(lista_isos):
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/2.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/2.2 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -90,67 +98,78 @@ def consultar_wikidata_adm1_completo(lista_isos):
                 admin_uri = b.get("admin", {}).get("value", "")
                 admin_qid = admin_uri.rsplit("/", 1)[-1] if admin_uri else ""
                 admin_lbl = b.get("adminLabel", {}).get("value", "")
+                admin_coord = b.get("adminCoord", {}).get("value", "")
                 cap_lbl = b.get("capLabel", {}).get("value", "")
                 cap_coord = b.get("capCoord", {}).get("value", "")
 
                 if not iso or not admin_qid or not admin_lbl or admin_lbl.startswith("Q"):
                     continue
 
+                adm_lat, adm_lng = None, None
+                m_adm = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", admin_coord)
+                if m_adm:
+                    adm_lng = round(float(m_adm.group(1)), 5)
+                    adm_lat = round(float(m_adm.group(2)), 5)
+
+                cap_lat, cap_lng = None, None
                 m_cap = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", cap_coord)
                 if m_cap and cap_lbl and not cap_lbl.startswith("Q"):
                     cap_lng = round(float(m_cap.group(1)), 5)
                     cap_lat = round(float(m_cap.group(2)), 5)
-                    resultados.append((iso, admin_qid, admin_lbl, cap_lbl, cap_lat, cap_lng))
-            print(f"Lote Wikidata {i // tamanho_lote + 1}: +{len(bindings)} linhas brutas.")
+
+                resultados.append((iso, admin_qid, admin_lbl, adm_lat, adm_lng, cap_lbl, cap_lat, cap_lng))
         except Exception as e:
-            print(f"ERRO lote Wikidata {i // tamanho_lote + 1} ({lote[:3]}...): {e}")
+            print(f"Aviso lote Wikidata {i // tamanho_lote + 1}: {e}")
         time.sleep(0.3)
 
     print(f"Total Wikidata Nível 1 válido: {len(resultados)} registros.")
     return resultados
 
 
-def ancorar_em_cidade_real(pais_iso, cap_nome, lat, lng, cidades_por_pais):
+def ancorar_em_cidade_real(pais_iso, nome_busca, lat, lng, cidades_por_pais):
     """
-    Ancora obrigatoriamente a coordenada da capital em uma cidade habitada real (feature_class P)
-    do GeoNames, evitando centroides geométricos no deserto (ex: Hodh El Gharbi, Taoudenit, Burquina Faso).
+    Ancora a capital em uma cidade habitada real (feature_class P) do GeoNames.
     """
     candidatas = cidades_por_pais.get(pais_iso, [])
     if not candidatas:
-        return cap_nome, lat, lng, None, 10000
+        return nome_busca, lat, lng, None, 10000
 
-    nm_alvo = normalizar_nome(cap_nome)
+    nm_alvo = normalizar_nome(nome_busca)
     melhor_homonima = None
     melhor_dist_homonima = 999999.0
 
     for c in candidatas:
-        d = distancia_km(lat, lng, c[3], c[4])
         if nm_alvo and (normalizar_nome(c[1]) == nm_alvo or normalizar_nome(c[2]) == nm_alvo):
-            if d < 150.0 and d < melhor_dist_homonima:
-                melhor_dist_homonima = d
+            if lat is not None and lng is not None:
+                d = distancia_km(lat, lng, c[3], c[4])
+                if d < 180.0 and d < melhor_dist_homonima:
+                    melhor_dist_homonima = d
+                    melhor_homonima = c
+            elif melhor_homonima is None or c[10] > melhor_homonima[10]:
                 melhor_homonima = c
 
     if melhor_homonima:
         return melhor_homonima[1], melhor_homonima[3], melhor_homonima[4], melhor_homonima[0], melhor_homonima[10]
 
-    melhor_proxima = None
-    melhor_dist_prox = 35.0
-    for c in candidatas:
-        d = distancia_km(lat, lng, c[3], c[4])
-        if d < melhor_dist_prox:
-            melhor_dist_prox = d
-            melhor_proxima = c
+    if lat is not None and lng is not None:
+        melhor_proxima = None
+        melhor_dist_prox = 35.0
+        for c in candidatas:
+            d = distancia_km(lat, lng, c[3], c[4])
+            if d < melhor_dist_prox:
+                melhor_dist_prox = d
+                melhor_proxima = c
 
-    if melhor_proxima:
-        return melhor_proxima[1], melhor_proxima[3], melhor_proxima[4], melhor_proxima[0], melhor_proxima[10]
+        if melhor_proxima:
+            return melhor_proxima[1], melhor_proxima[3], melhor_proxima[4], melhor_proxima[0], melhor_proxima[10]
 
-    return cap_nome, lat, lng, None, 10000
+    return nome_busca, lat, lng, None, 10000
 
 
 def gerar_geojson():
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/2.1"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/2.2"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -282,36 +301,52 @@ def gerar_geojson():
                 "geometry": {"type": "Point", "coordinates": [lng, lat]},
             })
 
-    # 2. Espinha Dorsal Wikidata para Nível 1
+    # 2. Espinha Dorsal Wikidata para Nível 1 (com OPTIONAL para capturar divisões recentes sem P36)
     paises_soberanos = [
         iso for iso, c in contagem_admin.items()
         if (c["PCLI"] + c["PCLIX"]) > 0 and not (c["ADM2"] == 0 and pop_pais[iso] < 250000)
     ]
     wd_rows = consultar_wikidata_adm1_completo(paises_soberanos)
     wd_por_pais_qid = {}
-    for iso, admin_qid, admin_lbl, cap_lbl, cap_lat, cap_lng in wd_rows:
-        if (iso, admin_qid) not in wd_por_pais_qid and cap_lat is not None:
-            wd_por_pais_qid[(iso, admin_qid)] = (admin_lbl, cap_lbl, cap_lat, cap_lng)
+    for iso, admin_qid, admin_lbl, adm_lat, adm_lng, cap_lbl, cap_lat, cap_lng in wd_rows:
+        chave = (iso, admin_qid)
+        if chave not in wd_por_pais_qid or (cap_lat is not None and wd_por_pais_qid[chave][4] is None):
+            wd_por_pais_qid[chave] = (admin_lbl, adm_lat, adm_lng, cap_lbl, cap_lat, cap_lng)
 
-    for (pais_iso, admin_qid), (admin_lbl, cap_lbl, cap_lat, cap_lng) in wd_por_pais_qid.items():
+    for (pais_iso, admin_qid), (admin_lbl, adm_lat, adm_lng, cap_lbl, cap_lat, cap_lng) in wd_por_pais_qid.items():
         nm_admin_norm = normalizar_nome(admin_lbl)
-        if not nm_admin_norm:
+        if not nm_admin_norm or (pais_iso, nm_admin_norm) in adm1_nome_com_capital:
             continue
 
-        nome_final, lat_final, lng_final, gid_cidade, pop_final = ancorar_em_cidade_real(
-            pais_iso, cap_lbl, cap_lat, cap_lng, cidades_por_pais
-        )
+        if cap_lat is not None and cap_lbl:
+            nome_final, lat_final, lng_final, gid_cidade, pop_final = ancorar_em_cidade_real(
+                pais_iso, cap_lbl, cap_lat, cap_lng, cidades_por_pais
+            )
+        else:
+            # Divisão recente sem P36 no Wikidata (ex: Moxico Leste, novas wilayas da Argélia):
+            # busca cidade homônima no GeoNames dentro do país
+            nome_limpo = re.sub(
+                r"^(Wilaya|Provincia|Província|Estado|Región|Region|Département|Department)\s+(de|del|do|da|des|du|of|d')?\s*",
+                "",
+                admin_lbl,
+                flags=re.IGNORECASE,
+            ).strip() or admin_lbl
+            nome_final, lat_final, lng_final, gid_cidade, pop_final = ancorar_em_cidade_real(
+                pais_iso, nome_limpo, adm_lat, adm_lng, cidades_por_pais
+            )
 
-        # Ignora se a capital regional for a própria capital nacional (< 8 km)
+        if lat_final is None or lng_final is None:
+            continue
+
+        # Ignora se a capital regional for a própria capital nacional (< 3 km)
         if pais_iso in pplc_por_pais:
             _, _, nat_lat, nat_lng = pplc_por_pais[pais_iso]
-            if distancia_km(lat_final, lng_final, nat_lat, nat_lng) < 8.0:
+            if distancia_km(lat_final, lng_final, nat_lat, nat_lng) < 3.0:
                 adm1_nome_com_capital.add((pais_iso, nm_admin_norm))
                 continue
 
-        if (pais_iso, nm_admin_norm) in adm1_nome_com_capital:
-            continue
-        if existe_capital_proxima(features, pais_iso, lat_final, lng_final, 1, 8.0):
+        # Raio mínimo de 2 km apenas para não duplicar o mesmo ponto exato (permite Pointe-Noire + Loango!)
+        if existe_capital_proxima(features, pais_iso, lat_final, lng_final, 1, 2.0):
             continue
 
         adm1_nome_com_capital.add((pais_iso, nm_admin_norm))
@@ -350,7 +385,7 @@ def gerar_geojson():
             nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
             if (pais_iso, adm1) in adm1_com_capital or (nm_adm1_norm and (pais_iso, nm_adm1_norm) in adm1_nome_com_capital):
                 continue
-            if existe_capital_proxima(features, pais_iso, lat, lng, 1, 20.0):
+            if existe_capital_proxima(features, pais_iso, lat, lng, 1, 2.0):
                 continue
 
             nivel, tipo = 1, "Capital de Estado / Província / Região de nível 1"
@@ -408,10 +443,9 @@ def gerar_geojson():
     for feat in features:
         del feat["properties"]["pop"]
 
-    # Log de auditoria para confirmação no workflow
-    for iso_audit in ("CG", "ML", "DZ", "MR"):
+    for iso_audit in ("CG", "AO", "DZ", "ML"):
         caps_audit = [f["properties"]["nome"] for f in features if f["properties"]["pais"] == iso_audit and f["properties"]["nivel"] == 1]
-        print(f"Auditoria {iso_audit} (Nível 1): {len(caps_audit)} capitais -> {caps_audit[:15]}")
+        print(f"Auditoria {iso_audit} (Nível 1): {len(caps_audit)} capitais -> {caps_audit[:25]}")
 
     geojson = {"type": "FeatureCollection", "features": features}
 
