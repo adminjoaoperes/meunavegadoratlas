@@ -43,7 +43,7 @@ def baixar_nomes_paises_pt():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/2.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/2.2 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -63,7 +63,7 @@ def baixar_nomes_paises_pt():
 def consultar_wikidata_rotulos_adm1(lista_isos):
     resultados = []
     lista_ordenada = sorted(set(lista_isos))
-    tamanho_lote = 25
+    tamanho_lote = 20
 
     for i in range(0, len(lista_ordenada), tamanho_lote):
         lote = lista_ordenada[i : i + tamanho_lote]
@@ -72,7 +72,12 @@ def consultar_wikidata_rotulos_adm1(lista_isos):
         SELECT DISTINCT ?iso ?admin ?adminLabel ?adminCoord ?capCoord WHERE {{
           VALUES ?iso {{ {valores_iso} }}
           ?country wdt:P297 ?iso .
-          ?country wdt:P150 ?admin .
+          {{
+            ?country wdt:P150 ?admin .
+          }} UNION {{
+            ?admin wdt:P17 ?country .
+            ?admin wdt:P31 wd:Q10864048 .
+          }}
           FILTER NOT EXISTS {{ ?admin wdt:P576 ?dissolved . }}
           OPTIONAL {{ ?admin wdt:P625 ?adminCoord . }}
           OPTIONAL {{
@@ -86,7 +91,7 @@ def consultar_wikidata_rotulos_adm1(lista_isos):
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/2.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/2.2 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -106,7 +111,7 @@ def consultar_wikidata_rotulos_adm1(lista_isos):
                     lat = round(float(m.group(2)), 5)
                     resultados.append((iso, admin_qid, admin_lbl, lat, lng))
         except Exception as e:
-            print(f"ERRO lote rótulos Wikidata {i // tamanho_lote + 1}: {e}")
+            print(f"Aviso lote rótulos Wikidata {i // tamanho_lote + 1}: {e}")
         time.sleep(0.3)
 
     return resultados
@@ -117,7 +122,7 @@ def gerar_geojson():
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/2.1"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/2.2"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
