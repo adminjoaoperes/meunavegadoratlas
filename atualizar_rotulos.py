@@ -67,6 +67,177 @@ def limpar_prefixo_exibicao(texto):
     return limpo or texto
 
 
+def ponto_no_anel(lon, lat, anel):
+    """Ray-casting Point-in-Polygon para verificar se (lon, lat) está estritamente dentro do anel."""
+    dentro = False
+    n = len(anel)
+    if n < 3:
+        return False
+    j = n - 1
+    for i in range(n):
+        xi, yi = anel[i]
+        xj, yj = anel[j]
+        if ((yi > lat) != (yj > lat)) and (lon < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi):
+            dentro = not dentro
+        j = i
+    return dentro
+
+
+def dist_min_borda(lon, lat, anel):
+    """Distância aproximada do ponto até o segmento mais próximo da fronteira do anel."""
+    melhor = float("inf")
+    n = len(anel)
+    for i in range(n - 1):
+        x1, y1 = anel[i]
+        x2, y2 = anel[i + 1]
+        dx, dy = x2 - x1, y2 - y1
+        if dx == 0 and dy == 0:
+            d = math.hypot(lon - x1, lat - y1)
+        else:
+            t = max(0.0, min(1.0, ((lon - x1) * dx + (lat - y1) * dy) / (dx * dx + dy * dy)))
+            d = math.hypot(lon - (x1 + t * dx), lat - (y1 + t * dy))
+        if d < melhor:
+            melhor = d
+    return melhor
+
+
+def construir_aneis_outer(el):
+    """Reconstrói os polígonos fechados 'outer' a partir dos membros ways com geometria do Overpass."""
+    segmentos = []
+    for m in el.get("members", []):
+        if m.get("type") == "way" and m.get("role") in ("outer", "") and m.get("geometry"):
+            pts = [(round(p["lon"], 5), round(p["lat"], 5)) for p in m["geometry"] if "lat" in p and "lon" in p]
+            if len(pts) >= 2:
+                segmentos.append(pts)
+
+    if not segmentos:
+        return []
+
+    aneis = []
+    usados = [False] * len(segmentos)
+
+    for idx in range(len(segmentos)):
+        if usados[idx]:
+            continue
+        usados[idx] = True
+        cadeia = list(segmentos[idx])
+        mudou = True
+        while mudou and cadeia[0] != cadeia[-1]:
+            mudou = False
+            for j in range(len(segmentos)):
+                if usados[j]:
+                    continue
+                seg = segmentos[j]
+                if seg[0] == cadeia[-1]:
+                    cadeia.extend(seg[1:])
+                    usados[j] = True
+                    mudou = True
+                    break
+                elif seg[-1] == cadeia[-1]:
+                    cadeia.extend(reversed(seg[:-1]))
+                    usados[j] = True
+                    mudou = True
+                    break
+                elif seg[-1] == cadeia[0]:
+                    cadeia = seg[:-1] + cadeia
+                    usados[j] = True
+                    mudou = True
+                    break
+                elif seg[0] == cadeia[0]:
+                    cadeia = list(reversed(seg[1:])) + cadeia
+                    usados[j] = True
+                    mudou = True
+                    break
+        if len(cadeia) >= 4:
+            if cadeia[0] != cadeia[-1]:
+                cadeia.append(cadeia[0])
+            aneis.append(cadeia)
+
+    return aneis
+
+
+def calcular_centro_visual_relacao(el):
+    """
+    Calcula o ponto central visual garantidamente DENTRO da província/estado:
+    1. Usa nó 'label' oficial do OSM se existir;
+    2. Calcula centroide ponderado pela área do maior polígono outer;
+    3. Se a província for côncava (em 'L' ou 'C', como Lualaba) e o centroide cair fora,
+       executa uma busca em grade interna (estilo Polylabel) para achar o ponto mais profundo dentro da área.
+    """
+    for m in el.get("members", []):
+        if m.get("role") == "label" and m.get("type") == "node" and "lat" in m and "lon" in m:
+            return round(float(m["lat"]), 5), round(float(m["lon"]), 5)
+
+    aneis = construir_aneis_outer(el)
+    if aneis:
+        melhor_anel = None
+        maior_area = -1.0
+        melhor_cx, melhor_cy = None, None
+
+        for anel in aneis:
+            area2 = 0.0
+            cx = 0.0
+            cy = 0.0
+            for i in range(len(anel) - 1):
+                x0, y0 = anel[i]
+                x1, y1 = anel[i + 1]
+                cross = x0 * y1 - x1 * y0
+                area2 += cross
+                cx += (x0 + x1) * cross
+                cy += (y0 + y1) * cross
+            area_abs = abs(area2) * 0.5
+            if area_abs > maior_area and area2 != 0:
+                maior_area = area_abs
+                melhor_anel = anel
+                melhor_cx = cx / (3.0 * area2)
+                melhor_cy = cy / (3.0 * area2)
+
+        if melhor_anel is not None:
+            # Se o centroide já está dentro do polígono, retorna direto
+            if ponto_no_anel(melhor_cx, melhor_cy, melhor_anel):
+                return round(melhor_cy, 5), round(melhor_cx, 5)
+
+            # Região côncava (ex: Lualaba em 'L'): busca o ponto interno mais afastado das bordas (Polylabel)
+            xs = [p[0] for p in melhor_anel]
+            ys = [p[1] for p in melhor_anel]
+            min_x, max_x = min(xs), max(xs)
+            min_y, max_y = min(ys), max(ys)
+
+            melhor_pt = None
+            maior_profundidade = -1.0
+            passos = 14
+            for ix in range(1, passos):
+                px = min_x + (max_x - min_x) * (ix / passos)
+                for iy in range(1, passos):
+                    py = min_y + (max_y - min_y) * (iy / passos)
+                    if ponto_no_anel(px, py, melhor_anel):
+                        prof = dist_min_borda(px, py, melhor_anel)
+                        if prof > maior_profundidade:
+                            maior_profundidade = prof
+                            melhor_pt = (py, px)
+
+            if melhor_pt is not None:
+                # Refinamento fino 5x5 em torno do melhor ponto interno
+                by, bx = melhor_pt
+                step_x = (max_x - min_x) / (passos * 4)
+                step_y = (max_y - min_y) / (passos * 4)
+                for dx in range(-2, 3):
+                    for dy in range(-2, 3):
+                        px = bx + dx * step_x
+                        py = by + dy * step_y
+                        if ponto_no_anel(px, py, melhor_anel):
+                            prof = dist_min_borda(px, py, melhor_anel)
+                            if prof > maior_profundidade:
+                                maior_profundidade = prof
+                                melhor_pt = (py, px)
+                return round(melhor_pt[0], 5), round(melhor_pt[1], 5)
+
+    center = el.get("center", {})
+    if "lat" in center and "lon" in center:
+        return round(float(center["lat"]), 5), round(float(center["lon"]), 5)
+    return None, None
+
+
 def baixar_nomes_paises_pt():
     nomes_pt = {}
     query = """
@@ -79,7 +250,7 @@ def baixar_nomes_paises_pt():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/4.5 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/4.6 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -97,16 +268,20 @@ def baixar_nomes_paises_pt():
 
 
 def consultar_overpass_bloco(bbox_str, nome_bloco):
-    query_leve = f"""
-    [out:json][timeout:60][bbox:{bbox_str}];
+    """
+    Usa 'out geom;' para extrair a geometria real dos polígonos outer (garantindo que o rótulo
+    fique estritamente dentro de regiões côncavas como Lualaba) + nós admin_centre/capital.
+    """
+    query_geom = f"""
+    [out:json][timeout:75][bbox:{bbox_str}];
     relation["boundary"="administrative"]["admin_level"="4"]->.rels;
-    .rels out body center;
+    .rels out geom;
     node(r.rels:"admin_centre");
     out tags center;
     node(r.rels:"capital");
     out tags center;
     """
-    payload = urllib.parse.urlencode({"data": query_leve}).encode("utf-8")
+    payload = urllib.parse.urlencode({"data": query_geom}).encode("utf-8")
 
     for tentativa in range(1, 5):
         endpoint = OVERPASS_ENDPOINTS[(tentativa - 1) % len(OVERPASS_ENDPOINTS)]
@@ -114,9 +289,9 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
             req = urllib.request.Request(
                 endpoint,
                 data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/4.5"},
+                headers={"User-Agent": "AtlasMundialSeculoXXI/4.6"},
             )
-            with urllib.request.urlopen(req, timeout=75) as resp:
+            with urllib.request.urlopen(req, timeout=90) as resp:
                 texto = resp.read().decode("utf-8").strip()
                 if not texto.startswith("{"):
                     raise ValueError("Resposta vazia/não-JSON do Overpass")
@@ -124,7 +299,7 @@ def consultar_overpass_bloco(bbox_str, nome_bloco):
             elementos = dados.get("elements", [])
             n_rels = sum(1 for e in elementos if e.get("type") == "relation")
             n_nodes = sum(1 for e in elementos if e.get("type") == "node")
-            print(f"Overpass [{nome_bloco}]: {n_rels} relações e {n_nodes} nós capitais.")
+            print(f"Overpass [{nome_bloco}]: {n_rels} relações com geometria e {n_nodes} nós capitais.")
             return elementos
         except Exception as e:
             espera = 5 * tentativa
@@ -197,7 +372,7 @@ def coletar_triangulacao_osm_wikidata():
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/4.5 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/4.6 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -234,10 +409,11 @@ def coletar_triangulacao_osm_wikidata():
     registros_triangulados = []
     for osm_id, el in relacoes_por_id.items():
         tags = el.get("tags", {})
-        center = el.get("center", {})
-        if "lat" not in center or "lon" not in center:
-            continue
         if tags.get("maritime") == "yes" or tags.get("boundary") != "administrative":
+            continue
+
+        lat_visual, lng_visual = calcular_centro_visual_relacao(el)
+        if lat_visual is None or lng_visual is None:
             continue
 
         wd_qid = tags.get("wikidata", "").strip()
@@ -286,8 +462,8 @@ def coletar_triangulacao_osm_wikidata():
             "iso_3166_2": iso_3166_2,
             "nome": limpar_prefixo_exibicao(nome_bruto),
             "nome_local": limpar_prefixo_exibicao(tags.get("name", "") or nome_bruto),
-            "lat": round(float(center["lat"]), 5),
-            "lng": round(float(center["lon"]), 5),
+            "lat": lat_visual,
+            "lng": lng_visual,
             "wikidata": wd_qid,
             "cap_nome": cap_nome,
             "cap_lat": cap_lat,
@@ -303,7 +479,7 @@ def gerar_geojson():
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.5"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.6"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -417,12 +593,11 @@ def gerar_geojson():
                 if n_cand:
                     adm1_oficiais_geonames[pais_iso].add(n_cand)
 
-    # Conta quantas relações OSM existem por país para detectar inflação (como no Paraguai)
     qtd_osm_por_pais = defaultdict(int)
     for reg in registros_osm:
         qtd_osm_por_pais[reg["iso"]] += 1
 
-    # 2. Rótulos triangulados (OSM Overpass + Wikidata) validados sem perder traduções (Kasaï/Tanganyika/Kwilu)
+    # 2. Rótulos triangulados com centro visual garantidamente interno
     registros_ordenados = sorted(
         registros_osm,
         key=lambda r: (
@@ -448,8 +623,6 @@ def gerar_geojson():
         if not nm_norm:
             continue
 
-        # Só aplica filtro de rebaixamento para Nível 2 em países onde o OSM inflou admin_level=4
-        # muito acima da contagem oficial ADM1 do GeoNames (ex: Paraguai: >100 relações vs 18 ADM1)
         oficiais_pais = adm1_oficiais_geonames.get(pais_iso, set())
         sedes_pais = sedes_adm1_geonames.get(pais_iso, set())
         pais_inflado_no_osm = len(oficiais_pais) >= 4 and qtd_osm_por_pais[pais_iso] > (len(oficiais_pais) * 1.6)
@@ -498,12 +671,11 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [reg["lng"], reg["lat"]]},
         })
 
-    # Salva cache validado para o atualizar_capitais.py
     with open(ARQUIVO_CACHE_TRIANGULACAO, "w", encoding="utf-8") as f_cache:
         json.dump(registros_adm1_validados, f_cache, ensure_ascii=False)
     print(f"Cache validado salvo com {len(registros_adm1_validados)} divisões reais de Nível 1.")
 
-    # 3. Complemento GeoNames para ADM1 (países sem retorno OSM ou blocos com falha) + ADM2 e ADM3 globais
+    # 3. Complemento GeoNames para ADM1 (países sem retorno OSM) + ADM2 e ADM3 globais
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
         if fcode in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
             continue
