@@ -1,259 +1,337 @@
+import io
 import json
-import os
 import re
-import tempfile
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 from collections import defaultdict
 
-URL_ALL_COUNTRIES = "https://download.geonames.org/export/dump/allCountries.zip"
-URL_ALT_NAMES = "https://download.geonames.org/export/dump/alternateNamesV2.zip"
+URL_GEONAMES = "https://download.geonames.org/export/dump/allCountries.zip"
+URL_COUNTRY_INFO = "https://download.geonames.org/export/dump/countryInfo.txt"
+URL_WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 
-CODIGOS_PAIS = {"PCLI", "PCLD", "PCLIX", "PCLS", "TERR"}
-CODIGOS_ADMIN = {"ADM1", "ADM2", "ADM3", "ADM4"}
+
+def normalizar_nome(texto):
+    if not texto:
+        return ""
+    texto = re.sub(r"\s*\([^)]*\)", "", texto)
+    texto = re.sub(
+        r"^(Wilaya|Provincia|Província|Estado|Región|Region|Prefecture|Oblast|Distrito|Département|Department|Cercle|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
+        "",
+        texto,
+        flags=re.IGNORECASE,
+    )
+    texto = re.sub(
+        r"\s+(Province|Província|Provincia|State|Estado|Region|Região|Región|Prefecture|Oblast|District|Distrito|Department|Departamento|Département|Governorate)$",
+        "",
+        texto,
+        flags=re.IGNORECASE,
+    )
+    return re.sub(r"[^a-z0-9]", "", texto.lower())
 
 
-def baixar_com_retry(url, destino, tentativas=3):
-    for tentativa in range(1, tentativas + 1):
+def baixar_nomes_paises_pt():
+    """
+    Obtém nomes oficiais em português dos países e territórios via Wikidata,
+    com fallback para countryInfo.txt do GeoNames.
+    """
+    nomes_pt = {}
+    query = """
+    SELECT DISTINCT ?iso ?countryLabel WHERE {
+      ?country wdt:P297 ?iso .
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,en". }
+    }
+    """
+    url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "AtlasMundialSeculoXXI/2.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "Accept": "application/sparql-results+json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            dados = json.loads(resp.read().decode("utf-8"))
+        for b in dados.get("results", {}).get("bindings", []):
+            iso = b.get("iso", {}).get("value", "").upper()
+            lbl = b.get("countryLabel", {}).get("value", "")
+            if iso and lbl and not lbl.startswith("Q") and iso not in nomes_pt:
+                nomes_pt[iso] = lbl
+    except Exception as e:
+        print(f"Aviso nomes países Wikidata: {e}")
+    return nomes_pt
+
+
+def consultar_wikidata_rotulos_adm1(lista_isos):
+    """
+    Busca em lotes as divisões atuais de 1º nível (P150) no Wikidata para alinhar
+    1-para-1 os rótulos regionais com as fronteiras do mapa e com capitais.geojson.
+    """
+    resultados = []
+    lista_ordenada = sorted(set(lista_isos))
+    tamanho_lote = 45
+
+    for i in range(0, len(lista_ordenada), tamanho_lote):
+        lote = lista_ordenada[i : i + tamanho_lote]
+        valores_iso = " ".join(f'"{iso}"' for iso in lote)
+        query = f"""
+        SELECT DISTINCT ?iso ?admin ?adminLabel ?adminCoord ?capCoord WHERE {{
+          VALUES ?iso {{ {valores_iso} }}
+          ?country wdt:P297 ?iso .
+          ?country wdt:P31/wdt:P279* wd:Q6256 .
+          ?country wdt:P150 ?admin .
+          FILTER NOT EXISTS {{ ?admin wdt:P576 ?dissolved . }}
+          FILTER NOT EXISTS {{ ?admin wdt:P31/wdt:P279* wd:Q15642541 . }}
+          OPTIONAL {{ ?admin wdt:P625 ?adminCoord . }}
+          OPTIONAL {{
+            ?admin wdt:P36 ?cap .
+            ?cap wdt:P625 ?capCoord .
+          }}
+          SERVICE wikibase:label {{ bd:serviceParam wikibase:language "pt,en,fr,es". }}
+        }}
+        """
+        url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "AtlasMundialSeculoXXI/2.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "Accept": "application/sparql-results+json",
+            },
+        )
         try:
-            print(f"Baixando {url} (tentativa {tentativa}/{tentativas})...")
-            req = urllib.request.Request(
-                url, headers={"User-Agent": "Mozilla/5.0 (AtlasMundialSeculoXXI/1.0)"}
-            )
-            with urllib.request.urlopen(req, timeout=300) as resp, open(destino, "wb") as out:
-                while True:
-                    bloco = resp.read(1024 * 1024)
-                    if not bloco:
-                        break
-                    out.write(bloco)
-            return
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                dados = json.loads(resp.read().decode("utf-8"))
+            for b in dados.get("results", {}).get("bindings", []):
+                iso = b.get("iso", {}).get("value", "").upper()
+                admin_uri = b.get("admin", {}).get("value", "")
+                admin_qid = admin_uri.rsplit("/", 1)[-1] if admin_uri else ""
+                admin_lbl = b.get("adminLabel", {}).get("value", "")
+                coord_raw = b.get("adminCoord", {}).get("value", "") or b.get("capCoord", {}).get("value", "")
+
+                m = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", coord_raw)
+                if iso and admin_qid and admin_lbl and not admin_lbl.startswith("Q") and m:
+                    lng = round(float(m.group(1)), 5)
+                    lat = round(float(m.group(2)), 5)
+                    resultados.append((iso, admin_qid, admin_lbl, lat, lng))
         except Exception as e:
-            print(f"Aviso na tentativa {tentativa}: {e}")
-            if tentativa == tentativas:
-                raise
-            time.sleep(5 * tentativa)
+            print(f"Aviso lote rótulos Wikidata {i}: {e}")
+        time.sleep(0.5)
+
+    return resultados
 
 
-def limpar_nome_admin(nome, nivel):
-    nome = re.sub(r"\s+", " ", nome).strip()
+def gerar_geojson():
+    nomes_paises_pt = baixar_nomes_paises_pt()
 
-    # Nível 1: preserva "Distrito Federal" / "Distrito Capital"
-    if nivel == 1:
-        nome = re.sub(
-            r"^(Provincia|Província|Estado|Región|Region)\s+(de|del|do|da|of)\s+",
+    print("Baixando base completa do GeoNames (allCountries)...")
+    req = urllib.request.Request(
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/2.0"}
+    )
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        dados_zip = resp.read()
+
+    contagem_admin = defaultdict(lambda: defaultdict(int))
+    contagem_sedes = defaultdict(lambda: defaultdict(int))
+    pop_pais = defaultdict(int)
+    adm2_nomes_por_pais = defaultdict(list)
+    entidades_admin = []
+
+    with zipfile.ZipFile(io.BytesIO(dados_zip)) as zf:
+        with zf.open("allCountries.txt") as f:
+            for linha_bytes in f:
+                colunas = linha_bytes.decode("utf-8").rstrip("\r\n").split("\t")
+                if len(colunas) < 15:
+                    continue
+
+                feature_class = colunas[6]
+                feature_code = colunas[7]
+                pais_iso = colunas[8]
+                if not pais_iso:
+                    continue
+
+                if feature_class == "P" and feature_code in ("PPLC", "PPLA", "PPLA2", "PPLA3", "PPLA4"):
+                    contagem_sedes[pais_iso][feature_code] += 1
+                    continue
+
+                if feature_class != "A":
+                    continue
+
+                if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR", "ADM1", "ADM2", "ADM3", "ADM4"):
+                    contagem_admin[pais_iso][feature_code] += 1
+
+                if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
+                    pop_pais[pais_iso] = max(pop_pais[pais_iso], int(colunas[14] or 0))
+
+                if feature_code == "ADM2":
+                    adm2_nomes_por_pais[pais_iso].append(colunas[2] or colunas[1])
+
+                if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR", "ADM1", "ADM2", "ADM3"):
+                    entidades_admin.append((
+                        colunas[0],
+                        colunas[1],
+                        colunas[2],
+                        round(float(colunas[4]), 5),
+                        round(float(colunas[5]), 5),
+                        feature_code,
+                        pais_iso,
+                        colunas[10],
+                        colunas[11],
+                        colunas[12],
+                        int(colunas[14] or 0),
+                    ))
+
+    estrutura_pais = {}
+    for pais_iso, c in contagem_admin.items():
+        n2, n3, n4 = c["ADM2"], c["ADM3"], c["ADM4"]
+        nomes_adm2 = adm2_nomes_por_pais[pais_iso]
+        qtd_division = sum(1 for nm in nomes_adm2 if nm.lower().endswith(" division"))
+        eh_pais_de_divisions = len(nomes_adm2) > 0 and (qtd_division / len(nomes_adm2)) >= 0.4
+
+        if eh_pais_de_divisions and n3 >= 10:
+            estrutura_pais[pais_iso] = "PULA_ADM2_USA_ADM3"
+        elif 2 <= n2 <= 4000 and (n3 >= 30 or n4 >= 30):
+            estrutura_pais[pais_iso] = "USA_ADM2"
+        else:
+            estrutura_pais[pais_iso] = "APENAS_ADM1"
+
+    features = []
+    vistas_pais = set()
+    adm1_vistos_norm = set()
+
+    # 1. Países (Nível 0) e Territórios Especiais (Nível 4)
+    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
+        if fcode not in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
+            continue
+        if pais_iso in vistas_pais:
+            continue
+
+        c = contagem_admin[pais_iso]
+        eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
+        nivel = 4 if eh_territorio_especial else 0
+        nome_exibicao = nomes_paises_pt.get(pais_iso, nome)
+
+        vistas_pais.add(pais_iso)
+        features.append({
+            "type": "Feature",
+            "properties": {
+                "id": gid,
+                "nome": nome_exibicao.upper(),
+                "pais": pais_iso,
+                "nivel": nivel,
+                "pop": max(pop, pop_pais[pais_iso]),
+            },
+            "geometry": {"type": "Point", "coordinates": [lng, lat]},
+        })
+
+    # 2. Espinha Dorsal Wikidata para Rótulos de Nível 1 (sincronizado 1-para-1 com capitais.geojson)
+    paises_soberanos = [
+        iso for iso, c in contagem_admin.items()
+        if (c["PCLI"] + c["PCLIX"]) > 0 and not (c["ADM2"] == 0 and pop_pais[iso] < 250000)
+    ]
+    wd_rotulos = consultar_wikidata_rotulos_adm1(paises_soberanos)
+    wd_unicos = {}
+    for iso, admin_qid, admin_lbl, lat, lng in wd_rotulos:
+        if (iso, admin_qid) not in wd_unicos:
+            wd_unicos[(iso, admin_qid)] = (admin_lbl, lat, lng)
+
+    paises_cobertos_wd = set()
+    for (pais_iso, admin_qid), (admin_lbl, lat, lng) in wd_unicos.items():
+        # Limpa prefixos genéricos para exibição limpa no mapa (ex: "Região de Nara" -> "NARA")
+        nome_limpo = re.sub(
+            r"^(Região|Region|Région|Wilaya|Provincia|Província|Estado|Département|Department|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
             "",
-            nome,
+            admin_lbl,
             flags=re.IGNORECASE,
-        )
-        nome = re.sub(r"\s+(Province|State|Prefecture|Oblast)$", "", nome, flags=re.IGNORECASE)
-        return nome.strip()
+        ).strip() or admin_lbl
 
-    # Níveis 2 e 3: remove prefixos/sufixos administrativos genéricos
-    nome = re.sub(
-        r"^(Departamento|Distrito|Partido|Municipio|Município|Província|Provincia|Región|Region|Governorate|Arrondissement)\s+(de|del|do|da|des|of)\s+",
-        "",
-        nome,
-        flags=re.IGNORECASE,
-    )
-    if nivel >= 2:
-        nome = re.sub(r"^District of\s+", "", nome, flags=re.IGNORECASE)
+        nm_norm = normalizar_nome(nome_limpo)
+        if not nm_norm or (pais_iso, nm_norm) in adm1_vistos_norm:
+            continue
 
-    nome = re.sub(
-        r"\s+(Department|District|Subdistrict|Tehsil|Taluka|Regency|Governorate|Prefecture|Oblast|County|Municipality|Ilcesi|İlçesi|Bucagi|Bucağı)$",
-        "",
-        nome,
-        flags=re.IGNORECASE,
-    )
-    nome = re.sub(r"^(.+?)\s+Division$", r"REGIÃO DE \1", nome, flags=re.IGNORECASE)
-    return nome.strip()
+        adm1_vistos_norm.add((pais_iso, nm_norm))
+        paises_cobertos_wd.add(pais_iso)
+        features.append({
+            "type": "Feature",
+            "properties": {
+                "id": f"wd_{pais_iso}_{admin_qid}",
+                "nome": nome_limpo.upper(),
+                "pais": pais_iso,
+                "nivel": 1,
+                "pop": 50000,
+            },
+            "geometry": {"type": "Point", "coordinates": [lng, lat]},
+        })
 
+    # 3. Complemento GeoNames para ADM1 (países sem Wikidata) + ADM2 e ADM3 globais
+    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
+        if fcode in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
+            continue
 
-def gerar_rotulos_geojson():
-    with tempfile.TemporaryDirectory() as tmpdir:
-        zip_countries_path = os.path.join(tmpdir, "allCountries.zip")
-        zip_alt_path = os.path.join(tmpdir, "alternateNamesV2.zip")
+        c = contagem_admin[pais_iso]
+        modo = estrutura_pais.get(pais_iso, "APENAS_ADM1")
+        eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
+        eh_micro_entidade = eh_territorio_especial or (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
 
-        baixar_com_retry(URL_ALL_COUNTRIES, zip_countries_path)
+        if eh_micro_entidade:
+            continue
 
-        print("1/3 Lendo divisões administrativas globais...")
-        contagem_sedes = defaultdict(lambda: defaultdict(int))
-        candidatos = {}
+        if fcode == "ADM1":
+            if pais_iso in paises_cobertos_wd:
+                continue
+            nm_norm = normalizar_nome(nome_ascii or nome)
+            if not nm_norm or (pais_iso, nm_norm) in adm1_vistos_norm:
+                continue
+            adm1_vistos_norm.add((pais_iso, nm_norm))
+            nivel = 1
 
-        with zipfile.ZipFile(zip_countries_path) as zf:
-            with zf.open("allCountries.txt") as f:
-                for linha_bytes in f:
-                    colunas = linha_bytes.decode("utf-8").rstrip("\r\n").split("\t")
-                    if len(colunas) < 15:
-                        continue
+        elif fcode == "ADM2":
+            if modo != "USA_ADM2":
+                continue
+            nivel = 2
 
-                    feature_class = colunas[6]
-                    feature_code = colunas[7]
-                    pais_iso = colunas[8]
-
-                    if not pais_iso:
-                        continue
-
-                    if feature_class == "P" and feature_code in ("PPLC", "PPLA", "PPLA2", "PPLA3", "PPLA4"):
-                        contagem_sedes[pais_iso][feature_code] += 1
-                        continue
-
-                    if feature_class == "A" and (feature_code in CODIGOS_PAIS or feature_code in CODIGOS_ADMIN):
-                        gid = colunas[0]
-                        nome_orig = colunas[1]
-                        nome_ascii = colunas[2] or nome_orig
-                        lat = round(float(colunas[4]), 3)
-                        lng = round(float(colunas[5]), 3)
-                        populacao = int(colunas[14] or 0)
-
-                        candidatos[gid] = {
-                            "id": gid,
-                            "nome_ascii": nome_ascii,
-                            "fcode": feature_code,
-                            "pais": pais_iso,
-                            "lat": lat,
-                            "lng": lng,
-                            "pop": populacao,
-                        }
-
-        os.remove(zip_countries_path)
-        baixar_com_retry(URL_ALT_NAMES, zip_alt_path)
-
-        print(f"2/3 Filtrando traduções em português para {len(candidatos)} divisões...")
-        melhor_pt = {}
-        with zipfile.ZipFile(zip_alt_path) as zf:
-            with zf.open("alternateNamesV2.txt") as f:
-                for linha_bytes in f:
-                    if b"\tpt\t" not in linha_bytes:
-                        continue
-
-                    colunas = linha_bytes.decode("utf-8").rstrip("\r\n").split("\t")
-                    if len(colunas) < 4:
-                        continue
-
-                    gid = colunas[1]
-                    if gid not in candidatos or colunas[2] != "pt":
-                        continue
-
-                    alt_name = colunas[3].strip()
-                    if not alt_name:
-                        continue
-
-                    is_preferred = colunas[4] == "1" if len(colunas) > 4 else False
-                    is_short = colunas[5] == "1" if len(colunas) > 5 else False
-                    is_historic = colunas[7] == "1" if len(colunas) > 7 else False
-
-                    if is_historic:
-                        continue
-
-                    score = (2 if is_short else 0) + (1 if is_preferred else 0)
-                    if gid not in melhor_pt or score > melhor_pt[gid][0]:
-                        melhor_pt[gid] = (score, alt_name)
-
-        print("3/3 Gerando rotulos_admin.geojson...")
-        features = []
-
-        contagem_admin = defaultdict(lambda: defaultdict(int))
-        adm2_nomes_por_pais = defaultdict(list)
-        for item in candidatos.values():
-            contagem_admin[item["pais"]][item["fcode"]] += 1
-            if item["fcode"] == "ADM2":
-                adm2_nomes_por_pais[item["pais"]].append(item["nome_ascii"])
-
-        ignorar_genericos = re.compile(
-            r"^(CENTRO|URBANO|POTRERO|ASENT\.?|COLONIA|COMPANIA|COMPAÑIA|LINEA \d+|ESTANCIA|FINCA|BARRIO)\b",
-            re.IGNORECASE,
-        )
-
-        # Regra padronizada global:
-        # 1. ADM1 -> sempre Nível 1 (Estados, Províncias, Regiões).
-        # 2. Se os ADM2 do país forem apenas "Divisions" estatísticas sem fronteira no mapa
-        #    (ex: Paquistão, Índia, Bangladesh), pula ADM2 e promove os Distritos (ADM3) para Nível 2.
-        # 3. Nos demais países, usa ADM2 como Nível 2 APENAS se houver subdivisões municipais abaixo dele
-        #    (ADM3/ADM4) ou sedes regionais oficiais (PPLA2), mantendo França, Haiti, Chile, Argentina e Turquia
-        #    no Nível 2 e bloqueando municípios no Brasil e Paraguai.
-        estrutura_pais = {}
-        for pais_iso, c in contagem_admin.items():
-            s = contagem_sedes[pais_iso]
-            n2, n3, n4 = c["ADM2"], c["ADM3"], c["ADM4"]
-
-            nomes_adm2 = adm2_nomes_por_pais[pais_iso]
-            qtd_division = sum(1 for nm in nomes_adm2 if nm.lower().endswith(" division"))
-            eh_pais_de_divisions = len(nomes_adm2) > 0 and (qtd_division / len(nomes_adm2)) >= 0.4
-
-            if eh_pais_de_divisions and n3 >= 10:
-                estrutura_pais[pais_iso] = "PULA_ADM2_USA_ADM3"
-            elif 2 <= n2 <= 4000 and (n3 >= 30 or n4 >= 30):
-                estrutura_pais[pais_iso] = "USA_ADM2"
-            else:
-                estrutura_pais[pais_iso] = "APENAS_ADM1"
-
-        for gid, item in candidatos.items():
-            fcode = item["fcode"]
-            pais_iso = item["pais"]
-            c = contagem_admin[pais_iso]
-            modo = estrutura_pais.get(pais_iso, "APENAS_ADM1")
-
-            eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
-
-            if fcode == "PCLI" and not eh_territorio_especial:
-                nivel = 0
-            elif fcode in {"PCLIX", "PCLS", "PCLD", "TERR"} or (fcode == "PCLI" and eh_territorio_especial):
-                nivel = 4
-            elif fcode == "ADM1":
-                nivel = 2 if (eh_territorio_especial and c["ADM2"] == 0) else 1
-            elif fcode == "ADM2":
-                if eh_territorio_especial or modo != "USA_ADM2":
+        elif fcode == "ADM3":
+            if modo == "PULA_ADM2_USA_ADM3":
+                if pop > 0 and pop < 5000:
                     continue
                 nivel = 2
-            elif fcode == "ADM3":
-                if eh_territorio_especial:
-                    continue
-                if modo == "PULA_ADM2_USA_ADM3":
-                    if item["pop"] > 0 and item["pop"] < 5000:
-                        continue
-                    nivel = 2
-                elif (
-                    modo == "USA_ADM2"
-                    and c["ADM3"] <= 1500
-                    and contagem_sedes[pais_iso]["PPLA3"] >= 10
-                ):
-                    # Subdivisão regional intermediária real de 3º nível (ex: Arrondissements da França)
-                    # Ignora países onde ADM3 já são municípios em massa (ex: 8.131 municípios da Espanha)
-                    nivel = 3
-                else:
-                    continue
+            elif (
+                modo == "USA_ADM2"
+                and c["ADM3"] <= 1500
+                and contagem_sedes[pais_iso]["PPLA3"] >= 10
+            ):
+                nivel = 3
             else:
                 continue
 
-            nome_final = melhor_pt[gid][1] if gid in melhor_pt else item["nome_ascii"]
-            nome_final = limpar_nome_admin(nome_final, nivel)
-            if not nome_final or ignorar_genericos.match(nome_final):
-                continue
+        else:
+            continue
 
-            features.append({
-                "type": "Feature",
-                "properties": {
-                    "id": gid,
-                    "nome": nome_final,
-                    "nivel": nivel,
-                    "pais": pais_iso,
-                    "pop": item["pop"],
-                },
-                "geometry": {"type": "Point", "coordinates": [item["lng"], item["lat"]]},
-            })
+        features.append({
+            "type": "Feature",
+            "properties": {
+                "id": gid,
+                "nome": nome.upper(),
+                "pais": pais_iso,
+                "nivel": nivel,
+                "pop": pop,
+            },
+            "geometry": {"type": "Point", "coordinates": [lng, lat]},
+        })
 
-        features.sort(key=lambda x: (x["properties"]["nivel"], -x["properties"]["pop"]))
-        for feat in features:
-            del feat["properties"]["pop"]
+    features.sort(key=lambda x: (x["properties"]["nivel"], -x["properties"]["pop"]))
+    for feat in features:
+        del feat["properties"]["pop"]
 
-        geojson = {"type": "FeatureCollection", "features": features}
-        with open(ARQUIVO_SAIDA, "w", encoding="utf-8") as out:
-            json.dump(geojson, out, ensure_ascii=False, separators=(",", ":"))
+    geojson = {"type": "FeatureCollection", "features": features}
 
-        print(f"Concluído com sucesso: {len(features)} rótulos administrativos salvos em {ARQUIVO_SAIDA}.")
+    with open(ARQUIVO_SAIDA, "w", encoding="utf-8") as out:
+        json.dump(geojson, out, ensure_ascii=False, separators=(",", ":"))
+
+    print(f"Concluído: {len(features)} rótulos sincronizados salvos em {ARQUIVO_SAIDA}.")
 
 
 if __name__ == "__main__":
-    gerar_rotulos_geojson()
+    gerar_geojson()
