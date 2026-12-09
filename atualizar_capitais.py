@@ -311,7 +311,7 @@ def gerar_geojson():
             continue
 
         modo = estrutura_pais.get(pais_iso, "APENAS_ADM1")
-        eh_nivel_2 = (fcode == "PPLA2" and modo != "PULA_ADM2_USA_ADM3") or (
+        eh_nivel_2 = (fcode == "PPLA2" and modo == "USA_ADM2") or (
             fcode == "PPLA3" and modo == "PULA_ADM2_USA_ADM3"
         )
         if not eh_nivel_2:
