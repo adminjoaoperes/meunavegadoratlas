@@ -31,7 +31,6 @@ def normalizar_nome(texto):
         flags=re.IGNORECASE,
     )
     limpo = re.sub(r"[^a-z0-9]", "", texto.lower())
-    # Equivalência fonética c/k (ex: M'banza Congo <-> Mbanza-Kongo)
     return limpo.replace("k", "c")
 
 
@@ -44,7 +43,7 @@ def distancia_km(lat1, lon1, lat2, lon2):
     return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=15.0):
+def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=12.0):
     for f in features:
         if f["properties"]["pais"] == pais_iso and f["properties"]["nivel"] == nivel:
             flon, flat = f["geometry"]["coordinates"]
@@ -53,56 +52,53 @@ def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=15.0):
     return False
 
 
-def ancorar_em_cidade_real(pais_iso, nome_busca, lat, lng, cidades_por_pais, exigir_sede=False):
+def resolver_coordenada_capital(pais_iso, cap_nome, cap_lat, cap_lng, cidades_por_pais):
     """
-    Ancora a capital em uma cidade habitada real (feature_class P) do GeoNames.
-    Quando exigir_sede=True, considera apenas sedes administrativas (PPLC/PPLA/PPLA2/PPLA3)
-    para jamais cair em vilarejos aleatórios perto do centroide de um estado.
+    1. Quando o Wikidata já fornece a coordenada oficial da capital (cap_lat, cap_lng):
+       confia nessa coordenada exata (ex: İzmir, Manisa, Catete) e apenas faz 'snap' fino (< 15 km)
+       se encontrar a mesma cidade no GeoNames para obter o ID e a população real.
+       Jamais substitui por um vilarejo aleatório a 30 km!
+    2. Quando o Wikidata não tem P36 (cap_lat is None, ex: Bir El Ater):
+       busca exclusivamente uma cidade homônima real dentro do país (sem fallback por centroide).
     """
     candidatas = cidades_por_pais.get(pais_iso, [])
-    if not candidatas:
-        return nome_busca, lat, lng, None, 10000
-
-    nm_alvo = normalizar_nome(nome_busca)
-    melhor_homonima = None
-    melhor_score_homonima = None
-
+    nm_alvo = normalizar_nome(cap_nome)
     prioridade_sede = {"PPLC": 0, "PPLA": 1, "PPLA2": 2, "PPLA3": 3, "PPLA4": 4, "PPL": 5}
-    sedes_validas = ("PPLC", "PPLA", "PPLA2", "PPLA3")
 
+    if cap_lat is not None and cap_lng is not None:
+        melhor_snap = None
+        melhor_score = None
+        for c in candidatas:
+            d = distancia_km(cap_lat, cap_lng, c[3], c[4])
+            if d <= 15.0:
+                eh_homonima = 0 if (nm_alvo and (normalizar_nome(c[1]) == nm_alvo or normalizar_nome(c[2]) == nm_alvo)) else 1
+                score = (eh_homonima, prioridade_sede.get(c[5], 9), -c[10], d)
+                if melhor_score is None or score < melhor_score:
+                    melhor_score = score
+                    melhor_snap = c
+
+        if melhor_snap:
+            return cap_nome, melhor_snap[3], melhor_snap[4], melhor_snap[0], melhor_snap[10]
+        return cap_nome, cap_lat, cap_lng, None, 15000
+
+    # Caso sem P36 no Wikidata: exige correspondência exata de nome de cidade real no país
+    if not nm_alvo:
+        return None, None, None, None, 0
+
+    melhor_homonima = None
+    melhor_score_h = None
     for c in candidatas:
-        if exigir_sede and c[5] not in sedes_validas:
-            continue
-        if nm_alvo and (normalizar_nome(c[1]) == nm_alvo or normalizar_nome(c[2]) == nm_alvo):
-            dist = distancia_km(lat, lng, c[3], c[4]) if (lat is not None and lng is not None) else 0.0
-            if lat is not None and lng is not None and dist >= 220.0:
-                continue
-            score = (prioridade_sede.get(c[5], 9), -c[10], dist)
-            if melhor_score_homonima is None or score < melhor_score_homonima:
-                melhor_score_homonima = score
-                melhor_homonima = c
+        if normalizar_nome(c[1]) == nm_alvo or normalizar_nome(c[2]) == nm_alvo:
+            if c[5] in ("PPLC", "PPLA", "PPLA2", "PPLA3") or c[10] >= 1000:
+                score = (prioridade_sede.get(c[5], 9), -c[10])
+                if melhor_score_h is None or score < melhor_score_h:
+                    melhor_score_h = score
+                    melhor_homonima = c
 
     if melhor_homonima:
         return melhor_homonima[1], melhor_homonima[3], melhor_homonima[4], melhor_homonima[0], melhor_homonima[10]
 
-    if lat is not None and lng is not None:
-        melhor_proxima = None
-        melhor_dist_prox = 30.0
-        for c in candidatas:
-            if exigir_sede and c[5] not in sedes_validas:
-                continue
-            d = distancia_km(lat, lng, c[3], c[4])
-            if d < melhor_dist_prox:
-                melhor_dist_prox = d
-                melhor_proxima = c
-
-        if melhor_proxima:
-            return melhor_proxima[1], melhor_proxima[3], melhor_proxima[4], melhor_proxima[0], melhor_proxima[10]
-
-    if exigir_sede:
-        return None, None, None, None, 0
-
-    return nome_busca, lat, lng, None, 10000
+    return None, None, None, None, 0
 
 
 def gerar_geojson():
@@ -116,7 +112,7 @@ def gerar_geojson():
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/3.2"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/3.3"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -249,7 +245,7 @@ def gerar_geojson():
                 "geometry": {"type": "Point", "coordinates": [lng, lat]},
             })
 
-    # 2. Capitais de Nível 1 trianguladas (OSM Overpass + Wikidata + ancoragem em cidade GeoNames)
+    # 2. Capitais de Nível 1 trianguladas (OSM Overpass + Wikidata + GeoNames)
     registros_ordenados = sorted(
         registros_osm,
         key=lambda r: (0 if r.get("cap_lat") is not None else 1, r.get("osm_id", 0)),
@@ -268,13 +264,12 @@ def gerar_geojson():
             continue
 
         if reg.get("cap_lat") is not None and reg.get("cap_nome"):
-            nome_final, lat_final, lng_final, gid_cidade, pop_final = ancorar_em_cidade_real(
-                pais_iso, reg["cap_nome"], reg["cap_lat"], reg["cap_lng"], cidades_por_pais, exigir_sede=False
+            nome_final, lat_final, lng_final, gid_cidade, pop_final = resolver_coordenada_capital(
+                pais_iso, reg["cap_nome"], reg["cap_lat"], reg["cap_lng"], cidades_por_pais
             )
         else:
-            # Só ancora sem P36 se existir uma sede administrativa real homônima no GeoNames (nunca vilarejo genérico!)
-            nome_final, lat_final, lng_final, gid_cidade, pop_final = ancorar_em_cidade_real(
-                pais_iso, reg["nome"], reg["lat"], reg["lng"], cidades_por_pais, exigir_sede=True
+            nome_final, lat_final, lng_final, gid_cidade, pop_final = resolver_coordenada_capital(
+                pais_iso, reg["nome"], None, None, cidades_por_pais
             )
 
         if lat_final is None or lng_final is None:
@@ -314,7 +309,7 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng_final, lat_final]},
         })
 
-    # 3. Complemento GeoNames para PPLA ainda faltantes (ex: M'banza Congo / Zaire) + Nível 2 e Nível 3
+    # 3. Complemento GeoNames para PPLA ainda faltantes + Nível 2 e Nível 3
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades:
         if gid in vistas_gid:
             continue
@@ -338,8 +333,7 @@ def gerar_geojson():
                 or (nm_cap_norm and (pais_iso, nm_cap_norm) in capitais_nivel1_vistas)
             ):
                 continue
-            # Bloqueia PPLA se já houver qualquer capital de Nível 1 a menos de 45 km (evita duplicar Uíge ou Ícolo e Bengo)
-            if existe_capital_proxima(features, pais_iso, lat, lng, 1, 45.0):
+            if existe_capital_proxima(features, pais_iso, lat, lng, 1, 35.0):
                 continue
 
             nivel, tipo = 1, "Capital de Estado / Província / Região de nível 1"
