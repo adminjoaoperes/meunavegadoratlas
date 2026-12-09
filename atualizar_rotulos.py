@@ -1,8 +1,8 @@
 import io
 import json
-import math
 import re
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 import zipfile
@@ -21,20 +21,21 @@ ARQUIVO_CACHE_TRIANGULACAO = "_triangulacao_adm1.json"
 def normalizar_nome(texto):
     if not texto:
         return ""
+    texto = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
     texto = re.sub(r"\s*\([^)]*\)", "", texto)
     texto = re.sub(
-        r"^(Wilaya|Provincia|Província|Estado|Región|Region|Prefecture|Oblast|Distrito|Département|Department|Cercle|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
+        r"^(Wilaya|Provincia|Estado|Region|Prefecture|Oblast|Distrito|Departement|Department|Cercle|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
         "",
         texto,
         flags=re.IGNORECASE,
     )
     texto = re.sub(
-        r"\s+(Province|Província|Provincia|State|Estado|Region|Região|Región|Prefecture|Oblast|District|Distrito|Department|Departamento|Département|Governorate)$",
+        r"\s+(Province|Provincia|State|Estado|Region|Prefecture|Oblast|District|Distrito|Department|Departamento|Departement|Governorate|ili|Buyuksehir Belediyesi)$",
         "",
         texto,
         flags=re.IGNORECASE,
     )
-    return re.sub(r"[^a-z0-9]", "", texto.lower())
+    return re.sub(r"[^a-z0-9]", "", texto.lower()).replace("k", "c")
 
 
 def limpar_prefixo_exibicao(texto):
@@ -44,6 +45,12 @@ def limpar_prefixo_exibicao(texto):
         r"^(Região|Region|Région|Wilaya|Provincia|Província|Estado|Département|Department|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
         "",
         texto,
+        flags=re.IGNORECASE,
+    ).strip()
+    limpo = re.sub(
+        r"\s+(Province|Província|Provincia|State|Estado|Region|Região|Région|Department|Departamento|Département|Governorate)$",
+        "",
+        limpo,
         flags=re.IGNORECASE,
     ).strip()
     return limpo or texto
@@ -61,7 +68,7 @@ def baixar_nomes_paises_pt():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/3.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/4.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -80,59 +87,80 @@ def baixar_nomes_paises_pt():
 
 def consultar_overpass_bloco(bbox_str, nome_bloco):
     """
-    Consulta relações administrativas de 1º nível (admin_level=4) no OpenStreetMap (Overpass API)
-    com 'out center' para obter a geometria central exata e os membros admin_centre/capital.
+    Consulta blocos geográficos menores com retentativa exponencial para nunca perder dados
+    por HTTP 429 (Too Many Requests) ou 502 (Bad Gateway).
     """
     query = f"""
     [out:json][timeout:60][bbox:{bbox_str}];
-    relation["boundary"="administrative"]["admin_level"="4"];
-    out center;
+    relation["boundary"="administrative"]["admin_level"="4"]->.rels;
+    .rels out body center;
+    node(r.rels:"admin_centre");
+    out body;
+    node(r.rels:"capital");
+    out body;
     """
     payload = urllib.parse.urlencode({"data": query}).encode("utf-8")
 
-    for endpoint in OVERPASS_ENDPOINTS:
+    for tentativa in range(1, 4):
+        endpoint = OVERPASS_ENDPOINTS[(tentativa - 1) % len(OVERPASS_ENDPOINTS)]
         try:
             req = urllib.request.Request(
                 endpoint,
                 data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/3.0"},
+                headers={"User-Agent": "AtlasMundialSeculoXXI/4.1"},
             )
             with urllib.request.urlopen(req, timeout=75) as resp:
-                dados = json.loads(resp.read().decode("utf-8"))
+                texto = resp.read().decode("utf-8").strip()
+                if not texto.startswith("{"):
+                    raise ValueError("Resposta vazia/não-JSON do Overpass")
+                dados = json.loads(texto)
             elementos = dados.get("elements", [])
-            print(f"Overpass [{nome_bloco}]: {len(elementos)} relações admin_level=4 obtidas.")
+            n_rels = sum(1 for e in elementos if e.get("type") == "relation")
+            n_nodes = sum(1 for e in elementos if e.get("type") == "node")
+            print(f"Overpass [{nome_bloco}]: {n_rels} relações e {n_nodes} nós capitais.")
             return elementos
         except Exception as e:
-            print(f"Aviso Overpass [{nome_bloco}] em {endpoint}: {e}")
-            time.sleep(2.0)
+            espera = 6 * tentativa
+            print(f"Retentativa {tentativa}/3 Overpass [{nome_bloco}] após {espera}s ({e})")
+            time.sleep(espera)
+
+    print(f"FALHA definitiva no bloco [{nome_bloco}] após 3 tentativas.")
     return []
 
 
 def coletar_triangulacao_osm_wikidata():
-    """
-    Varre o globo em 6 macro-faixas geográficas no Overpass API para extrair 100% das divisões
-    admin_level=4 desenhadas pelo MapTiler, enriquecendo com Wikidata por QID direto.
-    """
+    # 12 blocos leves para evitar sobrecarga e timeout no servidor Overpass
     blocos = [
-        ("-36,-20,38,55", "África & Oriente Médio"),
-        ("35,-25,72,65", "Europa"),
-        ("-10,55,78,180", "Ásia & Oceania Norte"),
-        ("-50,110,-5,180", "Oceania Sul"),
-        ("5,-170,75,-50", "América do Norte & Central"),
-        ("-58,-85,15,-32", "América do Sul"),
+        ("0,-20,38,55", "África Norte & Oriente Médio"),
+        ("-36,-20,0,55", "África Sul & Central"),
+        ("35,-25,52,65", "Europa Sul & Leste"),
+        ("52,-25,72,65", "Europa Norte"),
+        ("-10,55,40,105", "Ásia Sul & Central"),
+        ("40,55,78,180", "Ásia Norte & Sibéria"),
+        ("-10,105,45,180", "Ásia Leste & Sudeste"),
+        ("-50,110,-5,180", "Oceania"),
+        ("38,-170,75,-50", "América do Norte (Norte)"),
+        ("5,-130,38,-50", "América do Norte (Sul) & Central"),
+        ("-20,-85,15,-32", "América do Sul (Norte)"),
+        ("-58,-85,-20,-32", "América do Sul (Sul)"),
     ]
 
     relacoes_por_id = {}
+    nos_admin_centre = {}
+
     for bbox, titulo in blocos:
         elems = consultar_overpass_bloco(bbox, titulo)
         for el in elems:
-            if el.get("type") == "relation" and "id" in el:
-                relacoes_por_id[el["id"]] = el
-        time.sleep(1.5)
+            tipo = el.get("type")
+            eid = el.get("id")
+            if tipo == "relation" and eid:
+                relacoes_por_id[eid] = el
+            elif tipo == "node" and eid and "lat" in el and "lon" in el:
+                nos_admin_centre[eid] = el
+        time.sleep(4.0)
 
-    print(f"Total único de relações OSM admin_level=4: {len(relacoes_por_id)}")
+    print(f"Total único: {len(relacoes_por_id)} relações OSM e {len(nos_admin_centre)} nós capitais.")
 
-    # Coleta QIDs do Wikidata presentes nas relações OSM para buscar nomes PT e capitais oficiais (P36)
     qids = set()
     for el in relacoes_por_id.values():
         wd = el.get("tags", {}).get("wikidata", "").strip()
@@ -163,7 +191,7 @@ def coletar_triangulacao_osm_wikidata():
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/3.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/4.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -195,7 +223,7 @@ def coletar_triangulacao_osm_wikidata():
                     }
         except Exception as e:
             print(f"Aviso lote QIDs Wikidata {i // tamanho_lote + 1}: {e}")
-        time.sleep(0.25)
+        time.sleep(0.3)
 
     registros_triangulados = []
     for osm_id, el in relacoes_por_id.items():
@@ -203,8 +231,6 @@ def coletar_triangulacao_osm_wikidata():
         center = el.get("center", {})
         if "lat" not in center or "lon" not in center:
             continue
-
-        # Ignora subdivisões puramente marítimas ou históricas
         if tags.get("maritime") == "yes" or tags.get("boundary") != "administrative":
             continue
 
@@ -229,12 +255,23 @@ def coletar_triangulacao_osm_wikidata():
         if not nome_bruto:
             continue
 
-        # Extrai eventual membro admin_centre ou capital diretamente da relação OSM
-        osm_cap_id = None
+        cap_nome = ""
+        cap_lat = None
+        cap_lng = None
         for m in el.get("members", []):
             if m.get("role") in ("admin_centre", "capital") and m.get("type") == "node":
-                osm_cap_id = m.get("ref")
-                break
+                no = nos_admin_centre.get(m.get("ref"))
+                if no:
+                    ntags = no.get("tags", {})
+                    cap_nome = ntags.get("name:pt") or ntags.get("name") or ntags.get("int_name") or ""
+                    cap_lat = round(float(no["lat"]), 5)
+                    cap_lng = round(float(no["lon"]), 5)
+                    break
+
+        if cap_lat is None and info_wd.get("cap_lat") is not None:
+            cap_nome = info_wd.get("cap_nome", "")
+            cap_lat = info_wd.get("cap_lat")
+            cap_lng = info_wd.get("cap_lng")
 
         registros_triangulados.append({
             "osm_id": osm_id,
@@ -243,10 +280,9 @@ def coletar_triangulacao_osm_wikidata():
             "lat": round(float(center["lat"]), 5),
             "lng": round(float(center["lon"]), 5),
             "wikidata": wd_qid,
-            "osm_cap_node": osm_cap_id,
-            "cap_nome": info_wd.get("cap_nome", ""),
-            "cap_lat": info_wd.get("cap_lat"),
-            "cap_lng": info_wd.get("cap_lng"),
+            "cap_nome": cap_nome,
+            "cap_lat": cap_lat,
+            "cap_lng": cap_lng,
         })
 
     return registros_triangulados
@@ -262,7 +298,7 @@ def gerar_geojson():
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/3.0"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.1"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -360,9 +396,13 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 2. Rótulos de Nível 1 triangulados (OSM Overpass + Wikidata)
+    # 2. Rótulos de Nível 1 triangulados (prioriza relações com admin_centre)
+    registros_ordenados = sorted(
+        registros_osm,
+        key=lambda r: (0 if r.get("cap_lat") is not None else 1, r.get("osm_id", 0)),
+    )
     paises_cobertos_osm = set()
-    for reg in registros_osm:
+    for reg in registros_ordenados:
         pais_iso = reg["iso"]
         c = contagem_admin[pais_iso]
         eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
