@@ -1,21 +1,16 @@
 import io
 import json
+import math
+import os
 import re
-import time
 import unicodedata
-import urllib.parse
 import urllib.request
 import zipfile
 from collections import defaultdict
 
 URL_GEONAMES = "https://download.geonames.org/export/dump/allCountries.zip"
-URL_WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
-OVERPASS_ENDPOINTS = [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-]
-ARQUIVO_SAIDA = "rotulos_admin.geojson"
 ARQUIVO_CACHE_TRIANGULACAO = "_triangulacao_adm1.json"
+ARQUIVO_SAIDA = "capitais.geojson"
 
 
 def normalizar_nome(texto):
@@ -38,265 +33,114 @@ def normalizar_nome(texto):
     return re.sub(r"[^a-z0-9]", "", texto.lower()).replace("k", "c")
 
 
-def limpar_prefixo_exibicao(texto):
-    if not texto:
-        return ""
-    limpo = re.sub(
-        r"^(Região|Region|Région|Wilaya|Provincia|Província|Estado|Département|Department|Governorate|Gouvernorat)\s+(de|del|do|da|des|du|of|d')?\s*",
-        "",
-        texto,
-        flags=re.IGNORECASE,
-    ).strip()
-    limpo = re.sub(
-        r"\s+(Province|Província|Provincia|State|Estado|Region|Região|Région|Department|Departamento|Département|Governorate)$",
-        "",
-        limpo,
-        flags=re.IGNORECASE,
-    ).strip()
-    return limpo or texto
+def distancia_km(lat1, lon1, lat2, lon2):
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def baixar_nomes_paises_pt():
-    nomes_pt = {}
-    query = """
-    SELECT DISTINCT ?iso ?countryLabel WHERE {
-      ?country wdt:P297 ?iso .
-      SERVICE wikibase:label { bd:serviceParam wikibase:language "pt,en". }
-    }
+def existe_capital_proxima(features, pais_iso, lat, lng, nivel, raio_km=3.0):
+    for f in features:
+        if f["properties"]["pais"] == pais_iso and f["properties"]["nivel"] == nivel:
+            flon, flat = f["geometry"]["coordinates"]
+            if distancia_km(lat, lng, flat, flon) < raio_km:
+                return True
+    return False
+
+
+def buscar_metadados_cidade(pais_iso, reg, cidades_por_pais, features_existentes):
     """
-    url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
-    req = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "AtlasMundialSeculoXXI/4.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
-            "Accept": "application/sparql-results+json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=45) as resp:
-            dados = json.loads(resp.read().decode("utf-8"))
-        for b in dados.get("results", {}).get("bindings", []):
-            iso = b.get("iso", {}).get("value", "").upper()
-            lbl = b.get("countryLabel", {}).get("value", "")
-            if iso and lbl and not lbl.startswith("Q") and iso not in nomes_pt:
-                nomes_pt[iso] = lbl
-    except Exception as e:
-        print(f"Aviso nomes países Wikidata: {e}")
-    return nomes_pt
-
-
-def consultar_overpass_bloco(bbox_str, nome_bloco):
+    1. Se a relação OSM ou Wikidata já trouxe cap_lat/cap_lng: mantém a coordenada exata.
+    2. Se veio sem cap_lat (ex: províncias novas sem P36/admin_centre como Moxico Leste ou Cuando):
+       - Primeiro tenta cidade homônima no país (ex: Bir El Ater);
+       - Senão, busca a maior sede oficial (PPLA/PPLA2) do GeoNames num raio de 120 km do centroide
+         que ainda não seja capital de outra província (ex: Cazombo em Moxico Leste, Mavinga em Cuando).
     """
-    Busca relações admin_level=4 E os nós membros com papel 'admin_centre' ou 'capital',
-    retornando as coordenadas exatas de cada capital diretamente da estrutura do OpenStreetMap.
-    """
-    query = f"""
-    [out:json][timeout:75][bbox:{bbox_str}];
-    relation["boundary"="administrative"]["admin_level"="4"]->.rels;
-    .rels out body center;
-    node(r.rels:"admin_centre");
-    out body;
-    node(r.rels:"capital");
-    out body;
-    """
-    payload = urllib.parse.urlencode({"data": query}).encode("utf-8")
+    candidatas = cidades_por_pais.get(pais_iso, [])
+    cap_nome = reg.get("cap_nome", "")
+    cap_lat = reg.get("cap_lat")
+    cap_lng = reg.get("cap_lng")
+    prioridade_sede = {"PPLC": 0, "PPLA": 1, "PPLA2": 2, "PPLA3": 3, "PPLA4": 4, "PPL": 5}
 
-    for endpoint in OVERPASS_ENDPOINTS:
-        try:
-            req = urllib.request.Request(
-                endpoint,
-                data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/4.0"},
-            )
-            with urllib.request.urlopen(req, timeout=90) as resp:
-                dados = json.loads(resp.read().decode("utf-8"))
-            elementos = dados.get("elements", [])
-            n_rels = sum(1 for e in elementos if e.get("type") == "relation")
-            n_nodes = sum(1 for e in elementos if e.get("type") == "node")
-            print(f"Overpass [{nome_bloco}]: {n_rels} relações e {n_nodes} nós admin_centre obtidos.")
-            return elementos
-        except Exception as e:
-            print(f"Aviso Overpass [{nome_bloco}] em {endpoint}: {e}")
-            time.sleep(2.0)
-    return []
+    if cap_lat is not None and cap_lng is not None:
+        melhor_id = None
+        melhor_pop = 15000
+        melhor_nome = cap_nome
+        melhor_dist = 8.0
 
+        for c in candidatas:
+            d = distancia_km(cap_lat, cap_lng, c[3], c[4])
+            if d < melhor_dist:
+                melhor_dist = d
+                melhor_id = c[0]
+                melhor_pop = c[10]
+                if not melhor_nome:
+                    melhor_nome = c[1]
 
-def coletar_triangulacao_osm_wikidata():
-    blocos = [
-        ("-36,-20,38,55", "África & Oriente Médio"),
-        ("35,-25,72,65", "Europa"),
-        ("-10,55,78,180", "Ásia & Oceania Norte"),
-        ("-50,110,-5,180", "Oceania Sul"),
-        ("5,-170,75,-50", "América do Norte & Central"),
-        ("-58,-85,15,-32", "América do Sul"),
-    ]
+        return melhor_nome or "Capital Regional", cap_lat, cap_lng, melhor_id, melhor_pop
 
-    relacoes_por_id = {}
-    nos_admin_centre = {}
+    # Caso sem cap_lat: 2A - Cidade homônima ao nome da província (ex: Bir El Ater)
+    nm_alvo = normalizar_nome(reg.get("nome", ""))
+    if nm_alvo:
+        melhor_homonima = None
+        melhor_score = None
+        for c in candidatas:
+            if normalizar_nome(c[1]) == nm_alvo or normalizar_nome(c[2]) == nm_alvo:
+                if c[5] in ("PPLC", "PPLA", "PPLA2", "PPLA3") or c[10] >= 1000:
+                    score = (prioridade_sede.get(c[5], 9), -c[10])
+                    if melhor_score is None or score < melhor_score:
+                        melhor_score = score
+                        melhor_homonima = c
+        if melhor_homonima:
+            return melhor_homonima[1], melhor_homonima[3], melhor_homonima[4], melhor_homonima[0], melhor_homonima[10]
 
-    for bbox, titulo in blocos:
-        elems = consultar_overpass_bloco(bbox, titulo)
-        for el in elems:
-            tipo = el.get("type")
-            eid = el.get("id")
-            if tipo == "relation" and eid:
-                relacoes_por_id[eid] = el
-            elif tipo == "node" and eid and "lat" in el and "lon" in el:
-                nos_admin_centre[eid] = el
-        time.sleep(1.5)
+    # Caso sem cap_lat e nome diferente da capital: 2B - Sede oficial (PPLA/PPLA2) mais populosa na área
+    adm_lat = reg.get("lat")
+    adm_lng = reg.get("lng")
+    if adm_lat is not None and adm_lng is not None:
+        melhor_sede = None
+        melhor_score_sede = None
+        for c in candidatas:
+            if c[5] not in ("PPLA", "PPLA2"):
+                continue
+            d = distancia_km(adm_lat, adm_lng, c[3], c[4])
+            if d <= 120.0 and not existe_capital_proxima(features_existentes, pais_iso, c[3], c[4], 1, 25.0):
+                score = (prioridade_sede.get(c[5], 9), -c[10], d)
+                if melhor_score_sede is None or score < melhor_score_sede:
+                    melhor_score_sede = score
+                    melhor_sede = c
+        if melhor_sede:
+            return melhor_sede[1], melhor_sede[3], melhor_sede[4], melhor_sede[0], melhor_sede[10]
 
-    print(f"Total único: {len(relacoes_por_id)} relações OSM e {len(nos_admin_centre)} nós capitais.")
-
-    # Busca no Wikidata apenas para relações sem admin_centre no OSM ou para traduzir nomes para PT
-    qids = set()
-    for el in relacoes_por_id.values():
-        wd = el.get("tags", {}).get("wikidata", "").strip()
-        if re.match(r"^Q\d+$", wd):
-            qids.add(wd)
-
-    wd_info = {}
-    lista_qids = sorted(qids)
-    tamanho_lote = 180
-    for i in range(0, len(lista_qids), tamanho_lote):
-        lote = lista_qids[i : i + tamanho_lote]
-        valores_q = " ".join(f"wd:{q}" for q in lote)
-        query = f"""
-        SELECT DISTINCT ?item ?itemLabel ?iso ?capLabel ?capCoord WHERE {{
-          VALUES ?item {{ {valores_q} }}
-          OPTIONAL {{
-            ?item wdt:P17 ?country .
-            ?country wdt:P297 ?iso .
-          }}
-          OPTIONAL {{
-            ?item wdt:P36 ?cap .
-            ?cap wdt:P625 ?capCoord .
-          }}
-          SERVICE wikibase:label {{ bd:serviceParam wikibase:language "pt,en,fr,es". }}
-        }}
-        """
-        url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
-        req = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": "AtlasMundialSeculoXXI/4.0 (https://github.com/adminjoaoperes/meunavegadoratlas)",
-                "Accept": "application/sparql-results+json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                dados = json.loads(resp.read().decode("utf-8"))
-            for b in dados.get("results", {}).get("bindings", []):
-                item_uri = b.get("item", {}).get("value", "")
-                qid = item_uri.rsplit("/", 1)[-1] if item_uri else ""
-                lbl = b.get("itemLabel", {}).get("value", "")
-                iso = b.get("iso", {}).get("value", "").upper()
-                cap_lbl = b.get("capLabel", {}).get("value", "")
-                cap_coord = b.get("capCoord", {}).get("value", "")
-
-                cap_lat, cap_lng = None, None
-                m = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", cap_coord)
-                if m and cap_lbl and not cap_lbl.startswith("Q"):
-                    cap_lng = round(float(m.group(1)), 5)
-                    cap_lat = round(float(m.group(2)), 5)
-
-                if qid:
-                    atual = wd_info.get(qid, {})
-                    wd_info[qid] = {
-                        "label_pt": lbl if (lbl and not lbl.startswith("Q")) else atual.get("label_pt", ""),
-                        "iso": iso or atual.get("iso", ""),
-                        "cap_nome": cap_lbl if cap_lat is not None else atual.get("cap_nome", ""),
-                        "cap_lat": cap_lat if cap_lat is not None else atual.get("cap_lat"),
-                        "cap_lng": cap_lng if cap_lng is not None else atual.get("cap_lng"),
-                    }
-        except Exception as e:
-            print(f"Aviso lote QIDs Wikidata {i // tamanho_lote + 1}: {e}")
-        time.sleep(0.25)
-
-    registros_triangulados = []
-    for osm_id, el in relacoes_por_id.items():
-        tags = el.get("tags", {})
-        center = el.get("center", {})
-        if "lat" not in center or "lon" not in center:
-            continue
-        if tags.get("maritime") == "yes" or tags.get("boundary") != "administrative":
-            continue
-
-        wd_qid = tags.get("wikidata", "").strip()
-        info_wd = wd_info.get(wd_qid, {})
-
-        iso = (
-            tags.get("ISO3166-1:alpha2")
-            or tags.get("ISO3166-2", "")[:2]
-            or info_wd.get("iso", "")
-        ).upper()
-        if not re.match(r"^[A-Z]{2}$", iso):
-            continue
-
-        nome_bruto = (
-            info_wd.get("label_pt")
-            or tags.get("name:pt")
-            or tags.get("name")
-            or tags.get("int_name")
-            or ""
-        )
-        if not nome_bruto:
-            continue
-
-        # Prioridade 1 para capital: nó admin_centre / capital direto da relação OSM
-        cap_nome = ""
-        cap_lat = None
-        cap_lng = None
-        for m in el.get("members", []):
-            if m.get("role") in ("admin_centre", "capital") and m.get("type") == "node":
-                no = nos_admin_centre.get(m.get("ref"))
-                if no:
-                    ntags = no.get("tags", {})
-                    cap_nome = ntags.get("name:pt") or ntags.get("name") or ntags.get("int_name") or ""
-                    cap_lat = round(float(no["lat"]), 5)
-                    cap_lng = round(float(no["lon"]), 5)
-                    break
-
-        # Prioridade 2: capital oficial (P36) do Wikidata se a relação OSM não tinha admin_centre
-        if cap_lat is None and info_wd.get("cap_lat") is not None:
-            cap_nome = info_wd.get("cap_nome", "")
-            cap_lat = info_wd.get("cap_lat")
-            cap_lng = info_wd.get("cap_lng")
-
-        registros_triangulados.append({
-            "osm_id": osm_id,
-            "iso": iso,
-            "nome": limpar_prefixo_exibicao(nome_bruto),
-            "lat": round(float(center["lat"]), 5),
-            "lng": round(float(center["lon"]), 5),
-            "wikidata": wd_qid,
-            "cap_nome": cap_nome,
-            "cap_lat": cap_lat,
-            "cap_lng": cap_lng,
-        })
-
-    return registros_triangulados
+    return None, None, None, None, 0
 
 
 def gerar_geojson():
-    nomes_paises_pt = baixar_nomes_paises_pt()
-    registros_osm = coletar_triangulacao_osm_wikidata()
-
-    with open(ARQUIVO_CACHE_TRIANGULACAO, "w", encoding="utf-8") as f_cache:
-        json.dump(registros_osm, f_cache, ensure_ascii=False)
-    print(f"Cache de triangulação salvo com {len(registros_osm)} divisões de Nível 1.")
+    registros_osm = []
+    if os.path.exists(ARQUIVO_CACHE_TRIANGULACAO):
+        with open(ARQUIVO_CACHE_TRIANGULACAO, "r", encoding="utf-8") as f_cache:
+            registros_osm = json.load(f_cache)
+        print(f"Carregadas {len(registros_osm)} divisões trianguladas (OSM + Wikidata).")
+    else:
+        print("Aviso: _triangulacao_adm1.json não encontrado; execute atualizar_rotulos.py antes.")
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.0"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/4.1"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
-    contagem_admin = defaultdict(lambda: defaultdict(int))
     contagem_sedes = defaultdict(lambda: defaultdict(int))
+    contagem_admin = defaultdict(lambda: defaultdict(int))
     pop_pais = defaultdict(int)
     adm2_nomes_por_pais = defaultdict(list)
-    entidades_admin = []
+    nomes_adm1_por_chave = {}
+    nomes_adm1_normalizados = set()
+    cidades_brutas = []
 
     with zipfile.ZipFile(io.BytesIO(dados_zip)) as zf:
         with zf.open("allCountries.txt") as f:
@@ -308,39 +152,57 @@ def gerar_geojson():
                 feature_class = colunas[6]
                 feature_code = colunas[7]
                 pais_iso = colunas[8]
+
                 if not pais_iso:
                     continue
 
-                if feature_class == "P" and feature_code in ("PPLC", "PPLA", "PPLA2", "PPLA3", "PPLA4"):
-                    contagem_sedes[pais_iso][feature_code] += 1
+                if feature_class == "A":
+                    if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
+                        pop_pais[pais_iso] = max(pop_pais[pais_iso], int(colunas[14] or 0))
+                    if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR", "ADM1", "ADM2", "ADM3", "ADM4"):
+                        contagem_admin[pais_iso][feature_code] += 1
+                    if feature_code == "ADM2":
+                        adm2_nomes_por_pais[pais_iso].append(colunas[2] or colunas[1])
+                    if feature_code == "ADM1" and colunas[10]:
+                        nomes_adm1_por_chave[(pais_iso, colunas[10])] = (colunas[1], colunas[2])
+                        nm_norm = normalizar_nome(colunas[2] or colunas[1])
+                        if nm_norm:
+                            nomes_adm1_normalizados.add((pais_iso, nm_norm))
                     continue
 
-                if feature_class != "A":
-                    continue
+                if feature_class == "P":
+                    if feature_code in ("PPLC", "PPLA", "PPLA2", "PPLA3", "PPLA4"):
+                        contagem_sedes[pais_iso][feature_code] += 1
+                    if feature_code in ("PPLC", "PPLA", "PPLA2", "PPLA3", "PPL", "PPLA4"):
+                        pop = int(colunas[14] or 0)
+                        cidades_brutas.append((
+                            colunas[0],
+                            colunas[1],
+                            colunas[2],
+                            round(float(colunas[4]), 5),
+                            round(float(colunas[5]), 5),
+                            feature_code,
+                            pais_iso,
+                            colunas[10],  # admin1_code
+                            colunas[11],  # admin2_code
+                            colunas[12],  # admin3_code
+                            pop,
+                        ))
 
-                if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR", "ADM1", "ADM2", "ADM3", "ADM4"):
-                    contagem_admin[pais_iso][feature_code] += 1
+    cidades_por_pais = defaultdict(list)
+    for item in cidades_brutas:
+        cidades_por_pais[item[6]].append(item)
 
-                if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
-                    pop_pais[pais_iso] = max(pop_pais[pais_iso], int(colunas[14] or 0))
-
-                if feature_code == "ADM2":
-                    adm2_nomes_por_pais[pais_iso].append(colunas[2] or colunas[1])
-
-                if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR", "ADM1", "ADM2", "ADM3"):
-                    entidades_admin.append((
-                        colunas[0],
-                        colunas[1],
-                        colunas[2],
-                        round(float(colunas[4]), 5),
-                        round(float(colunas[5]), 5),
-                        feature_code,
-                        pais_iso,
-                        colunas[10],
-                        colunas[11],
-                        colunas[12],
-                        int(colunas[14] or 0),
-                    ))
+    cidades = []
+    for item in cidades_brutas:
+        fcode, pais_iso, pop = item[5], item[6], item[10]
+        nm_norm = normalizar_nome(item[2] or item[1])
+        if (
+            fcode in ("PPLC", "PPLA", "PPLA2", "PPLA3")
+            or pop >= 2000
+            or (pais_iso, nm_norm) in nomes_adm1_normalizados
+        ):
+            cidades.append(item)
 
     estrutura_pais = {}
     for pais_iso, c in contagem_admin.items():
@@ -356,38 +218,57 @@ def gerar_geojson():
         else:
             estrutura_pais[pais_iso] = "APENAS_ADM1"
 
+    prioridade_fcode = {"PPLC": 0, "PPLA": 1, "PPLA2": 2, "PPLA3": 3, "PPLA4": 4, "PPL": 5}
+    cidades.sort(key=lambda x: (prioridade_fcode.get(x[5], 9), -x[10]))
+
     features = []
-    vistas_pais = set()
-    adm1_vistos_norm = set()
+    vistas_gid = set()
+    vistas_divisao = set()
+    adm1_com_capital = set()
+    adm1_nome_com_capital = set()
+    capitais_nivel1_vistas = set()
 
-    # 1. Países (Nível 0) e Territórios Especiais (Nível 4)
-    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
-        if fcode not in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
-            continue
-        if pais_iso in vistas_pais:
-            continue
-
+    # 1. Capitais Nacionais (Nível 0) e de Territórios Especiais (Nível 4)
+    pplc_por_pais = {}
+    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades:
         c = contagem_admin[pais_iso]
         eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
-        nivel = 4 if eh_territorio_especial else 0
-        nome_exibicao = nomes_paises_pt.get(pais_iso, nome)
+        eh_micro_entidade = eh_territorio_especial or (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
 
-        vistas_pais.add(pais_iso)
-        features.append({
-            "type": "Feature",
-            "properties": {
-                "id": gid,
-                "nome": nome_exibicao.upper(),
-                "pais": pais_iso,
-                "nivel": nivel,
-                "pop": max(pop, pop_pais[pais_iso]),
-            },
-            "geometry": {"type": "Point", "coordinates": [lng, lat]},
-        })
+        if fcode == "PPLC" or (fcode == "PPLA" and eh_micro_entidade):
+            if (0, pais_iso) in vistas_divisao:
+                continue
+            nivel = 4 if eh_territorio_especial else 0
+            tipo = "Capital de Território / Região Especial" if eh_territorio_especial else "Capital Nacional"
+            vistas_divisao.add((0, pais_iso))
+            vistas_gid.add(gid)
+            if fcode == "PPLC":
+                pplc_por_pais[pais_iso] = (gid, adm1, lat, lng)
+            if adm1:
+                adm1_com_capital.add((pais_iso, adm1))
+                n_orig, n_asc = nomes_adm1_por_chave.get((pais_iso, adm1), ("", ""))
+                adm1_nome_com_capital.add((pais_iso, normalizar_nome(n_asc or n_orig)))
 
-    # 2. Rótulos de Nível 1 triangulados (OSM Overpass + Wikidata)
-    paises_cobertos_osm = set()
-    for reg in registros_osm:
+            features.append({
+                "type": "Feature",
+                "properties": {
+                    "id": gid,
+                    "nome": nome,
+                    "pais": pais_iso,
+                    "nivel": nivel,
+                    "tipo": tipo,
+                    "pop": pop,
+                },
+                "geometry": {"type": "Point", "coordinates": [lng, lat]},
+            })
+
+    # 2. Capitais de Nível 1 diretas dos nós admin_centre do OSM + Wikidata
+    registros_ordenados = sorted(
+        registros_osm,
+        key=lambda r: (0 if r.get("cap_lat") is not None else 1, r.get("osm_id", 0)),
+    )
+
+    for reg in registros_ordenados:
         pais_iso = reg["iso"]
         c = contagem_admin[pais_iso]
         eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
@@ -395,27 +276,52 @@ def gerar_geojson():
         if eh_micro_entidade:
             continue
 
-        nm_norm = normalizar_nome(reg["nome"])
-        if not nm_norm or (pais_iso, nm_norm) in adm1_vistos_norm:
+        nm_admin_norm = normalizar_nome(reg["nome"])
+        if not nm_admin_norm or (pais_iso, nm_admin_norm) in adm1_nome_com_capital:
             continue
 
-        adm1_vistos_norm.add((pais_iso, nm_norm))
-        paises_cobertos_osm.add(pais_iso)
+        nome_final, lat_final, lng_final, gid_cidade, pop_final = buscar_metadados_cidade(
+            pais_iso, reg, cidades_por_pais, features
+        )
+
+        if lat_final is None or lng_final is None:
+            continue
+
+        if pais_iso in pplc_por_pais:
+            _, _, nat_lat, nat_lng = pplc_por_pais[pais_iso]
+            if distancia_km(lat_final, lng_final, nat_lat, nat_lng) < 3.0:
+                adm1_nome_com_capital.add((pais_iso, nm_admin_norm))
+                continue
+
+        nm_cap_norm = normalizar_nome(nome_final)
+        if (nm_cap_norm and (pais_iso, nm_cap_norm) in capitais_nivel1_vistas) or existe_capital_proxima(
+            features, pais_iso, lat_final, lng_final, 1, 3.0
+        ):
+            adm1_nome_com_capital.add((pais_iso, nm_admin_norm))
+            continue
+
+        adm1_nome_com_capital.add((pais_iso, nm_admin_norm))
+        if nm_cap_norm:
+            capitais_nivel1_vistas.add((pais_iso, nm_cap_norm))
+        if gid_cidade:
+            vistas_gid.add(gid_cidade)
+
         features.append({
             "type": "Feature",
             "properties": {
-                "id": f"osm_{reg['osm_id']}",
-                "nome": reg["nome"].upper(),
+                "id": gid_cidade or f"osm_{reg['osm_id']}",
+                "nome": nome_final,
                 "pais": pais_iso,
                 "nivel": 1,
-                "pop": 50000,
+                "tipo": "Capital de Estado / Província / Região de nível 1",
+                "pop": pop_final,
             },
-            "geometry": {"type": "Point", "coordinates": [reg["lng"], reg["lat"]]},
+            "geometry": {"type": "Point", "coordinates": [lng_final, lat_final]},
         })
 
-    # 3. Complemento GeoNames para ADM1 (países sem retorno OSM) + ADM2 e ADM3 globais
-    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in entidades_admin:
-        if fcode in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
+    # 3. Complemento GeoNames para PPLA ainda faltantes + Nível 2 e 3
+    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, adm3, pop in cidades:
+        if gid in vistas_gid:
             continue
 
         c = contagem_admin[pais_iso]
@@ -423,47 +329,71 @@ def gerar_geojson():
         eh_territorio_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
         eh_micro_entidade = eh_territorio_especial or (c["ADM2"] == 0 and pop_pais[pais_iso] < 250000)
 
-        if eh_micro_entidade:
-            continue
-
-        if fcode == "ADM1":
-            if pais_iso in paises_cobertos_osm:
+        if fcode == "PPLA":
+            if eh_micro_entidade:
                 continue
-            nm_norm = normalizar_nome(nome_ascii or nome)
-            if not nm_norm or (pais_iso, nm_norm) in adm1_vistos_norm:
+            if pais_iso in pplc_por_pais and pplc_por_pais[pais_iso][1] == adm1:
                 continue
-            adm1_vistos_norm.add((pais_iso, nm_norm))
-            nivel = 1
-
-        elif fcode == "ADM2":
-            if modo != "USA_ADM2":
+            nome_adm1_orig, nome_adm1_ascii = nomes_adm1_por_chave.get((pais_iso, adm1), ("", ""))
+            nm_adm1_norm = normalizar_nome(nome_adm1_ascii or nome_adm1_orig)
+            nm_cap_norm = normalizar_nome(nome_ascii or nome)
+            if (
+                (pais_iso, adm1) in adm1_com_capital
+                or (nm_adm1_norm and (pais_iso, nm_adm1_norm) in adm1_nome_com_capital)
+                or (nm_cap_norm and (pais_iso, nm_cap_norm) in capitais_nivel1_vistas)
+            ):
                 continue
-            nivel = 2
+            if existe_capital_proxima(features, pais_iso, lat, lng, 1, 10.0):
+                continue
 
-        elif fcode == "ADM3":
+            nivel, tipo = 1, "Capital de Estado / Província / Região de nível 1"
+            chave_divisao = (1, pais_iso, adm1) if adm1 else (1, pais_iso, gid)
+            if adm1:
+                adm1_com_capital.add((pais_iso, adm1))
+                if nm_adm1_norm:
+                    adm1_nome_com_capital.add((pais_iso, nm_adm1_norm))
+            if nm_cap_norm:
+                capitais_nivel1_vistas.add((pais_iso, nm_cap_norm))
+
+        elif fcode == "PPLA2":
+            if eh_micro_entidade or modo != "USA_ADM2" or pop < 1000:
+                continue
+            if (pais_iso, normalizar_nome(nome_ascii or nome)) in nomes_adm1_normalizados:
+                continue
+            nivel, tipo = 2, "Capital Regional de nível 2"
+            chave_divisao = (2, pais_iso, adm1, adm2) if adm2 else (2, pais_iso, gid)
+
+        elif fcode == "PPLA3":
+            if eh_micro_entidade or pop < 5000:
+                continue
             if modo == "PULA_ADM2_USA_ADM3":
-                if pop > 0 and pop < 5000:
-                    continue
-                nivel = 2
+                nivel, tipo = 2, "Capital Regional de nível 2"
             elif (
                 modo == "USA_ADM2"
                 and c["ADM3"] <= 1500
                 and contagem_sedes[pais_iso]["PPLA3"] >= 10
             ):
-                nivel = 3
+                nivel, tipo = 3, "Capital Regional de nível 3"
             else:
                 continue
+            chave_divisao = (nivel, pais_iso, adm1, adm2, adm3) if adm3 else (nivel, pais_iso, gid)
 
         else:
             continue
 
+        if chave_divisao in vistas_divisao:
+            continue
+
+        vistas_gid.add(gid)
+        vistas_divisao.add(chave_divisao)
         features.append({
             "type": "Feature",
             "properties": {
                 "id": gid,
-                "nome": nome.upper(),
+                "nome": nome,
                 "pais": pais_iso,
                 "nivel": nivel,
+                "tipo": tipo,
                 "pop": pop,
             },
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
@@ -478,7 +408,7 @@ def gerar_geojson():
     with open(ARQUIVO_SAIDA, "w", encoding="utf-8") as out:
         json.dump(geojson, out, ensure_ascii=False, separators=(",", ":"))
 
-    print(f"Concluído: {len(features)} rótulos triangulados salvos em {ARQUIVO_SAIDA}.")
+    print(f"Concluído: {len(features)} capitais trianguladas salvas em {ARQUIVO_SAIDA}.")
 
 
 if __name__ == "__main__":
