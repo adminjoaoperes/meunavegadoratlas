@@ -18,7 +18,7 @@ def normalizar_nome(texto):
         return ""
     texto = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
     texto = re.sub(r"\s*\([^)]*\)", "", texto)
-    return re.sub(r"[^a-z0-9]", "", texto.lower()).replace("k", "c")
+    return re.sub(r"[^a-z0-9]", "", texto.lower()).replace("k", "c").replace("y", "i")
 
 
 def distancia_km(lat1, lon1, lat2, lon2):
@@ -39,12 +39,14 @@ def gerar_geojson():
 
     print("Baixando base completa do GeoNames (allCountries)...")
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/5.1"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/5.3"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
     contagem_admin = defaultdict(lambda: defaultdict(int))
+    contagem_sedes = defaultdict(lambda: defaultdict(int))
+    adm2_nomes_por_pais = defaultdict(list)
     pop_pais = defaultdict(int)
     sedes_nacionais = []
     sedes_estaduais = []
@@ -64,14 +66,19 @@ def gerar_geojson():
                     continue
 
                 if feature_class == "A":
-                    if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR", "ADM1", "ADM2", "ADM3"):
+                    if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR", "ADM1", "ADM2", "ADM3", "ADM4"):
                         contagem_admin[pais_iso][feature_code] += 1
                     if feature_code in ("PCLI", "PCLIX", "PCLS", "PCLD", "TERR"):
                         pop_pais[pais_iso] = max(pop_pais[pais_iso], int(colunas[14] or 0))
+                    if feature_code == "ADM2":
+                        adm2_nomes_por_pais[pais_iso].append(colunas[2] or colunas[1])
                     continue
 
                 if feature_class != "P":
                     continue
+
+                if feature_code in ("PPLC", "PPLA", "PPLA2", "PPLA3", "PPLA4"):
+                    contagem_sedes[pais_iso][feature_code] += 1
 
                 if feature_code == "PPLC":
                     sedes_nacionais.append((
@@ -109,10 +116,24 @@ def gerar_geojson():
                         int(colunas[14] or 0),
                     ))
 
+    # Espelha exatamente a classificação hierárquica do atualizar_rotulos.py
+    estrutura_pais = {}
+    for pais_iso, c in contagem_admin.items():
+        n2, n3, n4 = c["ADM2"], c["ADM3"], c["ADM4"]
+        nomes_adm2 = adm2_nomes_por_pais[pais_iso]
+        qtd_division = sum(1 for nm in nomes_adm2 if nm.lower().endswith(" division"))
+        eh_pais_de_divisions = len(nomes_adm2) > 0 and (qtd_division / len(nomes_adm2)) >= 0.4
+
+        if eh_pais_de_divisions and n3 >= 10:
+            estrutura_pais[pais_iso] = "PULA_ADM2_USA_ADM3"
+        elif 2 <= n2 <= 4000 and (n3 >= 30 or n4 >= 30):
+            estrutura_pais[pais_iso] = "USA_ADM2"
+        else:
+            estrutura_pais[pais_iso] = "APENAS_ADM1"
+
     features = []
     coords_nacionais = []
     coords_estaduais = []
-    adm1_capitais_vistas = set()
 
     # 1. Capitais Nacionais (PPLC + capitais administrativas duplas como La Paz na Bolívia)
     sedes_nacionais.sort(key=lambda x: -x[7])
@@ -120,7 +141,6 @@ def gerar_geojson():
         if any(distancia_km(lat, lng, clat, clng) < 12.0 for clat, clng in coords_nacionais):
             continue
         coords_nacionais.append((lat, lng))
-        adm1_capitais_vistas.add((pais_iso, normalizar_nome(nome_ascii or nome)))
         features.append({
             "type": "Feature",
             "properties": {
@@ -134,12 +154,10 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # Garante La Paz (sede de governo da Bolívia) além de Sucre (PPLC constitucional)
     for gid, nome, nome_ascii, lat, lng, pais_iso, adm1, pop in sedes_estaduais:
         if pais_iso == "BO" and normalizar_nome(nome_ascii or nome) == "lapaz":
             if not any(distancia_km(lat, lng, clat, clng) < 12.0 for clat, clng in coords_nacionais):
                 coords_nacionais.append((lat, lng))
-                adm1_capitais_vistas.add((pais_iso, "lapaz"))
                 features.append({
                     "type": "Feature",
                     "properties": {
@@ -153,7 +171,7 @@ def gerar_geojson():
                     "geometry": {"type": "Point", "coordinates": [lng, lat]},
                 })
 
-    # 2. Capitais Estaduais / Provinciais / Departamentais trianguladas
+    # 2. Capitais Estaduais / Provinciais / Departamentais trianguladas (Nível 1)
     registros_ordenados = sorted(
         registros_osm,
         key=lambda r: (0 if r.get("cap_lat") is not None else 1, str(r.get("osm_id", ""))),
@@ -167,17 +185,12 @@ def gerar_geojson():
         if not cap_nome or cap_lat is None or cap_lng is None or not pais_iso:
             continue
 
-        cap_norm = normalizar_nome(cap_nome)
-        # Não duplica se já é capital nacional (ex: Kinshasa, Brazzaville, La Paz, Sucre)
         if any(distancia_km(cap_lat, cap_lng, clat, clng) < 15.0 for clat, clng in coords_nacionais):
-            adm1_capitais_vistas.add((pais_iso, cap_norm))
             continue
-
         if any(distancia_km(cap_lat, cap_lng, elat, elng) < 15.0 for elat, elng in coords_estaduais):
             continue
 
         coords_estaduais.append((cap_lat, cap_lng))
-        adm1_capitais_vistas.add((pais_iso, cap_norm))
         features.append({
             "type": "Feature",
             "properties": {
@@ -191,7 +204,7 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [cap_lng, cap_lat]},
         })
 
-    # 3. Complemento GeoNames PPLA para qualquer capital estadual/provincial faltante
+    # 3. Complemento GeoNames PPLA para qualquer capital estadual/provincial faltante (Nível 1)
     sedes_estaduais.sort(key=lambda x: -x[7])
     for gid, nome, nome_ascii, lat, lng, pais_iso, adm1, pop in sedes_estaduais:
         c = contagem_admin[pais_iso]
@@ -206,7 +219,6 @@ def gerar_geojson():
             continue
 
         coords_estaduais.append((lat, lng))
-        adm1_capitais_vistas.add((pais_iso, normalizar_nome(nome_ascii or nome)))
         features.append({
             "type": "Feature",
             "properties": {
@@ -220,22 +232,24 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
         })
 
-    # 4. Capitais Locais / Municipais (PPLA2) para níveis de zoom aproximados
+    # 4. Capitais de Nível 2 (PPLA2 / PPLA3 em países PULA_ADM2_USA_ADM3) — sem filtro de população
     sedes_locais.sort(key=lambda x: -x[9])
-    coords_locais = []
+    coords_nivel_2 = []
     for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, pop in sedes_locais:
-        if fcode != "PPLA2":
+        modo = estrutura_pais.get(pais_iso, "APENAS_ADM1")
+        eh_nivel_2 = (fcode == "PPLA2" and modo != "PULA_ADM2_USA_ADM3") or (
+            fcode == "PPLA3" and modo == "PULA_ADM2_USA_ADM3"
+        )
+        if not eh_nivel_2:
             continue
-        if pop < 15000:
+        if any(distancia_km(lat, lng, clat, clng) < 10.0 for clat, clng in coords_nacionais):
             continue
-        if any(distancia_km(lat, lng, clat, clng) < 12.0 for clat, clng in coords_nacionais):
+        if any(distancia_km(lat, lng, elat, elng) < 10.0 for elat, elng in coords_estaduais):
             continue
-        if any(distancia_km(lat, lng, elat, elng) < 12.0 for elat, elng in coords_estaduais):
-            continue
-        if any(distancia_km(lat, lng, llat, llng) < 12.0 for llat, llng in coords_locais):
+        if any(distancia_km(lat, lng, llat, llng) < 10.0 for llat, llng in coords_nivel_2):
             continue
 
-        coords_locais.append((lat, lng))
+        coords_nivel_2.append((lat, lng))
         features.append({
             "type": "Feature",
             "properties": {
@@ -244,6 +258,39 @@ def gerar_geojson():
                 "pais": pais_iso,
                 "nivel": 2,
                 "capital": 3,
+                "pop": pop,
+            },
+            "geometry": {"type": "Point", "coordinates": [lng, lat]},
+        })
+
+    # 5. Capitais de Nível 3 (PPLA3) sincronizadas com os países que possuem rótulos de Nível 3
+    coords_nivel_3 = []
+    for gid, nome, nome_ascii, lat, lng, fcode, pais_iso, adm1, adm2, pop in sedes_locais:
+        if fcode != "PPLA3":
+            continue
+        c = contagem_admin[pais_iso]
+        modo = estrutura_pais.get(pais_iso, "APENAS_ADM1")
+        if not (modo == "USA_ADM2" and c["ADM3"] <= 1500 and contagem_sedes[pais_iso]["PPLA3"] >= 10):
+            continue
+
+        if any(distancia_km(lat, lng, clat, clng) < 6.0 for clat, clng in coords_nacionais):
+            continue
+        if any(distancia_km(lat, lng, elat, elng) < 6.0 for elat, elng in coords_estaduais):
+            continue
+        if any(distancia_km(lat, lng, llat, llng) < 6.0 for llat, llng in coords_nivel_2):
+            continue
+        if any(distancia_km(lat, lng, mlat, mlng) < 6.0 for mlat, mlng in coords_nivel_3):
+            continue
+
+        coords_nivel_3.append((lat, lng))
+        features.append({
+            "type": "Feature",
+            "properties": {
+                "id": gid,
+                "nome": nome,
+                "pais": pais_iso,
+                "nivel": 3,
+                "capital": 4,
                 "pop": pop,
             },
             "geometry": {"type": "Point", "coordinates": [lng, lat]},
