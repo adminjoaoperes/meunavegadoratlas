@@ -8,6 +8,7 @@ import unicodedata
 import urllib.parse
 import urllib.request
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import mapbox_vector_tile
 from shapely.geometry import Point, shape
@@ -22,6 +23,7 @@ ARQUIVO_CACHE_WIKIDATA = "_cache_wikidata_capitais.json"
 WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql"
 
 ESCADA_ADMIN_V4 = [30, 40, 50, 60, 61, 70]
+MAX_WORKERS_TILES = 24
 
 QIDS_MUNICIPIO = {
     "Q3184121", "Q484170", "Q2074737", "Q747074", "Q262166",
@@ -58,14 +60,14 @@ def distancia_km(lat1, lng1, lat2, lng2):
     return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
 
 
-def baixar_bytes(url, timeout=20):
-    req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2 (https://minjoaoperes.github.io)"})
+def baixar_bytes(url, timeout=12):
+    req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/32.0 (https://minjoaoperes.github.io)"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read()
         return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
 
 
-def baixar_json(url, timeout=20):
+def baixar_json(url, timeout=15):
     return json.loads(baixar_bytes(url, timeout=timeout).decode("utf-8"))
 
 
@@ -76,6 +78,14 @@ def tile_para_lnglat(x, y, z, px, py, extent=4096.0):
     lng = (tx / n) * 360.0 - 180.0
     lat_rad = math.atan(math.sinh(math.pi * (1.0 - 2.0 * (ty / n))))
     return round(lng, 5), round(math.degrees(lat_rad), 5)
+
+
+def lnglat_para_tile(lng, lat, z):
+    lat_rad = math.radians(max(-85.0511, min(85.0511, lat)))
+    n = 2.0 ** z
+    x = int((lng + 180.0) / 360.0 * n)
+    y = int((1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n)
+    return max(0, min(int(n) - 1, x)), max(0, min(int(n) - 1, y))
 
 
 def converter_poligono_mvt(geom_dict, z, x, y, extent=4096.0):
@@ -99,15 +109,6 @@ def converter_poligono_mvt(geom_dict, z, x, y, extent=4096.0):
     return None
 
 
-def extrair_admin_levels_do_filtro(filtro):
-    if not filtro or not isinstance(filtro, list):
-        return []
-    texto = json.dumps(filtro)
-    if "admin_level" not in texto:
-        return []
-    return sorted({int(m) for m in re.findall(r"\b(20|30|40|50|60|61|70|80)\b", texto)})
-
-
 def classificar_capital_tag_v4(cap_raw, cls_raw):
     cap_s = str(cap_raw or "").strip().lower()
     cls_s = str(cls_raw or "").strip().lower()
@@ -128,14 +129,6 @@ def normalizar_adm_level(adm_raw):
         return val * 10 if val < 10 else val
     except Exception:
         return None
-
-
-def lnglat_para_tile(lng, lat, z):
-    lat_rad = math.radians(max(-85.0511, min(85.0511, lat)))
-    n = 2.0 ** z
-    x = int((lng + 180.0) / 360.0 * n)
-    y = int((1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n)
-    return max(0, min(int(n) - 1, x)), max(0, min(int(n) - 1, y))
 
 
 def extrair_dados_planet_v4(style_url):
@@ -165,23 +158,11 @@ def extrair_dados_planet_v4(style_url):
     if not source_alvo:
         raise RuntimeError("Nenhuma fonte vetorial encontrada no style.json.")
 
-    source_layers_pontos = {"country_label", "state_label", "place", "place_label"}
-    source_layers_polys = {"administrative", "boundary", "admin", "country", "state"}
+    # Trava apenas nas source-layers administrativas reais (evita baixar/decodificar estradas 'road' e POIs)
+    source_layers_pontos = {"country_label", "state_label", "place_label", "place"}
+    source_layers_polys = {"boundary", "administrative"}
 
-    for layer in estilo.get("layers", []):
-        if layer.get("source") != source_alvo:
-            continue
-        if (layer.get("layout") or {}).get("visibility", "visible") == "none":
-            continue
-        sl = layer.get("source-layer", "")
-        if not sl:
-            continue
-        if layer.get("type") == "symbol":
-            source_layers_pontos.add(sl)
-        elif layer.get("type") in ("fill", "line"):
-            source_layers_polys.add(sl)
-
-    print(f"Fonte '{source_alvo}' selecionada | pontos={sorted(source_layers_pontos)} | polígonos={sorted(source_layers_polys)}", flush=True)
+    print(f"Fonte '{source_alvo}' selecionada (paralelismo={MAX_WORKERS_TILES} threads)...", flush=True)
 
     template = templates_por_source[source_alvo]
     paises_n0 = []
@@ -190,19 +171,22 @@ def extrair_dados_planet_v4(style_url):
     poligonos_v4_por_level = defaultdict(lambda: defaultdict(list))
     vistos = set()
     vistos_cap_v4 = set()
-    tiles_terrestres_z6 = set()
+    pontos_terrestres = []
 
-    def processar_tile(z, x, y):
+    def baixar_e_decodificar_tile(args):
+        z, x, y = args
         url_t = template.replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y))
         try:
-            raw = baixar_bytes(url_t, timeout=12)
+            raw = baixar_bytes(url_t, timeout=10)
             if not raw:
-                return False
-            decoded = mapbox_vector_tile.decode(raw)
+                return z, x, y, None
+            return z, x, y, mapbox_vector_tile.decode(raw)
         except Exception:
-            return False
+            return z, x, y, None
 
-        teve_dado_terra = False
+    def processar_decoded(z, x, y, decoded):
+        if not decoded:
+            return
         for sl_nome, ldata in decoded.items():
             eh_layer_ponto = sl_nome in source_layers_pontos
             eh_layer_poly = sl_nome in source_layers_polys
@@ -218,7 +202,6 @@ def extrair_dados_planet_v4(style_url):
                 if gtype in ("Polygon", "MultiPolygon") and eh_layer_poly:
                     adm_p = normalizar_adm_level(props.get("admin_level"))
                     if adm_p in ([20] + ESCADA_ADMIN_V4):
-                        teve_dado_terra = True
                         if (z == 4 and adm_p <= 40) or (z in (6, 8, 9) and adm_p > 40):
                             geom_geo = converter_poligono_mvt(geom, z, x, y, extent)
                             if geom_geo:
@@ -252,8 +235,9 @@ def extrair_dados_planet_v4(style_url):
                 if not nome_pt:
                     continue
 
-                teve_dado_terra = True
                 lng, lat = tile_para_lnglat(x, y, z, geom["coordinates"][0], geom["coordinates"][1], extent)
+                pontos_terrestres.append((lng, lat))
+
                 iso_pais = str(
                     props.get("iso_a2")
                     or props.get("iso3166_1_alpha_2")
@@ -307,28 +291,33 @@ def extrair_dados_planet_v4(style_url):
                 else:
                     subdivisoes_brutas.append(item)
 
-        return teve_dado_terra
+    def executar_lote_paralelo(coords_tiles, desc):
+        print(f"{desc} ({len(coords_tiles)} tiles)...", flush=True)
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS_TILES) as pool:
+            futuros = [pool.submit(baixar_e_decodificar_tile, c) for c in coords_tiles]
+            for fut in as_completed(futuros):
+                z, x, y, decoded = fut.result()
+                processar_decoded(z, x, y, decoded)
 
+    # 1) Varredura global nos zooms 4 e 6
     for z in (4, 6):
         total = 2 ** z
-        print(f"Extraindo tiles globais no zoom {z}...", flush=True)
-        for x in range(total):
-            for y in range(total):
-                teve_terra = processar_tile(z, x, y)
-                if z == 6 and teve_terra:
-                    tiles_terrestres_z6.add((x, y))
+        lote = [(z, x, y) for x in range(total) for y in range(total)]
+        executar_lote_paralelo(lote, f"Extraindo tiles globais no zoom {z}")
 
+    # 2) Gera tiles nos zooms 8 e 9 apenas ao redor dos pontos terrestres reais (com margem de ±1 tile)
     for z_alvo in (8, 9):
-        fator = 2 ** (z_alvo - 6)
+        n_max = (2 ** z_alvo) - 1
         tiles_alvo = set()
-        for tx6, ty6 in tiles_terrestres_z6:
-            for dx in range(fator):
-                for dy in range(fator):
-                    tiles_alvo.add((tx6 * fator + dx, ty6 * fator + dy))
+        for lng, lat in pontos_terrestres:
+            tx, ty = lnglat_para_tile(lng, lat, z_alvo)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    nx = max(0, min(n_max, tx + dx))
+                    ny = max(0, min(n_max, ty + dy))
+                    tiles_alvo.add((z_alvo, nx, ny))
 
-        print(f"Extraindo {len(tiles_alvo)} tiles terrestres no zoom {z_alvo}...", flush=True)
-        for x, y in sorted(tiles_alvo):
-            processar_tile(z_alvo, x, y)
+        executar_lote_paralelo(sorted(tiles_alvo), f"Extraindo tiles terrestres no zoom {z_alvo}")
 
     print(
         f"Extração v4 concluída (zooms 4, 6, 8, 9): {len(paises_n0)} países (20) | {len(subdivisoes_brutas)} regiões (30..70) | "
@@ -450,7 +439,7 @@ def consultar_wikidata_sparql(query):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/31.2 (https://minjoaoperes.github.io)",
+            "User-Agent": "AtlasMundialSeculoXXI/32.0 (https://minjoaoperes.github.io)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -483,7 +472,7 @@ def consultar_wikidata_bilingue(reg, nome_pais, eh_pais):
             f"&limit=3&search={urllib.parse.quote(termo)}"
         )
         try:
-            req = urllib.request.Request(url_api, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2"})
+            req = urllib.request.Request(url_api, headers={"User-Agent": "AtlasMundialSeculoXXI/32.0"})
             with urllib.request.urlopen(req, timeout=12) as resp:
                 data_s = json.loads(resp.read().decode("utf-8"))
             for item in data_s.get("search", []):
@@ -550,7 +539,7 @@ def geocodificar_cidade_web(nome_cidade, nome_pais, lat_ref, lng_ref, eh_pais=Fa
         f"&q={urllib.parse.quote(q)}"
     )
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2 (https://minjoaoperes.github.io)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/32.0 (https://minjoaoperes.github.io)"})
         with urllib.request.urlopen(req, timeout=12) as resp:
             itens = json.loads(resp.read().decode("utf-8"))
         melhor_coord = None
@@ -581,7 +570,7 @@ def pesquisar_capital_na_web(reg, nome_pais, eh_pais):
             f"&srsearch={urllib.parse.quote(termo)}"
         )
         try:
-            req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2"})
+            req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/32.0"})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 dados = json.loads(resp.read().decode("utf-8"))
             hits = dados.get("query", {}).get("search", [])
@@ -595,7 +584,7 @@ def pesquisar_capital_na_web(reg, nome_pais, eh_pais):
                 f"https://{lang}.wikipedia.org/w/api.php?action=query&prop=revisions&rvprop=content&rvsection=0&format=json"
                 f"&titles={urllib.parse.quote(titulo)}"
             )
-            req_w = urllib.request.Request(url_wiki, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2"})
+            req_w = urllib.request.Request(url_wiki, headers={"User-Agent": "AtlasMundialSeculoXXI/32.0"})
             with urllib.request.urlopen(req_w, timeout=10) as resp_w:
                 dw = json.loads(resp_w.read().decode("utf-8"))
             pages = dw.get("query", {}).get("pages", {})
@@ -618,7 +607,7 @@ def pesquisar_capital_na_web(reg, nome_pais, eh_pais):
 
             if not candidato:
                 url_sum = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))
-                req_s = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2"})
+                req_s = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/32.0"})
                 with urllib.request.urlopen(req_s, timeout=10) as resp_s:
                     resumo = json.loads(resp_s.read().decode("utf-8"))
                 texto = resumo.get("extract") or ""
