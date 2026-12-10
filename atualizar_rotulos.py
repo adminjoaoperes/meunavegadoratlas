@@ -32,6 +32,7 @@ OVERPASS_ENDPOINTS = [
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 ARQUIVO_CACHE_CASCATA = "_cascata_fronteiras.json"
 
+# Países onde após o Nível 1 já vêm municípios/unidades locais (parada obrigatória no Nível 1)
 PAISES_PARAR_NO_NIVEL_1 = {
     "BR", "PT", "ES", "UY", "PY", "CL", "PE", "EC", "CO", "VE", "BO",
     "MX", "GT", "HN", "SV", "NI", "CR", "PA", "CU", "DO", "HT",
@@ -245,7 +246,7 @@ def _capital_valida(nome_cap):
 def baixar_json(url, timeout=180):
     for tentativa in range(1, 4):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/20.2"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/21.0"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except Exception as e:
@@ -261,7 +262,7 @@ def executar_sparql_com_retry(query, timeout=50, tentativas=3):
             req = urllib.request.Request(
                 url,
                 headers={
-                    "User-Agent": "AtlasMundialSeculoXXI/20.2 (https://minjoaoperes.github.io)",
+                    "User-Agent": "AtlasMundialSeculoXXI/21.0 (https://minjoaoperes.github.io)",
                     "Accept": "application/sparql-results+json",
                 },
             )
@@ -287,7 +288,7 @@ def consultar_wikipedia_web_complementar(termo_busca, pais_nome="", lang="pt"):
         + urllib.parse.quote(consulta)
     )
     try:
-        req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/20.2"})
+        req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/21.0"})
         with urllib.request.urlopen(req, timeout=8) as resp:
             dados = json.loads(resp.read().decode("utf-8"))
         hits = dados.get("query", {}).get("search", [])
@@ -295,7 +296,7 @@ def consultar_wikipedia_web_complementar(termo_busca, pais_nome="", lang="pt"):
             return None
         titulo = reparar_mojibake_utf8(hits[0]["title"])
         url_sum = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))
-        req_sum = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/20.2"})
+        req_sum = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/21.0"})
         with urllib.request.urlopen(req_sum, timeout=8) as resp_s:
             resumo = json.loads(resp_s.read().decode("utf-8"))
         desc = reparar_mojibake_utf8((resumo.get("description") or "")).lower()
@@ -328,6 +329,37 @@ def consultar_wikipedia_web_complementar(termo_busca, pais_nome="", lang="pt"):
         }
     except Exception:
         return None
+
+
+def buscar_divisoes_oficiais_web(iso2, nome_pais_pt):
+    """
+    Busca na web (Wikipédia em PT e EN) divisões administrativas oficiais quando
+    há divergência ou lacuna de cobertura entre bases.
+    """
+    if not nome_pais_pt:
+        return []
+    encontrados = []
+    vistos = set()
+    for lang, prefixo in [("pt", "Subdivisões de "), ("en", "Administrative divisions of ")]:
+        url = (
+            f"https://{lang}.wikipedia.org/w/api.php?action=query&list=search&srlimit=3&format=json&srsearch="
+            + urllib.parse.quote(f"{prefixo}{nome_pais_pt}")
+        )
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/21.0"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                dados = json.loads(resp.read().decode("utf-8"))
+            for hit in dados.get("query", {}).get("search", []):
+                snippet = re.sub(r"<[^>]+>", " ", reparar_mojibake_utf8(hit.get("snippet", "")))
+                for m in re.findall(r"\b([A-ZÀ-Ú][a-zà-ÿA-ZÀ-Ú'\-]{2,22}(?:\s+[A-ZÀ-Úa-zà-ÿ'\-]{2,22}){0,2})\b", snippet):
+                    nome_limpo = limpar_prefixo_exibicao(m)
+                    nn = normalizar_nome(nome_limpo)
+                    if nn and len(nn) >= 3 and nn not in vistos and nn != normalizar_nome(nome_pais_pt):
+                        vistos.add(nn)
+                        encontrados.append(nome_limpo)
+        except Exception:
+            continue
+    return encontrados
 
 
 def carregar_geoboundaries_nivel(url, nivel_label):
@@ -466,7 +498,7 @@ def coletar_metadados_rapidos_osm():
                     req = urllib.request.Request(
                         endpoint,
                         data=payload,
-                        headers={"User-Agent": "AtlasMundialSeculoXXI/20.2"},
+                        headers={"User-Agent": "AtlasMundialSeculoXXI/21.0"},
                     )
                     with urllib.request.urlopen(req, timeout=25) as resp:
                         texto = resp.read().decode("utf-8").strip()
@@ -694,7 +726,7 @@ def enriquecer_qids_wikidata(qids):
 
 def processar_geonames():
     print("Baixando base complementar do GeoNames (allCountries)...", flush=True)
-    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/20.2"})
+    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/21.0"})
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
@@ -805,6 +837,7 @@ def _camada_eh_majoritariamente_municipal(itens):
 
 def auditar_e_construir_camadas_pais(
     iso2,
+    nome_pais_pt,
     gb_adm1_pais,
     gb_adm2_pais,
     osm_camadas_pais,
@@ -817,9 +850,10 @@ def auditar_e_construir_camadas_pais(
     cand_n1 = [r for r in gb_adm1_pais if not r.get("eh_cidade")]
     osm_n4 = [r for r in osm_camadas_pais.get(4, []) if not r.get("eh_cidade")]
 
-    # Mapa rápido de polígono ADM1 por nome normalizado para reaproveitar geometria real quando houver
     geom_por_nome_gb1 = {normalizar_nome(r["nome_pt"]): r.get("geom") for r in cand_n1 if r.get("geom") is not None}
 
+    # Precedência por atualidade/cobertura: se a base poligonal tiver menos divisões que o GeoNames ADM1,
+    # a fonte mais completa substitui a base defasada (sem somar duplicatas).
     gn_adm1 = gn_niveis_pais.get(1, [])
     if gn_adm1 and (not cand_n1 or len(cand_n1) < len(gn_adm1) * 0.75):
         sedes_p1 = (
@@ -856,6 +890,27 @@ def auditar_e_construir_camadas_pais(
             vistos_n1.add(nn1)
         if substitutos_n1:
             cand_n1 = substitutos_n1
+
+    # Busca factual complementar na web quando ainda há lacuna no Nível 1
+    if not cand_n1 and nome_pais_pt:
+        nomes_web = buscar_divisoes_oficiais_web(iso2, nome_pais_pt)
+        sedes_p1 = sedes_por_pais_fcode.get((iso2, "PPLA"), []) + sedes_por_pais_fcode.get((iso2, "PPLC"), [])
+        sede_padrao = sedes_p1[0] if sedes_p1 else None
+        for idx_w, n_web in enumerate(nomes_web[:25]):
+            cap_w = []
+            if sede_padrao and _capital_valida(sede_padrao["nome"]):
+                cap_w.append({"nome": _capital_valida(sede_padrao["nome"]), "lat": sede_padrao["lat"], "lng": sede_padrao["lng"]})
+            cand_n1.append({
+                "shape_id": f"web1_{iso2}_{idx_w}",
+                "nome_pt": n_web,
+                "nome_orig": n_web,
+                "geom": None,
+                "lat_int": sede_padrao["lat"] if sede_padrao else 0.0,
+                "lng_int": sede_padrao["lng"] if sede_padrao else 0.0,
+                "capitais": cap_w,
+                "eh_cidade": False,
+                "tem_filhos_gn": False,
+            })
 
     if iso2 in REFORMAS_ADMINISTRATIVAS_N1:
         reforma = REFORMAS_ADMINISTRATIVAS_N1[iso2]
@@ -974,7 +1029,6 @@ def gerar_geojson():
     metadados_costa = [{"lat_interna": r["lat_int"], "lng_interna": r["lng_int"]} for r in gb_adm0]
     arvore_costa = STRtree(geometrias_costa)
 
-    # Índice espacial de países para resolver relações OSM sem tag ISO3166
     paises_espaciais = []
     for r0 in gb_adm0:
         iso2_0 = iso3_para_iso2.get(r0["iso3"], r0["iso3"][:2])
@@ -1160,15 +1214,16 @@ def gerar_geojson():
 
     print("Auditando coerência e validando cascata (Nível 0 -> 1 -> 2 -> 3)...", flush=True)
     consultas_web_realizadas = 0
-    LIMITE_CONSULTAS_WEB = 450
+    LIMITE_CONSULTAS_WEB = 600
 
     for iso2 in sorted(todos_n0):
         poly_pais = paises_geom_por_iso[iso2]
         nome_pais_pt = nomes_paises_pt.get(iso2, "")
         camadas = auditar_e_construir_camadas_pais(
             iso2=iso2,
+            nome_pais_pt=nome_pais_pt,
             gb_adm1_pais=gb_adm1_por_pais.get(iso2, []),
-            gb_adm2_pais=gb_adm2_por_pais.get(iso2, []),
+            gb_adm2_pais=gb_adm2_pais.get(iso2, []),
             osm_camadas_pais=osm_por_pais_camada.get(iso2, {}),
             gn_niveis_pais=adm_gn_por_pais_nivel.get(iso2, {}),
             sedes_por_pais_fcode=sedes_por_pais_fcode,
@@ -1293,7 +1348,7 @@ def gerar_geojson():
     resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
     duracao = round(time.time() - t0, 1)
     print(
-        f"Concluído v20.2 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
+        f"Concluído v21.0 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
         f"{len(capitais_para_exportar)} capitais regionais | {consultas_web_realizadas} verificações web.",
         flush=True,
     )
