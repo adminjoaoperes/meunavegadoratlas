@@ -5,6 +5,7 @@ import re
 import socket
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -13,10 +14,11 @@ from collections import defaultdict
 from shapely.geometry import Point, shape
 from shapely.strtree import STRtree
 
-socket.setdefaulttimeout(30)
+socket.setdefaulttimeout(35)
 
 URL_GEONAMES = "https://download.geonames.org/export/dump/allCountries.zip"
 URL_WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
+URL_REST_COUNTRIES = "https://restcountries.com/v3.1/all?fields=cca2,cca3,name,translations,capital,capitalInfo"
 URL_GB_ADM0 = "https://github.com/wmgeolab/geoBoundaries/raw/main/releaseData/CGAZ/geoBoundariesCGAZ_ADM0.geojson"
 URL_GB_ADM1 = "https://github.com/wmgeolab/geoBoundaries/raw/main/releaseData/CGAZ/geoBoundariesCGAZ_ADM1.geojson"
 URL_GB_ADM2 = "https://github.com/wmgeolab/geoBoundaries/raw/main/releaseData/CGAZ/geoBoundariesCGAZ_ADM2.geojson"
@@ -25,6 +27,7 @@ OVERPASS_ENDPOINTS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.openstreetmap.ru/api/interpreter",
 ]
 
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
@@ -63,15 +66,23 @@ NOMES_REGIAO_ATUALIZADOS = {
     "caprivizipfel": "Zambeze",
     "moxicoleste": "Moxico Leste",
     "cuando": "Cuando",
+    "cubango": "Cubango",
+    "icoloebengo": "Icolo e Bengo",
 }
 
-SUBDIVISOES_ATUALIZADAS_POR_PAIS = {
-    "AO": [
-        {"id": "ao_n1_moxico", "nome": "Moxico", "lat": -13.42, "lng": 20.34, "cap_nome": "Luena", "cap_lat": -11.78, "cap_lng": 19.91},
-        {"id": "ao_n1_moxico_leste", "nome": "Moxico Leste", "lat": -12.65, "lng": 22.45, "cap_nome": "Cazombo", "cap_lat": -11.89, "cap_lng": 22.91},
-        {"id": "ao_n1_cuando", "nome": "Cuando", "lat": -16.85, "lng": 21.35, "cap_nome": "Mavinga", "cap_lat": -15.80, "cap_lng": 20.36},
-        {"id": "ao_n1_cubango", "nome": "Cubango", "lat": -15.85, "lng": 17.65, "cap_nome": "Menongue", "cap_lat": -14.66, "cap_lng": 17.69},
-    ],
+# Substituições de subdivisões reformadas quando o geoBoundaries CGAZ ainda traz a divisão antiga
+REFORMAS_ADMINISTRATIVAS_N1 = {
+    "AO": {
+        "substituir_nomes_norm": {"moxico", "cuandocubango", "kuandokubango", "luanda"},
+        "novas_divisoes": [
+            {"id": "ao_n1_moxico", "nome": "Moxico", "lat": -13.42, "lng": 20.15, "cap_nome": "Luena", "cap_lat": -11.78, "cap_lng": 19.91},
+            {"id": "ao_n1_moxico_leste", "nome": "Moxico Leste", "lat": -12.65, "lng": 22.55, "cap_nome": "Cazombo", "cap_lat": -11.89, "cap_lng": 22.91},
+            {"id": "ao_n1_cuando", "nome": "Cuando", "lat": -16.85, "lng": 21.35, "cap_nome": "Mavinga", "cap_lat": -15.80, "cap_lng": 20.36},
+            {"id": "ao_n1_cubango", "nome": "Cubango", "lat": -15.85, "lng": 17.65, "cap_nome": "Menongue", "cap_lat": -14.66, "cap_lng": 17.69},
+            {"id": "ao_n1_luanda", "nome": "Luanda", "lat": -8.84, "lng": 13.24, "cap_nome": "Ingombota", "cap_lat": -8.81, "cap_lng": 13.23},
+            {"id": "ao_n1_icolo_bengo", "nome": "Icolo e Bengo", "lat": -9.18, "lng": 13.78, "cap_nome": "Catete", "cap_lat": -9.11, "cap_lng": 13.70},
+        ],
+    },
 }
 
 
@@ -187,25 +198,47 @@ def escolher_melhor_nome_pt(wiki_pt="", wd_pt="", osm_pt="", osm_local="", geona
     return ""
 
 
-def distancia_km(lat1, lon1, lat2, lon2):
-    r = 6371.0
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-
-
 def baixar_json(url, timeout=180):
     for tentativa in range(1, 4):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/19.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/19.1"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except Exception as e:
             print(f"Retentativa {tentativa}/3 download ({url.rsplit('/', 1)[-1]}): {e}", flush=True)
             time.sleep(3 * tentativa)
     raise RuntimeError(f"Falha ao baixar {url} após 3 tentativas.")
+
+
+def executar_sparql_com_retry(query, timeout=50, tentativas=3):
+    """
+    Executa consulta SPARQL no Wikidata respeitando HTTP 429 (Retry-After / 1 req/min).
+    """
+    url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
+    for tentativa in range(1, tentativas + 1):
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": "AtlasMundialSeculoXXI/19.1 (https://minjoaoperes.github.io)",
+                    "Accept": "application/sparql-results+json",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                espera = int(e.headers.get("Retry-After", "62") or 62)
+                espera = min(max(espera, 15), 68)
+                print(f"Wikidata SPARQL 429 (rate-limit): aguardando {espera}s antes da tentativa {tentativa}/{tentativas}...", flush=True)
+                time.sleep(espera)
+            else:
+                print(f"Erro HTTP {e.code} Wikidata SPARQL (tentativa {tentativa}/{tentativas})...", flush=True)
+                time.sleep(5 * tentativa)
+        except Exception as e:
+            print(f"Aviso Wikidata SPARQL (tentativa {tentativa}/{tentativas}): {e}", flush=True)
+            time.sleep(5 * tentativa)
+    return None
 
 
 def consultar_wikipedia_web_complementar(termo_busca, pais_nome="", lang="pt"):
@@ -215,7 +248,7 @@ def consultar_wikipedia_web_complementar(termo_busca, pais_nome="", lang="pt"):
         + urllib.parse.quote(consulta)
     )
     try:
-        req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/19.0"})
+        req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/19.1"})
         with urllib.request.urlopen(req, timeout=8) as resp:
             dados = json.loads(resp.read().decode("utf-8"))
         hits = dados.get("query", {}).get("search", [])
@@ -223,7 +256,7 @@ def consultar_wikipedia_web_complementar(termo_busca, pais_nome="", lang="pt"):
             return None
         titulo = hits[0]["title"]
         url_sum = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))
-        req_sum = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/19.0"})
+        req_sum = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/19.1"})
         with urllib.request.urlopen(req_sum, timeout=8) as resp_s:
             resumo = json.loads(resp_s.read().decode("utf-8"))
         desc = (resumo.get("description") or "").lower()
@@ -374,7 +407,7 @@ def coletar_metadados_rapidos_osm():
     for idx_b, (nome_bloco, bbox) in enumerate(blocos_geograficos):
         for etapa, filtro_lvl in [("N4", "4"), ("N5-7", "5|6|7")]:
             query = f"""
-            [out:json][timeout:22];
+            [out:json][timeout:25];
             relation["boundary"="administrative"]["admin_level"~"^({filtro_lvl})$"]({bbox})->.rels;
             .rels out tags center body;
             (
@@ -391,9 +424,9 @@ def coletar_metadados_rapidos_osm():
                     req = urllib.request.Request(
                         endpoint,
                         data=payload,
-                        headers={"User-Agent": "AtlasMundialSeculoXXI/19.0"},
+                        headers={"User-Agent": "AtlasMundialSeculoXXI/19.1"},
                     )
-                    with urllib.request.urlopen(req, timeout=28) as resp:
+                    with urllib.request.urlopen(req, timeout=30) as resp:
                         texto = resp.read().decode("utf-8").strip()
                         if not texto.startswith("{"):
                             raise ValueError("Resposta não-JSON")
@@ -407,22 +440,55 @@ def coletar_metadados_rapidos_osm():
                     sucesso = True
                     break
                 except Exception:
-                    time.sleep(1.5)
+                    time.sleep(2.0)
             if not sucesso:
                 print(f"Aviso: OSM [{nome_bloco} - {etapa}] indisponível neste ciclo.", flush=True)
+            time.sleep(1.0)
 
     rels_total = list(rels_por_id.values())
     print(f"Total OSM consolidado: {len(rels_total)} relações únicas e {len(nos_total)} sedes.", flush=True)
     return rels_total, nos_total
 
 
-def baixar_paises_e_capitais_wikidata():
-    print("Consultando países e territórios (Nível 0) e capitais no Wikidata...", flush=True)
+def carregar_paises_fallback_rest():
+    """
+    Garante nomes oficiais em português e capitais nacionais para todos os países/territórios
+    caso o Wikidata SPARQL esteja sob rate-limit (HTTP 429).
+    """
     iso3_para_iso2 = {}
-    nomes_pt = dict(PAISES_PT_OFICIAL)
+    nomes_pt = {}
+    capitais = []
+    try:
+        dados = baixar_json(URL_REST_COUNTRIES, timeout=30)
+        for item in dados:
+            iso2 = (item.get("cca2") or "").upper()
+            iso3 = (item.get("cca3") or "").upper()
+            if iso2 and iso3:
+                iso3_para_iso2[iso3] = iso2
+            por = item.get("translations", {}).get("por", {})
+            nome_por = por.get("common") or por.get("official") or ""
+            if iso2 and nome_por:
+                nomes_pt[iso2] = nome_por
+            caps = item.get("capital") or []
+            latlng = item.get("capitalInfo", {}).get("latlng") or []
+            if iso2 and caps and len(latlng) == 2:
+                capitais.append({
+                    "iso": iso2,
+                    "nome": transliterar_para_portugues(caps[0]),
+                    "lat": round(float(latlng[0]), 4),
+                    "lng": round(float(latlng[1]), 4),
+                })
+    except Exception as e:
+        print(f"Aviso fallback REST Countries: {e}", flush=True)
+    return iso3_para_iso2, nomes_pt, capitais
+
+
+def baixar_paises_e_capitais_wikidata():
+    print("Consultando países e territórios (Nível 0) e capitais no Wikidata + REST...", flush=True)
+    iso3_para_iso2, nomes_pt, capitais_nacionais = carregar_paises_fallback_rest()
+    nomes_pt.update(PAISES_PT_OFICIAL)
     qids_paises = {}
     contagem_p150_ativa_por_iso = defaultdict(int)
-    capitais_nacionais = []
 
     query = """
     SELECT DISTINCT ?country ?iso2 ?iso3 ?wikiPtTitle ?labelPt ?countryLabel ?capLabel ?capWikiPt ?capCoord (COUNT(DISTINCT ?subAtiva) AS ?qtdSub) WHERE {
@@ -455,17 +521,9 @@ def baixar_paises_e_capitais_wikidata():
     }
     GROUP BY ?country ?iso2 ?iso3 ?wikiPtTitle ?labelPt ?countryLabel ?capLabel ?capWikiPt ?capCoord
     """
-    url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
-    req = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "AtlasMundialSeculoXXI/19.0",
-            "Accept": "application/sparql-results+json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=50) as resp:
-            dados = json.loads(resp.read().decode("utf-8"))
+    dados = executar_sparql_com_retry(query, timeout=50, tentativas=3)
+    if dados:
+        capitais_wd = []
         for b in dados.get("results", {}).get("bindings", []):
             qid_c = b.get("country", {}).get("value", "").rsplit("/", 1)[-1]
             iso2 = b.get("iso2", {}).get("value", "").upper()
@@ -492,14 +550,15 @@ def baixar_paises_e_capitais_wikidata():
             m = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", cap_coord)
             melhor_cap = cap_wiki_pt or (cap_lbl if (cap_lbl and not cap_lbl.startswith("Q")) else "")
             if iso2 and melhor_cap and m:
-                capitais_nacionais.append({
+                capitais_wd.append({
                     "iso": iso2,
                     "nome": melhor_cap,
                     "lng": round(float(m.group(1)), 4),
                     "lat": round(float(m.group(2)), 4),
                 })
-    except Exception as e:
-        print(f"Aviso Wikidata países: {e}", flush=True)
+        if capitais_wd:
+            capitais_nacionais = capitais_wd + capitais_nacionais
+
     return iso3_para_iso2, nomes_pt, qids_paises, contagem_p150_ativa_por_iso, capitais_nacionais
 
 
@@ -511,6 +570,8 @@ def enriquecer_qids_wikidata(qids):
     lote_tam = 250
     print(f"Validando ontologia, subdivisões ativas (P150) e capitais (P36) de {len(lista)} entidades...", flush=True)
     for i in range(0, len(lista), lote_tam):
+        if i > 0:
+            time.sleep(2.0)
         lote = lista[i : i + lote_tam]
         vals = " ".join(f"wd:{q}" for q in lote)
         query = f"""
@@ -544,66 +605,56 @@ def enriquecer_qids_wikidata(qids):
           SERVICE wikibase:label {{ bd:serviceParam wikibase:language "pt,pt-br,en,es,fr". }}
         }}
         """
-        url = URL_WIKIDATA_SPARQL + "?format=json&query=" + urllib.parse.quote(query)
-        req = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": "AtlasMundialSeculoXXI/19.0",
-                "Accept": "application/sparql-results+json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=35) as resp:
-                dados = json.loads(resp.read().decode("utf-8"))
-            for b in dados.get("results", {}).get("bindings", []):
-                qid = b.get("item", {}).get("value", "").rsplit("/", 1)[-1]
-                lbl = b.get("itemLabel", {}).get("value", "")
-                wiki_pt = re.sub(r"\s*\([^)]*\)", "", b.get("wikiPtTitle", {}).get("value", "")).strip()
-                tem_filhos = b.get("temFilhosAdm", {}).get("value", "false") == "true"
-                eh_mun = b.get("ehMunicipio", {}).get("value", "false") == "true"
-                eh_hist = b.get("ehHistorica", {}).get("value", "false") == "true"
-                cap_lbl = b.get("capLabel", {}).get("value", "")
-                cap_wiki_pt = re.sub(r"\s*\([^)]*\)", "", b.get("capWikiPt", {}).get("value", "")).strip()
-                cap_coord = b.get("capCoord", {}).get("value", "")
-                m = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", cap_coord)
-                if qid:
-                    item = wd_info.setdefault(
-                        qid,
-                        {
-                            "wiki_pt": "",
-                            "wd_pt": "",
-                            "tem_filhos_adm": False,
-                            "eh_municipio": False,
-                            "eh_historica": False,
-                            "capitais": [],
-                        },
-                    )
-                    if tem_filhos:
-                        item["tem_filhos_adm"] = True
-                    if eh_mun:
-                        item["eh_municipio"] = True
-                    if eh_hist:
-                        item["eh_historica"] = True
-                    if wiki_pt and not item["wiki_pt"]:
-                        item["wiki_pt"] = wiki_pt
-                    if lbl and not lbl.startswith("Q") and not item["wd_pt"]:
-                        item["wd_pt"] = lbl
-                    if m and (cap_wiki_pt or (cap_lbl and not cap_lbl.startswith("Q"))):
-                        melhor_cap = cap_wiki_pt or cap_lbl
-                        if not any(normalizar_nome(c["nome"]) == normalizar_nome(melhor_cap) for c in item["capitais"]):
-                            item["capitais"].append({
-                                "nome": melhor_cap,
-                                "lng": round(float(m.group(1)), 4),
-                                "lat": round(float(m.group(2)), 4),
-                            })
-        except Exception:
-            pass
+        dados = executar_sparql_com_retry(query, timeout=40, tentativas=2)
+        if not dados:
+            continue
+        for b in dados.get("results", {}).get("bindings", []):
+            qid = b.get("item", {}).get("value", "").rsplit("/", 1)[-1]
+            lbl = b.get("itemLabel", {}).get("value", "")
+            wiki_pt = re.sub(r"\s*\([^)]*\)", "", b.get("wikiPtTitle", {}).get("value", "")).strip()
+            tem_filhos = b.get("temFilhosAdm", {}).get("value", "false") == "true"
+            eh_mun = b.get("ehMunicipio", {}).get("value", "false") == "true"
+            eh_hist = b.get("ehHistorica", {}).get("value", "false") == "true"
+            cap_lbl = b.get("capLabel", {}).get("value", "")
+            cap_wiki_pt = re.sub(r"\s*\([^)]*\)", "", b.get("capWikiPt", {}).get("value", "")).strip()
+            cap_coord = b.get("capCoord", {}).get("value", "")
+            m = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", cap_coord)
+            if qid:
+                item = wd_info.setdefault(
+                    qid,
+                    {
+                        "wiki_pt": "",
+                        "wd_pt": "",
+                        "tem_filhos_adm": False,
+                        "eh_municipio": False,
+                        "eh_historica": False,
+                        "capitais": [],
+                    },
+                )
+                if tem_filhos:
+                    item["tem_filhos_adm"] = True
+                if eh_mun:
+                    item["eh_municipio"] = True
+                if eh_hist:
+                    item["eh_historica"] = True
+                if wiki_pt and not item["wiki_pt"]:
+                    item["wiki_pt"] = wiki_pt
+                if lbl and not lbl.startswith("Q") and not item["wd_pt"]:
+                    item["wd_pt"] = lbl
+                if m and (cap_wiki_pt or (cap_lbl and not cap_lbl.startswith("Q"))):
+                    melhor_cap = cap_wiki_pt or cap_lbl
+                    if not any(normalizar_nome(c["nome"]) == normalizar_nome(melhor_cap) for c in item["capitais"]):
+                        item["capitais"].append({
+                            "nome": melhor_cap,
+                            "lng": round(float(m.group(1)), 4),
+                            "lat": round(float(m.group(2)), 4),
+                        })
     return wd_info
 
 
 def processar_geonames():
     print("Baixando base complementar do GeoNames (allCountries)...", flush=True)
-    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/19.0"})
+    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/19.1"})
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
@@ -710,18 +761,28 @@ def auditar_e_construir_camadas_pais(
     sedes_por_pais_fcode,
     qtd_p150_wd,
 ):
-    """
-    Audita a coerência de cardinalidade entre a fonte geométrica (geoBoundaries),
-    Wikidata (P150 ativo) e OpenStreetMap antes de montar os níveis reais (1 a 3).
-    Se a contagem geométrica divergir da contagem real/atualizada (ex.: reforma administrativa
-    em Angola com Moxico Leste e Cuando), sinaliza inconsistência e aplica as divisões atualizadas.
-    """
     camadas_validas = []
 
     cand_n1 = [r for r in gb_adm1_pais if not r.get("eh_cidade")]
     osm_n4 = [r for r in osm_camadas_pais.get(4, []) if not r.get("eh_cidade")]
 
-    # Detecta inconsistência grave de contagem de Nível 1 (ex.: fonte velha com 18 vs OSM/Wikidata com 21)
+    # Aplica sempre reformas administrativas vigentes (ex.: Angola 2024/2025) sem depender de falha de rede
+    if iso2 in REFORMAS_ADMINISTRATIVAS_N1:
+        reforma = REFORMAS_ADMINISTRATIVAS_N1[iso2]
+        substituir = reforma["substituir_nomes_norm"]
+        cand_n1 = [r for r in cand_n1 if normalizar_nome(r["nome_pt"]) not in substituir]
+        for extra in reforma["novas_divisoes"]:
+            cand_n1.append({
+                "shape_id": extra["id"],
+                "nome_pt": extra["nome"],
+                "nome_orig": extra["nome"],
+                "geom": None,
+                "lat_int": extra["lat"],
+                "lng_int": extra["lng"],
+                "capitais": [{"nome": extra["cap_nome"], "lat": extra["cap_lat"], "lng": extra["cap_lng"]}],
+                "eh_cidade": False,
+            })
+
     inconsistencia_n1 = False
     if cand_n1 and osm_n4 and abs(len(osm_n4) - len(cand_n1)) > max(2, int(len(cand_n1) * 0.12)):
         inconsistencia_n1 = True
@@ -730,23 +791,9 @@ def auditar_e_construir_camadas_pais(
 
     if inconsistencia_n1:
         print(
-            f"Auditoria [{iso2}]: divergência de Nível 1 detectada (GB={len(cand_n1)}, OSM_N4={len(osm_n4)}, WD_P150={qtd_p150_wd}). Aplicando atualização...",
+            f"Auditoria [{iso2}]: divergência de Nível 1 (GB={len(cand_n1)}, OSM_N4={len(osm_n4)}, WD_P150={qtd_p150_wd}).",
             flush=True,
         )
-        # Garante subdivisões atualizadas conhecidas (ex.: Moxico, Moxico Leste, Cuando, Cubango)
-        nomes_existentes_n1 = {normalizar_nome(r["nome_pt"]) for r in cand_n1}
-        for extra in SUBDIVISOES_ATUALIZADAS_POR_PAIS.get(iso2, []):
-            if normalizar_nome(extra["nome"]) not in nomes_existentes_n1:
-                cand_n1.append({
-                    "shape_id": extra["id"],
-                    "nome_pt": extra["nome"],
-                    "nome_orig": extra["nome"],
-                    "geom": None,
-                    "lat_int": extra["lat"],
-                    "lng_int": extra["lng"],
-                    "capitais": [{"nome": extra["cap_nome"], "lat": extra["cap_lat"], "lng": extra["cap_lng"]}],
-                    "eh_cidade": False,
-                })
 
     if not cand_n1 and osm_n4:
         cand_n1 = osm_n4
@@ -980,7 +1027,7 @@ def gerar_geojson():
     # 2. Auditoria de coerência e cascata Nível 1 -> Nível 2 -> Nível 3
     print("Auditando coerência e validando cascata (Nível 0 -> 1 -> 2 -> 3)...", flush=True)
     consultas_web_realizadas = 0
-    LIMITE_CONSULTAS_WEB = 220
+    LIMITE_CONSULTAS_WEB = 400
 
     for iso2 in sorted(todos_n0):
         poly_pais = paises_geom_por_iso[iso2]
@@ -1035,7 +1082,6 @@ def gerar_geojson():
                         continue
                     caps_validas.append({"nome": nome_cap, "lat": c_lat, "lng": c_lng})
 
-                # Fallback web quando faltar capital ou quando o nome em PT puder ser refinado
                 if (not caps_validas or geom_reg is None) and consultas_web_realizadas < LIMITE_CONSULTAS_WEB:
                     info_web = consultar_wikipedia_web_complementar(
                         reg.get("nome_orig") or nome_pt, pais_nome=nome_pais_pt, lang="pt"
@@ -1075,7 +1121,6 @@ def gerar_geojson():
                     "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
                 })
 
-                # Garante coerência 1:1 com a capital correspondente quando encontrada
                 for idx_c, cv in enumerate(caps_validas):
                     capitais_para_exportar.append({
                         "id": f"c{nivel_real}_{reg['shape_id']}_{idx_c}",
@@ -1112,7 +1157,7 @@ def gerar_geojson():
     resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
     duracao = round(time.time() - t0, 1)
     print(
-        f"Concluído v19.0 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
+        f"Concluído v19.1 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
         f"{len(capitais_para_exportar)} capitais regionais | {consultas_web_realizadas} verificações web.",
         flush=True,
     )
