@@ -2609,7 +2609,6 @@ window.inicializarCamadaRotulosOficiais = async function() {
     if (props.pais === 'BR' && ignorarMacrorregioesBR.test(nomeLimpo)) return false;
     if (props.pais === 'PY' && ignorarMacrorregioesPY.test(nomeLimpo)) return false;
 
-    // Deduplica rótulos repetidos no mesmo país e nível dentro do rotulos_admin.geojson
     const chaveUnica = `${props.pais || ''}|${props.nivel || ''}|${normTexto(nomeLimpo)}`;
     if (chavesVistas.has(chaveUnica)) return false;
     chavesVistas.add(chaveUnica);
@@ -2706,7 +2705,7 @@ window.alternarVisibilidadeRotulosOficiais = function(visivel) {
 
       window.inicializarCamadaCapitaisOficiais();
 
-        fetch('./rotulos_intrusos.json?v=' + Date.now())
+      fetch('./rotulos_intrusos.json?v=' + Date.now())
         .then(r => r.ok ? r.json() : null)
         .then(intrusosPorLevel => {
           if (!intrusosPorLevel) return;
