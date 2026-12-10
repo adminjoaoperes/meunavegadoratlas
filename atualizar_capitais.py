@@ -9,10 +9,6 @@ URL_GEOBOUNDARIES_ADM0 = "https://github.com/wmgeolab/geoBoundaries/raw/main/rel
 ARQUIVO_CACHE_CASCATA = "_cascata_fronteiras.json"
 ARQUIVO_SAIDA = "capitais.geojson"
 
-CAPITAIS_ATUALIZADAS_NORM = {
-    "katima mulilo": "Katima Mulilo",
-}
-
 
 def normalizar_nome(texto):
     if not texto:
@@ -32,9 +28,6 @@ def limpar_nome_capital(texto):
         limpo,
         flags=re.IGNORECASE,
     ).strip()
-    chave = normalizar_nome(limpo or texto)
-    if chave in CAPITAIS_ATUALIZADAS_NORM:
-        return CAPITAIS_ATUALIZADAS_NORM[chave]
     return limpo or texto
 
 
@@ -42,7 +35,7 @@ def carregar_mascara_costeira_adm0():
     print("Baixando contorno costeiro global para validação de capitais...", flush=True)
     req = urllib.request.Request(
         URL_GEOBOUNDARIES_ADM0,
-        headers={"User-Agent": "AtlasMundialSeculoXXI/16.0"},
+        headers={"User-Agent": "AtlasMundialSeculoXXI/18.0"},
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados = json.loads(resp.read().decode("utf-8"))
@@ -211,7 +204,7 @@ def gerar_capitais_geojson():
         json.dump(geojson, out, ensure_ascii=False, separators=(",", ":"))
 
     resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
-    print(f"Concluído v16.0: {len(features)} capitais salvas em {ARQUIVO_SAIDA} {resumo}.", flush=True)
+    print(f"Concluído v18.0: {len(features)} capitais salvas em {ARQUIVO_SAIDA} {resumo}.", flush=True)
 
 
 if __name__ == "__main__":
