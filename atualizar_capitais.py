@@ -15,52 +15,6 @@ ARQUIVO_CACHE_CASCATA = "_cascata_fronteiras.json"
 ARQUIVO_ROTULOS = "rotulos_admin.geojson"
 ARQUIVO_CAPITAIS_SAIDA = "capitais.geojson"
 
-NOMES_CAPITAL_PT = {
-    "algiers": "Argel",
-    "ghardaia": "Ghardaia",
-    "ouargla": "Ouargla",
-    "djelfa": "Djelfa",
-    "constantine": "Constantina",
-    "m'sila": "M'Sila",
-    "msila": "M'Sila",
-    "tamanrasset": "Tamanrasset",
-    "tindouf": "Tindouf",
-    "adrar": "Adrar",
-    "bechar": "Bechar",
-    "oran": "Orã",
-    "tlemcen": "Tremecém",
-    "sidibelabbes": "Sidi Bel Abbès",
-    "mostaganem": "Mostaganem",
-    "mascara": "Mascara",
-    "relizane": "Relizane",
-    "tiaret": "Tiaret",
-    "saida": "Saida",
-    "sidi bel abbes": "Sidi Bel Abbès",
-    "kinshasa": "Kinshasa",
-    "lubumbashi": "Lubumbashi",
-    "kananga": "Kananga",
-    "mbuji-mayi": "Mbuji-Mayi",
-    "bukavu": "Bukavu",
-    "goma": "Goma",
-    "kisangani": "Kisangani",
-    "kindu": "Kindu",
-    "kolwezi": "Kolwezi",
-    "likasi": "Likasi",
-    "luanda": "Luanda",
-    "windhoek": "Windhoek",
-    "lusaka": "Lusaca",
-    "gaborone": "Gaborone",
-    "harare": "Harare",
-    "pretoria": "Pretória",
-    "maputo": "Maputo",
-    "dodoma": "Dodoma",
-    "paris": "Paris",
-    "brasília": "Brasília",
-    "brasilia": "Brasília",
-    "lisboa": "Lisboa",
-    "madrid": "Madri",
-}
-
 
 def reparar_mojibake_utf8(texto):
     if not texto:
@@ -88,9 +42,6 @@ def padronizar_nome_capital_pt(nome):
     limpo = reparar_mojibake_utf8(nome)
     if not limpo:
         return ""
-    chave = normalizar_chave(limpo)
-    if chave in NOMES_CAPITAL_PT:
-        return NOMES_CAPITAL_PT[chave]
     t = re.sub(r"\bSaint\b", "São", limpo, flags=re.IGNORECASE)
     t = re.sub(r"\bSt\.\b", "São", t, flags=re.IGNORECASE)
     if any(ord(ch) > 591 for ch in t):
@@ -101,7 +52,7 @@ def padronizar_nome_capital_pt(nome):
 def baixar_json(url, timeout=180):
     for tentativa in range(1, 4):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/20.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/21.0"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except Exception as e:
@@ -172,7 +123,7 @@ def gerar_capitais_geojson():
         cache = json.load(f)
 
     rotulos_ids_validos = set()
-    rotulos_por_pais_nivel = {}
+    rotulos_por_id = {}
     try:
         with open(ARQUIVO_ROTULOS, "r", encoding="utf-8") as fr:
             dados_r = json.load(fr)
@@ -181,15 +132,14 @@ def gerar_capitais_geojson():
             rid = props.get("id")
             if rid:
                 rotulos_ids_validos.add(rid)
-            coords = feat.get("geometry", {}).get("coordinates", [])
-            if len(coords) == 2:
-                chave = (props.get("pais", ""), int(props.get("nivel", 0)))
-                rotulos_por_pais_nivel.setdefault(chave, []).append({
-                    "id": rid,
+                coords = feat.get("geometry", {}).get("coordinates", [])
+                rotulos_por_id[rid] = {
                     "nome": props.get("nome", ""),
-                    "lng": float(coords[0]),
-                    "lat": float(coords[1]),
-                })
+                    "pais": props.get("pais", ""),
+                    "nivel": int(props.get("nivel", 0)),
+                    "lng": float(coords[0]) if len(coords) == 2 else 0.0,
+                    "lat": float(coords[1]) if len(coords) == 2 else 0.0,
+                }
     except Exception:
         pass
 
@@ -198,8 +148,8 @@ def gerar_capitais_geojson():
 
     features_cap = []
     vistos = set()
+    refs_cobertas = set()
 
-    # Capitais nacionais (capital = 1)
     nacionais_por_iso = {}
     for item in cache.get("capitais_nacionais_wd", []) + cache.get("capitais_nacionais_gn", []):
         iso = str(item.get("pais") or item.get("iso") or "").upper()
@@ -227,7 +177,6 @@ def gerar_capitais_geojson():
         nacionais_por_iso[iso] = feat
         features_cap.append(feat)
 
-    # Capitais regionais sincronizadas com rotulos_admin.geojson
     for item in cache.get("capitais_regionais", []):
         iso = str(item.get("pais") or "").upper()
         if not iso or (paises_validos and iso not in paises_validos):
@@ -238,6 +187,8 @@ def gerar_capitais_geojson():
         nivel_reg = int(item.get("nivel", 1))
         nivel_cap = int(item.get("capital", nivel_reg + 1))
         nome_pt = padronizar_nome_capital_pt(item.get("nome", ""))
+        if not nome_pt and ref_rotulo in rotulos_por_id:
+            nome_pt = padronizar_nome_capital_pt(rotulos_por_id[ref_rotulo]["nome"].title())
         if not nome_pt:
             continue
         lat_t, lng_t = ajustar_em_terra(item["lat"], item["lng"], geometrias, metadados, arvore)
@@ -245,6 +196,8 @@ def gerar_capitais_geojson():
         if chave_dedup in vistos:
             continue
         vistos.add(chave_dedup)
+        if ref_rotulo:
+            refs_cobertas.add(ref_rotulo)
         features_cap.append({
             "type": "Feature",
             "properties": {
@@ -258,13 +211,39 @@ def gerar_capitais_geojson():
             "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
         })
 
+    for rid, rinfo in rotulos_por_id.items():
+        iso = str(rinfo.get("pais") or "").upper()
+        nivel_reg = int(rinfo.get("nivel", 0))
+        if nivel_reg <= 0 or rid in refs_cobertas:
+            continue
+        nome_pt = padronizar_nome_capital_pt(rinfo.get("nome", "").title())
+        if not nome_pt:
+            continue
+        lat_t, lng_t = ajustar_em_terra(rinfo["lat"], rinfo["lng"], geometrias, metadados, arvore)
+        nivel_cap = nivel_reg + 1
+        chave_dedup = (iso, nivel_cap, rid, normalizar_chave(nome_pt))
+        if chave_dedup not in vistos:
+            vistos.add(chave_dedup)
+            features_cap.append({
+                "type": "Feature",
+                "properties": {
+                    "id": f"cap_fb_{rid}",
+                    "ref_rotulo": rid,
+                    "nome": nome_pt,
+                    "pais": iso,
+                    "nivel": nivel_reg,
+                    "capital": nivel_cap,
+                },
+                "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
+            })
+
     features_cap.sort(key=lambda x: (x["properties"]["capital"], x["properties"]["pais"], x["properties"]["nome"]))
     with open(ARQUIVO_CAPITAIS_SAIDA, "w", encoding="utf-8") as out:
         json.dump({"type": "FeatureCollection", "features": features_cap}, out, ensure_ascii=False, separators=(",", ":"))
 
     resumo_cap = {c: sum(1 for f in features_cap if f["properties"]["capital"] == c) for c in (1, 2, 3, 4)}
     duracao = round(time.time() - t0, 1)
-    print(f"Concluído v20.0 em {duracao}s: {len(features_cap)} capitais salvas em {ARQUIVO_CAPITAIS_SAIDA} {resumo_cap}.", flush=True)
+    print(f"Concluído v21.0 em {duracao}s: {len(features_cap)} capitais salvas em {ARQUIVO_CAPITAIS_SAIDA} {resumo_cap}.", flush=True)
 
 
 if __name__ == "__main__":
