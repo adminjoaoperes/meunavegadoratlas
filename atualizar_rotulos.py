@@ -32,7 +32,6 @@ OVERPASS_ENDPOINTS = [
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 ARQUIVO_CACHE_CASCATA = "_cascata_fronteiras.json"
 
-# Países onde após o Nível 1 já vêm municípios/unidades locais (parada obrigatória no Nível 1)
 PAISES_PARAR_NO_NIVEL_1 = {
     "BR", "PT", "ES", "UY", "PY", "CL", "PE", "EC", "CO", "VE", "BO",
     "MX", "GT", "HN", "SV", "NI", "CR", "PA", "CU", "DO", "HT",
@@ -68,6 +67,47 @@ PAISES_PT_OFICIAL = {
     "AU": "Austrália",
     "CA": "Canadá",
     "AR": "Argentina",
+    "GQ": "Guiné Equatorial",
+    "CY": "Chipre",
+    "CM": "Camarões",
+    "SZ": "Essuatíni",
+    "TN": "Tunísia",
+    "LY": "Líbia",
+    "EG": "Egito",
+    "MA": "Marrocos",
+    "SD": "Sudão",
+    "SS": "Sudão do Sul",
+    "ET": "Etiópia",
+    "KE": "Quênia",
+    "UG": "Uganda",
+    "RW": "Ruanda",
+    "BI": "Burundi",
+    "MW": "Malaui",
+    "SO": "Somália",
+    "ER": "Eritreia",
+    "DJ": "Djibuti",
+    "TD": "Chade",
+    "NE": "Níger",
+    "ML": "Mali",
+    "BF": "Burquina Faso",
+    "NG": "Nigéria",
+    "GH": "Gana",
+    "CI": "Costa do Marfim",
+    "SN": "Senegal",
+    "GN": "Guiné",
+    "GW": "Guiné-Bissau",
+    "SL": "Serra Leoa",
+    "LR": "Libéria",
+    "TG": "Togo",
+    "BJ": "Benim",
+    "GA": "Gabão",
+    "CF": "República Centro-Africana",
+    "ST": "São Tomé e Príncipe",
+    "CV": "Cabo Verde",
+    "MU": "Maurício",
+    "SC": "Seicheles",
+    "KM": "Comores",
+    "MG": "Madagascar",
 }
 
 NOMES_REGIAO_ATUALIZADOS = {
@@ -77,6 +117,28 @@ NOMES_REGIAO_ATUALIZADOS = {
     "cuando": "Cuando",
     "cubango": "Cubango",
     "icoloebengo": "Icolo e Bengo",
+    "algiers": "Argel",
+    "ghardaia": "Ghardaia",
+    "ouargla": "Ouargla",
+    "djelfa": "Djelfa",
+    "boumerdes": "Boumerdes",
+    "setif": "Setif",
+    "mila": "Mila",
+    "constantine": "Constantina",
+    "annaba": "Annaba",
+    "skikda": "Skikda",
+    "jijel": "Jijel",
+    "bejaia": "Bejaia",
+    "bouira": "Bouira",
+    "laghouat": "Laghouat",
+    "biskra": "Biskra",
+    "batna": "Batna",
+    "khenchela": "Khenchela",
+    "tebessa": "Tebessa",
+    "soukahras": "Souk Ahras",
+    "eloued": "El Oued",
+    "massila": "M'Sila",
+    "msila": "M'Sila",
 }
 
 PALAVRAS_INVALIDAS_CAPITAL = {
@@ -246,7 +308,7 @@ def _capital_valida(nome_cap):
 def baixar_json(url, timeout=180):
     for tentativa in range(1, 4):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/21.1"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/21.3"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except Exception as e:
@@ -262,7 +324,7 @@ def executar_sparql_com_retry(query, timeout=50, tentativas=3):
             req = urllib.request.Request(
                 url,
                 headers={
-                    "User-Agent": "AtlasMundialSeculoXXI/21.1 (https://minjoaoperes.github.io)",
+                    "User-Agent": "AtlasMundialSeculoXXI/21.3 (https://minjoaoperes.github.io)",
                     "Accept": "application/sparql-results+json",
                 },
             )
@@ -288,7 +350,7 @@ def consultar_wikipedia_web_complementar(termo_busca, pais_nome="", lang="pt"):
         + urllib.parse.quote(consulta)
     )
     try:
-        req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/21.1"})
+        req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/21.3"})
         with urllib.request.urlopen(req, timeout=8) as resp:
             dados = json.loads(resp.read().decode("utf-8"))
         hits = dados.get("query", {}).get("search", [])
@@ -296,7 +358,7 @@ def consultar_wikipedia_web_complementar(termo_busca, pais_nome="", lang="pt"):
             return None
         titulo = reparar_mojibake_utf8(hits[0]["title"])
         url_sum = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))
-        req_sum = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/21.1"})
+        req_sum = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/21.3"})
         with urllib.request.urlopen(req_sum, timeout=8) as resp_s:
             resumo = json.loads(resp_s.read().decode("utf-8"))
         desc = reparar_mojibake_utf8((resumo.get("description") or "")).lower()
@@ -342,7 +404,7 @@ def buscar_divisoes_oficiais_web(iso2, nome_pais_pt):
             + urllib.parse.quote(f"{prefixo}{nome_pais_pt}")
         )
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/21.1"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/21.3"})
             with urllib.request.urlopen(req, timeout=8) as resp:
                 dados = json.loads(resp.read().decode("utf-8"))
             for hit in dados.get("query", {}).get("search", []):
@@ -496,7 +558,7 @@ def coletar_metadados_rapidos_osm():
                 req = urllib.request.Request(
                     endpoint,
                     data=payload,
-                    headers={"User-Agent": "AtlasMundialSeculoXXI/21.1"},
+                    headers={"User-Agent": "AtlasMundialSeculoXXI/21.3"},
                 )
                 with urllib.request.urlopen(req, timeout=14) as resp:
                     texto = resp.read().decode("utf-8").strip()
@@ -730,7 +792,7 @@ def enriquecer_qids_wikidata(qids):
 
 def processar_geonames():
     print("Baixando base complementar do GeoNames (allCountries)...", flush=True)
-    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/21.1"})
+    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/21.3"})
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
@@ -941,7 +1003,6 @@ def auditar_e_construir_camadas_pais(
     if iso2 in PAISES_PARAR_NO_NIVEL_1:
         return camadas_validas[:1]
 
-    # --- NÍVEL 2 ---
     candidatas_n2 = []
     for lvl_osm in sorted(osm_camadas_pais.keys()):
         if lvl_osm <= 4:
@@ -966,7 +1027,6 @@ def auditar_e_construir_camadas_pais(
 
     camadas_validas.append(escolhida_n2)
 
-    # --- NÍVEL 3 ---
     candidatas_n3 = []
     for c_extra in candidatas_n2[1:]:
         if len(c_extra) > len(camadas_validas[-1]):
@@ -1351,7 +1411,7 @@ def gerar_geojson():
     resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
     duracao = round(time.time() - t0, 1)
     print(
-        f"Concluído v21.1 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
+        f"Concluído v21.3 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
         f"{len(capitais_para_exportar)} capitais regionais | {consultas_web_realizadas} verificações web.",
         flush=True,
     )
