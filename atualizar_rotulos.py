@@ -1,4 +1,3 @@
-Aqui está o código completo do atualizar_rotulos.py direto no chat para você copiar:
 import io
 import json
 import math
