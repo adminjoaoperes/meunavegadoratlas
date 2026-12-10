@@ -1,37 +1,49 @@
-name: Atualizar Dados Geográficos do Atlas
+name: Atualizar Dados do Atlas Mundial
 
 on:
   schedule:
-    - cron: '0 4 * * 0'
+    - cron: '0 3 * * 1'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  atualizar-atlas:
+  atualizar-dados:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+
     steps:
       - name: Baixar repositório
         uses: actions/checkout@v4
 
-      - name: Configurar Python
+      - name: Configurar Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Instalar motor geométrico (Shapely)
-        run: pip install --upgrade pip shapely
-
-      - name: Gerar rótulos com trava espacial por polígono
-        run: python atualizar_rotulos.py
-
-      - name: Gerar capitais sincronizadas por polígono
-        run: python atualizar_capitais.py
-
-      - name: Salvar arquivos atualizados no repositório
+      - name: Instalar dependências geoespaciais
         run: |
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
+          python -m pip install --upgrade pip
+          pip install shapely
+
+      - name: Gerar rótulos e capitais em cascata
+        run: |
+          python -u atualizar_rotulos.py
+          python -u atualizar_capitais.py
+
+      - name: Limpar arquivos temporários
+        run: |
+          rm -f _cascata_fronteiras.json
+
+      - name: Salvar arquivos GeoJSON atualizados no repositório
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           git add rotulos_admin.geojson capitais.geojson
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Atualização automática: trava espacial ADM1/ADM2/ADM3" && git push)
+          if ! git diff --staged --quiet; then
+            git commit -m "Atualiza rotulos_admin.geojson e capitais.geojson (cascata geométrica v12.2)"
+            git push
+          else
+            echo "Nenhuma alteração detectada nos arquivos GeoJSON."
+          fi
