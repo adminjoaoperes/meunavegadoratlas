@@ -18,7 +18,7 @@ from shapely.prepared import prep
 # CONFIGURAÇÃO: Cole aqui a URL do seu style.json publicado no MapTiler
 # (Ex.: "https://api.maptiler.com/maps/SEU_MAP_ID/style.json?key=SUA_CHAVE")
 # ==============================================================================
-MAPTILER_STYLE_URL = "https://api.maptiler.com/maps/SEU_MAP_ID/style.json?key=SUA_CHAVE"
+MAPTILER_STYLE_URL = "https://api.maptiler.com/maps/01a236a5-c330-7750-ac7a-b7880efc4bfc/style.json?key=ioli7P5LedAxlBu2ayny"
 
 PASTA_SAIDA = "data"
 ARQUIVO_ROTULOS_SAIDA = os.path.join(PASTA_SAIDA, "rotulos_admin.geojson")
