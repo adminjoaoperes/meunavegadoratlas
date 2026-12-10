@@ -25,16 +25,15 @@ jobs:
       - name: Instalar dependências geoespaciais
         run: |
           python -m pip install --upgrade pip
-          pip install shapely
+          pip install shapely mapbox-vector-tile
 
-      - name: Gerar rótulos e capitais em cascata (v19.1)
+      - name: Extrair rótulos e auditar capitais (MapTiler + Wikidata)
         run: |
-          python -u atualizar_rotulos.py
-          python -u atualizar_capitais.py
+          python -u gerar_atlas_maptiler.py
 
       - name: Limpar arquivos temporários
         run: |
-          rm -f _cascata_fronteiras.json
+          rm -f _cache_wikidata_capitais.json
 
       - name: Salvar arquivos GeoJSON atualizados no repositório
         run: |
@@ -42,7 +41,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add rotulos_admin.geojson capitais.geojson
           if ! git diff --staged --quiet; then
-            git commit -m "Atualiza rotulos_admin.geojson e capitais.geojson (v19.1)"
+            git commit -m "Atualiza rotulos_admin.geojson e capitais.geojson (MapTiler + Wikidata)"
             git push
           else
             echo "Nenhuma alteração detectada nos arquivos GeoJSON."
