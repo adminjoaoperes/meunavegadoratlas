@@ -2436,6 +2436,11 @@ window.inicializarCamadaCapitaisOficiais = function() {
     });
   }
 
+  // Remove camada de texto extra caso tenha ficado em memória/hot-reload
+  if (map.getLayer('capitais-oficiais-texto')) {
+    map.removeLayer('capitais-oficiais-texto');
+  }
+
   const filtroCapitaisPorZoom = [
     'any',
     ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.5]],
@@ -2451,12 +2456,16 @@ window.inicializarCamadaCapitaisOficiais = function() {
       source: 'capitais-oficiais-src',
       minzoom: 3.5,
       filter: filtroCapitaisPorZoom,
+      layout: {
+        // Garante que Nível 0 (azul) e Nível 1 (vermelho) fiquem sempre POR CIMA de Nível 2 (laranja) e 3 (amarelo)
+        'circle-sort-key': ['-', 10, ['get', 'nivel']]
+      },
       paint: {
         'circle-radius': [
           'interpolate', ['linear'], ['zoom'],
-          3.5, ['match', ['get', 'nivel'], 0, 2.8, 1, 2.2, 2, 1.8, 1.5],
-          7.0, ['match', ['get', 'nivel'], 0, 3.6, 1, 2.9, 2, 2.4, 2.0],
-          11.0, ['match', ['get', 'nivel'], 0, 4.4, 1, 3.6, 2, 3.0, 2.6]
+          3.5, ['match', ['get', 'nivel'], 0, 3.0, 1, 2.5, 2, 1.9, 1.5],
+          7.0, ['match', ['get', 'nivel'], 0, 4.0, 1, 3.3, 2, 2.5, 2.0],
+          11.0, ['match', ['get', 'nivel'], 0, 4.8, 1, 4.0, 2, 3.1, 2.6]
         ],
         'circle-color': [
           'match', ['get', 'nivel'],
@@ -2468,7 +2477,7 @@ window.inicializarCamadaCapitaisOficiais = function() {
         'circle-stroke-width': [
           'match', ['get', 'nivel'],
           0, 1.1,
-          1, 0.9,
+          1, 0.95,
           2, 0.8,
           0.55
         ],
@@ -2477,38 +2486,9 @@ window.inicializarCamadaCapitaisOficiais = function() {
     });
   }
 
-  // Rótulo textual das capitais auditadas (garante nome visível mesmo onde o estilo base não exibe)
-  if (!map.getLayer('capitais-oficiais-texto')) {
-    map.addLayer({
-      id: 'capitais-oficiais-texto',
-      type: 'symbol',
-      source: 'capitais-oficiais-src',
-      minzoom: 3.5,
-      filter: filtroCapitaisPorZoom,
-      layout: {
-        'text-field': ['get', 'nome'],
-        'text-size': [
-          'interpolate', ['linear'], ['zoom'],
-          4, ['match', ['get', 'nivel'], 0, 11.5, 1, 9.5, 8.5],
-          8, ['match', ['get', 'nivel'], 0, 13.5, 1, 11.5, 2, 10.0, 9.0]
-        ],
-        'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
-        'text-radial-offset': 0.55,
-        'text-allow-overlap': false,
-        'symbol-sort-key': ['get', 'nivel']
-      },
-      paint: {
-        'text-color': '#111827',
-        'text-halo-color': 'rgba(255, 255, 255, 0.95)',
-        'text-halo-width': 1.5
-      }
-    });
-  }
-
   const elevarCamadaCapitais = (e) => {
     if (e.sourceId === 'capitais-oficiais-src' && e.isSourceLoaded) {
       if (map.getLayer('capitais-oficiais-ponto')) map.moveLayer('capitais-oficiais-ponto');
-      if (map.getLayer('capitais-oficiais-texto')) map.moveLayer('capitais-oficiais-texto');
       map.off('sourcedata', elevarCamadaCapitais);
     }
   };
@@ -2542,10 +2522,6 @@ window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
   if (map.getLayer('capitais-oficiais-ponto')) {
     map.setLayoutProperty('capitais-oficiais-ponto', 'visibility', vis);
     if (visivel) map.moveLayer('capitais-oficiais-ponto');
-  }
-  if (map.getLayer('capitais-oficiais-texto')) {
-    map.setLayoutProperty('capitais-oficiais-texto', 'visibility', vis);
-    if (visivel) map.moveLayer('capitais-oficiais-texto');
   }
 };
 
