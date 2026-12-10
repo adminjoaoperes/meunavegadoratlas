@@ -30,6 +30,12 @@ OVERPASS_ENDPOINTS = [
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 ARQUIVO_CACHE_CASCATA = "_cascata_fronteiras.json"
 
+# Substituições de nomes administrativos históricos ou obsoletos por designação atualizada
+NOMES_ATUALIZADOS_NORM = {
+    "caprivi": "Zambeze",
+    "caprivizipfel": "Zambeze",
+}
+
 
 def normalizar_nome(texto):
     if not texto:
@@ -66,6 +72,9 @@ def limpar_prefixo_exibicao(texto):
         limpo,
         flags=re.IGNORECASE,
     ).strip()
+    chave = normalizar_nome(limpo or texto)
+    if chave in NOMES_ATUALIZADOS_NORM:
+        return NOMES_ATUALIZADOS_NORM[chave]
     return limpo or texto
 
 
@@ -123,7 +132,7 @@ def transliterar_para_portugues(texto):
     t = re.sub(r"\bsh", "ch", t)
     t = re.sub(r"kh", "c", t, flags=re.IGNORECASE)
     t = re.sub(r"\s{2,}", " ", t)
-    return t.strip() or texto
+    return limpar_prefixo_exibicao(t.strip() or texto)
 
 
 def escolher_melhor_nome_pt(wiki_pt="", wd_pt="", osm_pt="", osm_local="", geonames_nome=""):
@@ -152,7 +161,7 @@ def distancia_km(lat1, lon1, lat2, lon2):
 def baixar_json(url, timeout=180):
     for tentativa in range(1, 4):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/15.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/16.0"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except Exception as e:
@@ -205,14 +214,14 @@ def carregar_geoboundaries_nivel(url, nivel_label):
 def garantir_terra_firme_costeira(lat, lng, geometrias, metadados, arvore):
     pt = Point(lng, lat)
     for idx in arvore.query(pt):
-        if geometrias[idx].contains(pt):
+        if geometrias[int(idx)].contains(pt):
             return round(float(lat), 4), round(float(lng), 4)
 
     buffer_pt = pt.buffer(0.25)
     melhor_idx = None
     menor_dist = 999.0
     for idx in arvore.query(buffer_pt):
-        d = geometrias[idx].distance(pt)
+        d = geometrias[int(idx)].distance(pt)
         if d < menor_dist:
             menor_dist = d
             melhor_idx = int(idx)
@@ -258,11 +267,7 @@ def eh_cidade_ou_municipio_osm(tags):
 
 
 def coletar_metadados_rapidos_osm():
-    """
-    Consulta fatiada por blocos continentais com timeout curto (18s)
-    para evitar prender o workflow caso a Overpass API esteja lenta.
-    """
-    print("Coletando estrutura administrativa no OpenStreetMap (modo rápido fatiado)...", flush=True)
+    print("Coletando estrutura administrativa no OpenStreetMap...", flush=True)
     rels_por_id = {}
     nos_total = {}
 
@@ -294,7 +299,7 @@ def coletar_metadados_rapidos_osm():
                     req = urllib.request.Request(
                         endpoint,
                         data=payload,
-                        headers={"User-Agent": "AtlasMundialSeculoXXI/15.0"},
+                        headers={"User-Agent": "AtlasMundialSeculoXXI/16.0"},
                     )
                     with urllib.request.urlopen(req, timeout=22) as resp:
                         texto = resp.read().decode("utf-8").strip()
@@ -320,7 +325,7 @@ def coletar_metadados_rapidos_osm():
 
 
 def baixar_paises_e_capitais_wikidata():
-    print("Consultando países soberanos, territórios e capitais no Wikidata...", flush=True)
+    print("Consultando países, territórios e capitais no Wikidata...", flush=True)
     iso3_para_iso2 = {}
     nomes_pt = {}
     capitais_nacionais = []
@@ -351,7 +356,7 @@ def baixar_paises_e_capitais_wikidata():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/15.0",
+            "User-Agent": "AtlasMundialSeculoXXI/16.0",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -424,7 +429,7 @@ def enriquecer_qids_wikidata(qids):
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/15.0",
+                "User-Agent": "AtlasMundialSeculoXXI/16.0",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -463,7 +468,7 @@ def enriquecer_qids_wikidata(qids):
 
 def processar_geonames():
     print("Baixando base complementar do GeoNames (allCountries)...", flush=True)
-    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/15.0"})
+    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/16.0"})
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
@@ -562,7 +567,7 @@ def regiao_coincide_com_cidade(nome_regiao, lat_reg, lng_reg, area_graus, iso2, 
 
 
 def construir_cadeia_real_por_pais(
-    paises_validos,
+    todos_n0,
     paises_geom_por_iso,
     gb_adm1_por_pais,
     gb_adm2_por_pais,
@@ -571,9 +576,17 @@ def construir_cadeia_real_por_pais(
     cidades_por_pais,
     sedes_por_pais_fcode,
 ):
+    """
+    A partir de cada país/território (Nível 0), monta as subdivisões reais
+    em cascata de cima para baixo:
+      - subdivisão imediata abaixo do Nível 0 -> Nível 1
+      - subdivisão imediata abaixo do Nível 1 -> Nível 2
+      - subdivisão imediata abaixo do Nível 2 -> Nível 3
+    Descarta qualquer nível que coincida com cidade ou passe do Nível 3.
+    """
     cadeia_por_pais = {}
 
-    for iso2 in sorted(paises_validos):
+    for iso2 in sorted(todos_n0):
         if iso2 not in paises_geom_por_iso:
             continue
 
@@ -591,9 +604,9 @@ def construir_cadeia_real_por_pais(
 
         for lvl_osm in sorted(osm_por_pais_camada.get(iso2, {}).keys()):
             rels_lvl = osm_por_pais_camada[iso2][lvl_osm]
-            if len(rels_lvl) < 2:
+            if len(rels_lvl) < 1:
                 continue
-            if any(abs(len(rels_lvl) - len(c[1])) <= max(2, int(len(c[1]) * 0.12)) for c in camadas_brutas):
+            if any(abs(len(rels_lvl) - len(c[1])) <= max(1, int(len(c[1]) * 0.12)) for c in camadas_brutas):
                 continue
             if camadas_brutas and len(rels_lvl) < len(camadas_brutas[-1][1]):
                 continue
@@ -627,6 +640,18 @@ def construir_cadeia_real_por_pais(
                         "lat": s_match["lat"],
                         "lng": s_match["lng"],
                     })
+                if not caps3:
+                    proximas = [
+                        s3 for s3 in sedes_p3
+                        if distancia_km(g3["lat"], g3["lng"], s3["lat"], s3["lng"]) <= 35.0
+                    ]
+                    if proximas:
+                        s_top = sorted(proximas, key=lambda x: -x["pop"])[0]
+                        caps3.append({
+                            "nome": transliterar_para_portugues(s_top["nome"]),
+                            "lat": s_top["lat"],
+                            "lng": s_top["lng"],
+                        })
                 if regiao_coincide_com_cidade(nome3, g3["lat"], g3["lng"], None, iso2, cidades_por_pais, caps3):
                     continue
                 itens_gn3.append({
@@ -642,6 +667,7 @@ def construir_cadeia_real_por_pais(
                 camadas_brutas.append(("GN_ADM3", itens_gn3))
 
         camadas_brutas.sort(key=lambda item: len(item[1]))
+        # Limita estritamente aos 3 primeiros níveis reais abaixo do país/território (Nível 1, 2 e 3)
         cadeia_por_pais[iso2] = camadas_brutas[:3]
 
     return cadeia_por_pais
@@ -658,7 +684,7 @@ def gerar_geojson():
         adm_gn_por_pais_nivel,
     ) = processar_geonames()
 
-    gb_adm0 = carregar_geoboundaries_nivel(URL_GB_ADM0, "ADM0 (Países)")
+    gb_adm0 = carregar_geoboundaries_nivel(URL_GB_ADM0, "ADM0 (Países e Territórios)")
     gb_adm1 = carregar_geoboundaries_nivel(URL_GB_ADM1, "ADM1")
     gb_adm2 = carregar_geoboundaries_nivel(URL_GB_ADM2, "ADM2")
 
@@ -741,7 +767,6 @@ def gerar_geojson():
             if nn:
                 osm_por_pais_nome[(iso2, nn)].append(item_osm)
 
-    # Indexa sedes GeoNames com STRtree para consulta instantânea nos 49k polígonos
     sedes_n1_lista = []
     for (iso_k, fc_k), lista_s in sedes_por_pais_fcode.items():
         if fc_k in ("PPLA", "PPLC"):
@@ -756,7 +781,7 @@ def gerar_geojson():
                 sedes_n2_lista.append((iso_k, s, Point(s["lng"], s["lat"])))
     arvore_sedes_n2 = STRtree([x[2] for x in sedes_n2_lista]) if sedes_n2_lista else None
 
-    print("Vinculando nomes PT e capitais aos polígonos reais...", flush=True)
+    print("Vinculando nomes atualizados e capitais às subdivisões...", flush=True)
     gb_adm1_por_pais = defaultdict(list)
     for reg in gb_adm1:
         iso2 = iso3_para_iso2.get(reg["iso3"], reg["iso3"][:2])
@@ -800,26 +825,20 @@ def gerar_geojson():
     features = []
     capitais_para_exportar = []
     paises_geom_por_iso = {}
-    paises_soberanos = set()
-    todos_territorios = set()
+    todos_n0 = set()
 
-    # 1. NÍVEL 0 (Países Soberanos) e NÍVEL 4 (Territórios Especiais)
+    # 1. NÍVEL 0: Todos os países do mundo e territórios (nivel = 0)
     for reg in gb_adm0:
         iso3 = reg["iso3"]
         iso2 = iso3_para_iso2.get(iso3, iso3[:2])
-        if not iso2 or iso2 in todos_territorios:
+        if not iso2 or iso2 in todos_n0:
             continue
 
-        c = contagem_gn[iso2]
-        eh_especial = (c["PCLS"] + c["PCLD"] + c["TERR"]) > 0 and (c["PCLI"] + c["PCLIX"]) == 0
-        nivel = 4 if eh_especial else 0
         nome_exib = nomes_paises_pt.get(iso2) or transliterar_para_portugues(reg["nome_gb"])
         lat_t, lng_t = garantir_terra_firme_costeira(reg["lat_int"], reg["lng_int"], geometrias_costa, metadados_costa, arvore_costa)
 
-        todos_territorios.add(iso2)
+        todos_n0.add(iso2)
         paises_geom_por_iso[iso2] = reg["geom"]
-        if nivel == 0:
-            paises_soberanos.add(iso2)
 
         features.append({
             "type": "Feature",
@@ -827,14 +846,14 @@ def gerar_geojson():
                 "id": reg["shape_id"],
                 "nome": nome_exib.upper(),
                 "pais": iso2,
-                "nivel": nivel,
+                "nivel": 0,
             },
             "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
         })
 
-    # 2. Monta a cadeia de "nível real" de fora para dentro apenas para Países Soberanos
+    # 2. Cadeia de níveis reais abaixo do Nível 0 (Nível 1 -> Nível 2 -> Nível 3)
     cadeia_por_pais = construir_cadeia_real_por_pais(
-        paises_soberanos,
+        todos_n0,
         paises_geom_por_iso,
         gb_adm1_por_pais,
         gb_adm2_por_pais,
@@ -844,9 +863,8 @@ def gerar_geojson():
         sedes_por_pais_fcode,
     )
 
-    # 3. Exporta a cascata Nível 1 -> Nível 2 -> Nível 3 usando STRtree + pt.buffer (instantâneo)
-    print("Validando cascata espacial (Nível 0 -> 1 -> 2 -> 3)...", flush=True)
-    for iso2 in sorted(paises_soberanos):
+    print("Validando cascata espacial (Nível 0 -> 1 -> 2 -> 3) com rótulo e capital...", flush=True)
+    for iso2 in sorted(todos_n0):
         poly_pais = paises_geom_por_iso[iso2]
         camadas = cadeia_por_pais.get(iso2, [])
         polys_nivel_anterior = [poly_pais]
@@ -854,6 +872,9 @@ def gerar_geojson():
 
         for idx_camada, (origem_camada, itens_camada) in enumerate(camadas):
             nivel_real = idx_camada + 1
+            if nivel_real > 3:
+                break
+
             vistos_no_nivel = set()
             polys_nivel_atual = []
 
@@ -869,7 +890,7 @@ def gerar_geojson():
                 pt_reg = Point(lng_t, lat_t)
                 pt_buf = pt_reg.buffer(0.04)
 
-                # Consulta vetorizada no índice espacial do nível pai (sem buffer no polígono pai)
+                # Coerência espacial com a divisão territorial mais abrangente do nível superior
                 contido_no_pai = False
                 for idx_pai in arvore_anterior.query(pt_buf):
                     if polys_nivel_anterior[int(idx_pai)].intersects(pt_buf):
@@ -884,18 +905,25 @@ def gerar_geojson():
                     c_lat, c_lng = garantir_terra_firme_costeira(
                         cap["lat"], cap["lng"], geometrias_costa, metadados_costa, arvore_costa
                     )
+                    nome_cap = limpar_prefixo_exibicao(cap.get("nome", ""))
+                    if not nome_cap:
+                        continue
                     pt_c = Point(c_lng, c_lat)
                     if geom_reg is not None:
                         if geom_reg.intersects(pt_c.buffer(0.08)):
-                            caps_validas.append({"nome": cap["nome"], "lat": c_lat, "lng": c_lng})
+                            caps_validas.append({"nome": nome_cap, "lat": c_lat, "lng": c_lng})
                         else:
-                            caps_validas.append({"nome": cap["nome"], "lat": lat_t, "lng": lng_t})
+                            caps_validas.append({"nome": nome_cap, "lat": lat_t, "lng": lng_t})
                     else:
                         if distancia_km(lat_t, lng_t, c_lat, c_lng) <= 120.0:
-                            caps_validas.append({"nome": cap["nome"], "lat": c_lat, "lng": c_lng})
+                            caps_validas.append({"nome": nome_cap, "lat": c_lat, "lng": c_lng})
+
+                # Exige capital correspondente para validar o nível real
+                if not caps_validas:
+                    continue
 
                 lat_r, lng_r = lat_t, lng_t
-                if caps_validas and distancia_km(lat_r, lng_r, caps_validas[0]["lat"], caps_validas[0]["lng"]) < 15.0:
+                if distancia_km(lat_r, lng_r, caps_validas[0]["lat"], caps_validas[0]["lng"]) < 15.0:
                     for dy in (0.14, -0.14, 0.08, -0.08):
                         cand_r = Point(lng_r, lat_r + dy)
                         if geom_reg is None or geom_reg.contains(cand_r):
@@ -938,7 +966,7 @@ def gerar_geojson():
     with open(ARQUIVO_CACHE_CASCATA, "w", encoding="utf-8") as f_cache:
         json.dump(
             {
-                "paises_validos": sorted(todos_territorios),
+                "paises_validos": sorted(todos_n0),
                 "capitais_nacionais_wd": capitais_nacionais_wd,
                 "capitais_nacionais_gn": sedes_nacionais_gn,
                 "capitais_regionais": capitais_para_exportar,
@@ -951,10 +979,10 @@ def gerar_geojson():
     with open(ARQUIVO_SAIDA, "w", encoding="utf-8") as out:
         json.dump({"type": "FeatureCollection", "features": features}, out, ensure_ascii=False, separators=(",", ":"))
 
-    resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3, 4)}
+    resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
     duracao = round(time.time() - t0, 1)
     print(
-        f"Concluído v15.0 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
+        f"Concluído v16.0 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
         f"{len(capitais_para_exportar)} capitais regionais validadas.",
         flush=True,
     )
