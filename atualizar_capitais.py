@@ -43,7 +43,7 @@ def padronizar_nome_capital_pt(nome):
 
 def gerar_capitais_geojson():
     t0 = time.time()
-    print("Lendo dados consolidados da fonte única (_cascata_fronteiras.json e rotulos_admin.geojson)...", flush=True)
+    print("Lendo dados consolidados (_cascata_fronteiras.json e rotulos_admin.geojson)...", flush=True)
     with open(ARQUIVO_CACHE_CASCATA, "r", encoding="utf-8") as f:
         cache = json.load(f)
 
@@ -68,33 +68,31 @@ def gerar_capitais_geojson():
     refs_cobertas = set()
     paises_com_capital_n0 = set()
 
-    # 1. Capitais nacionais (nivel = 0, capital = 1)
     for item in cache.get("capitais_nacionais", []):
-        iso = str(item.get("pais") or item.get("iso") or "").upper()
-        if not iso or iso in paises_com_capital_n0:
+        pais_id = str(item.get("pais") or item.get("iso") or "").strip()
+        if not pais_id or pais_id in paises_com_capital_n0:
             continue
         nome_pt = padronizar_nome_capital_pt(item.get("nome", ""))
         if not nome_pt:
             continue
         lat_f = round(float(item["lat"]), 4)
         lng_f = round(float(item["lng"]), 4)
-        paises_com_capital_n0.add(iso)
-        vistos.add((iso, 1, normalizar_chave(nome_pt)))
+        paises_com_capital_n0.add(pais_id)
+        vistos.add((pais_id, 1, normalizar_chave(nome_pt)))
         features_cap.append({
             "type": "Feature",
             "properties": {
-                "id": f"cap0_{iso}",
+                "id": f"cap0_{pais_id}",
                 "nome": nome_pt,
-                "pais": iso,
+                "pais": pais_id,
                 "nivel": 0,
                 "capital": 1,
             },
             "geometry": {"type": "Point", "coordinates": [lng_f, lat_f]},
         })
 
-    # 2. Capitais regionais vinculadas aos rótulos (nivel = 1..3, capital = 2..4)
     for item in cache.get("capitais_regionais", []):
-        iso = str(item.get("pais") or "").upper()
+        pais_id = str(item.get("pais") or "").strip()
         ref_rotulo = item.get("ref_rotulo", "")
         if ref_rotulo and ref_rotulo not in rotulos_por_id:
             continue
@@ -107,7 +105,7 @@ def gerar_capitais_geojson():
             continue
         lat_f = round(float(item["lat"]), 4)
         lng_f = round(float(item["lng"]), 4)
-        chave_dedup = (iso, nivel_cap, ref_rotulo or normalizar_chave(nome_pt), normalizar_chave(nome_pt))
+        chave_dedup = (pais_id, nivel_cap, ref_rotulo or normalizar_chave(nome_pt), normalizar_chave(nome_pt))
         if chave_dedup in vistos:
             continue
         vistos.add(chave_dedup)
@@ -116,19 +114,18 @@ def gerar_capitais_geojson():
         features_cap.append({
             "type": "Feature",
             "properties": {
-                "id": item.get("id") or f"cap{nivel_reg}_{iso}_{len(features_cap)}",
+                "id": item.get("id") or f"cap{nivel_reg}_{pais_id}_{len(features_cap)}",
                 "ref_rotulo": ref_rotulo,
                 "nome": nome_pt,
-                "pais": iso,
+                "pais": pais_id,
                 "nivel": nivel_reg,
                 "capital": nivel_cap,
             },
             "geometry": {"type": "Point", "coordinates": [lng_f, lat_f]},
         })
 
-    # 3. Auditoria final: garante 100% de cobertura — nenhuma região administrativa real fica sem capital
     for rid, rinfo in rotulos_por_id.items():
-        iso = str(rinfo.get("pais") or "").upper()
+        pais_id = str(rinfo.get("pais") or "").strip()
         nivel_reg = int(rinfo.get("nivel", 0))
         if nivel_reg <= 0 or rid in refs_cobertas:
             continue
@@ -136,7 +133,7 @@ def gerar_capitais_geojson():
         if not nome_pt:
             continue
         nivel_cap = nivel_reg + 1
-        chave_dedup = (iso, nivel_cap, rid, normalizar_chave(nome_pt))
+        chave_dedup = (pais_id, nivel_cap, rid, normalizar_chave(nome_pt))
         if chave_dedup not in vistos:
             vistos.add(chave_dedup)
             features_cap.append({
@@ -145,7 +142,7 @@ def gerar_capitais_geojson():
                     "id": f"cap_garantida_{rid}",
                     "ref_rotulo": rid,
                     "nome": nome_pt,
-                    "pais": iso,
+                    "pais": pais_id,
                     "nivel": nivel_reg,
                     "capital": nivel_cap,
                 },
@@ -158,7 +155,7 @@ def gerar_capitais_geojson():
 
     resumo_cap = {c: sum(1 for f in features_cap if f["properties"]["capital"] == c) for c in (1, 2, 3, 4)}
     duracao = round(time.time() - t0, 1)
-    print(f"Concluído v23.0 em {duracao}s: {len(features_cap)} capitais salvas em {ARQUIVO_CAPITAIS_SAIDA} {resumo_cap}.", flush=True)
+    print(f"Concluído v23.2 em {duracao}s: {len(features_cap)} capitais salvas em {ARQUIVO_CAPITAIS_SAIDA} {resumo_cap}.", flush=True)
 
 
 if __name__ == "__main__":
