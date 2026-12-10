@@ -35,13 +35,10 @@ def normalizar(texto):
     if not texto:
         return ""
     s = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode("ascii")
-    s = re.sub(r"\s*\([^)]*\)", "", s)
-    s = re.sub(
-        r"^(Wilaya|Provincia|Província|Province|Estado|Região|Región|Region|Région|Prefecture|Oblast|Distrito|Département|Departamento|Department|Governorate|County|Condado|Arrondissement|Município|Municipio|Voivodeship|Krai|Okrug|Canton|Cantão|Comunidade|Comunidad|Regierungsbezirk|Land|Bundesland|Ile|Ilha|Isla|Island|Islote|Roca)\s+(de\s+la|de\s+las|de\s+los|de|del|do|da|dos|das|des|du|of|d')?\s*",
-        "",
-        s,
-        flags=re.IGNORECASE,
-    )
+    s = re.sub(r"\s*\([^)]*\)", "", s).strip()
+    s = re.sub(PREFIXOS_ADMIN, "", s, flags=re.IGNORECASE).strip()
+    s = re.sub(SUFIXOS_ADMIN, "", s, flags=re.IGNORECASE).strip()
+    s = re.sub(r"\b(?:y|e|and|et)\b", " ", s, flags=re.IGNORECASE)
     return re.sub(r"[^a-z0-9]", "", s.lower()).replace("k", "c").replace("y", "i")
 
 
