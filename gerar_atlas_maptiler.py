@@ -30,11 +30,6 @@ QIDS_MUNICIPIO = {
     "Q15284", "Q515", "Q3957", "Q13217644", "Q2555896", "Q3032114",
 }
 
-QIDS_NAO_ADMINISTRATIVO = {
-    "Q23442", "Q207524", "Q1402592", "Q8502", "Q46831",
-    "Q23397", "Q4022", "Q39594", "Q185113", "Q46169", "Q473972",
-}
-
 
 def normalizar(texto):
     if not texto:
@@ -51,7 +46,6 @@ def normalizar(texto):
 
 
 def normalizar_estrito(texto):
-    """Normaliza mantendo o tipo (ex.: 'Isla El Gallo' não se confunde com outra coisa)."""
     if not texto:
         return ""
     s = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode("ascii")
@@ -115,7 +109,7 @@ def carregar_poligonos_paises():
             lista.append({
                 "iso": iso,
                 "nome_en": nome_en,
-                "prep": prep(shp.buffer(0.35)),  # cobre ilhas costeiras próximas (ex.: Baixa Califórnia)
+                "prep": prep(shp.buffer(0.35)),
             })
     print(f"Países carregados: {len(lista)}.", flush=True)
     return lista
@@ -233,7 +227,6 @@ def extrair_maptiler_v4(style_url):
                 if not nome_pt:
                     continue
 
-                # Guarda todas as variantes do rótulo para ocultação garantida no estilo MapLibre
                 variantes_nome = {n for n in (nome_pt, nome_orig, nome_en) if n}
 
                 lng, lat = tile_para_lnglat(x, y, z, geom["coordinates"][0], geom["coordinates"][1], extent)
@@ -335,11 +328,6 @@ def consultar_wikidata_sparql(query):
 
 
 def baixar_wikidata_pais(iso):
-    """
-    Busca em bloco todas as divisões administrativas com capital (wdt:P36) de um país (wdt:P297),
-    incluindo rótulos em pt, en, fr, es, de, it e aliases, para garantir correspondência na França,
-    Congo, México, Brasil e demais países.
-    """
     if not iso or len(iso) != 2:
         return None, {}
 
@@ -420,13 +408,11 @@ def baixar_wikidata_pais(iso):
 
 
 def encontrar_capital_regiao(reg, mapa_wd, cidades_v4, iso):
-    """Busca a capital da região no Wikidata (por todas as variantes de nome) e, se faltar, nas cidades do MapTiler v4."""
     for nome_cand in reg["variantes"]:
         for chave_n in (normalizar_estrito(nome_cand), normalizar(nome_cand)):
             if chave_n and chave_n in mapa_wd:
                 return mapa_wd[chave_n]
 
-    # Fallback: cidade homônima no mesmo país dentro do MapTiler v4 (ex.: Pointe-Noire -> Pointe-Noire)
     norms_reg = {normalizar(n) for n in reg["variantes"] if normalizar(n)}
     for cid in cidades_v4:
         if iso and cid["iso"] and cid["iso"] != iso:
@@ -537,7 +523,7 @@ def executar():
             "geometry": {"type": "Point", "coordinates": [cap["lng"], cap["lat"]]},
         })
 
-    # 2) Subdivisões por país com cascata dinâmica (o 1º admin_level real do país vira Nível 1 = cor vermelha!)
+    # 2) Subdivisões por país com cascata dinâmica (1º admin_level real vira Nível 1 = cor vermelha)
     arvore_pais = defaultdict(lambda: {"iso": "", "niveis": defaultdict(list)})
     for reg in regioes_v4:
         nome_pais, iso = descobrir_pais(reg)
@@ -559,13 +545,11 @@ def executar():
             if not lista_regs:
                 continue
 
-            # Ignora malhas municipais gigantes no Nível 3
             if proximo_nivel_logico == 3 and len(lista_regs) > 150:
                 continue
 
             polys_lvl = fronteiras_prep.get(adm_lvl, [])
 
-            # Passo A: Prevalência única dentro da mesma fronteira poligonal
             por_fronteira = defaultdict(list)
             solo_idx = 0
             for reg in lista_regs:
@@ -594,7 +578,6 @@ def executar():
                 for redundante in regs_na_fronteira[1:]:
                     registrar_intruso(adm_lvl, redundante)
 
-            # Passo B: Resolve capitais e agrupa por capital única
             por_capital = defaultdict(list)
             sem_capital = []
             municipios_count = 0
@@ -611,15 +594,12 @@ def executar():
                 chave_cap = (normalizar(nome_pais), normalizar(cap["capital_nome"]))
                 por_capital[chave_cap].append((reg, cap))
 
-            # Se nenhum rótulo deste admin_level tem capital (ex.: macrorregiões Norte/Nordeste), avança sem gastar o Nível 1!
             if len(por_capital) == 0:
                 continue
 
             if proximo_nivel_logico == 3 and municipios_count >= max(1, len(candidatos_fronteira) // 2):
                 break
 
-            # Como este nível administrativo é válido no país, qualquer rótulo sem capital dentro dele
-            # (ex.: Islote La Lobera, Isla El Gallo, Gaviota Island, Roca Partida) é marcado como intruso para ocultação!
             for reg_intruso in sem_capital:
                 registrar_intruso(adm_lvl, reg_intruso)
 
@@ -664,6 +644,34 @@ def executar():
 
     with open(ARQUIVO_CAPITAIS_SAIDA, "w", encoding="utf-8") as f_cap:
         json.dump({"type": "FeatureCollection", "features": capitais_features}, f_cap, ensure_ascii=False, separators=(",", ":"))
+
+    if os.path.exists("rotulos_admin.geojson"):
+        try:
+            with open("rotulos_admin.geojson", "r", encoding="utf-8") as f_ra:
+                gj_admin = json.load(f_ra)
+            todos_intrusos_norm = {normalizar(n) for lista in saida_intrusos.values() for n in lista if normalizar(n)}
+            todos_intrusos_estritos = {normalizar_estrito(n) for lista in saida_intrusos.values() for n in lista if normalizar_estrito(n)}
+            vistos_admin = set()
+            features_limpas = []
+            for feat in gj_admin.get("features", []):
+                props = feat.get("properties", {})
+                nome_f = str(props.get("nome", "")).strip()
+                pais_f = str(props.get("pais", "")).strip()
+                nivel_f = props.get("nivel")
+                if normalizar(nome_f) in todos_intrusos_norm or normalizar_estrito(nome_f) in todos_intrusos_estritos:
+                    props["intruso"] = True
+                chave_a = (pais_f, nivel_f, normalizar_estrito(nome_f))
+                if chave_a in vistos_admin:
+                    props["intruso"] = True
+                else:
+                    vistos_admin.add(chave_a)
+                features_limpas.append(feat)
+            gj_admin["features"] = features_limpas
+            with open("rotulos_admin.geojson", "w", encoding="utf-8") as f_ra_out:
+                json.dump(gj_admin, f_ra_out, ensure_ascii=False, separators=(",", ":"))
+            print("rotulos_admin.geojson atualizado com marcação de intrusos.", flush=True)
+        except Exception as e:
+            print(f"Aviso ao atualizar rotulos_admin.geojson: {e}", flush=True)
 
     total_intrusos = sum(len(v) for v in saida_intrusos.values())
     resumo = {n: sum(1 for f in capitais_features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
