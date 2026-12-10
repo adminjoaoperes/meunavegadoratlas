@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import re
 import socket
 import time
@@ -19,6 +20,7 @@ OVERPASS_ENDPOINTS = [
 
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 ARQUIVO_CACHE_CASCATA = "_cascata_fronteiras.json"
+ARQUIVO_CACHE_WEB = "_cache_web_atlas.json"
 
 PALAVRAS_INVALIDAS_CAPITAL = {
     "o", "a", "os", "as", "um", "uma", "uns", "umas",
@@ -235,17 +237,34 @@ def mapear_niveis_logicos_pais(niveis_osm_presentes):
     return {adm_l: idx + 1 for idx, adm_l in enumerate(selecionados[:3])}
 
 
+def carregar_cache_web():
+    if os.path.exists(ARQUIVO_CACHE_WEB):
+        try:
+            with open(ARQUIVO_CACHE_WEB, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+        except Exception:
+            pass
+    return {}
+
+
+def salvar_cache_web(cache_web):
+    try:
+        with open(ARQUIVO_CACHE_WEB, "w", encoding="utf-8") as f:
+            json.dump(cache_web, f, ensure_ascii=False)
+    except Exception:
+        pass
+
+
 def consultar_web_regiao_e_capital(nome_regiao, dica_pais="", lat=0.0, lng=0.0, cache_web=None):
-    """Consulta a web (Wikipedia e geocodificação reversa pública) quando faltar nome em PT, país ou capital."""
     if cache_web is None:
         cache_web = {}
-    chave = (normalizar_nome(nome_regiao), normalizar_nome(dica_pais), round(lat, 1), round(lng, 1))
-    if chave in cache_web:
-        return cache_web[chave]
+    chave_str = f"{normalizar_nome(nome_regiao)}|{normalizar_nome(dica_pais)}|{round(lat, 1)}|{round(lng, 1)}"
+    if chave_str in cache_web:
+        return cache_web[chave_str]
 
     resultado = {"nome_pt": "", "capital": "", "pais_nome": ""}
-
-    # 1. Busca na Wikipedia em português para nome oficial em PT e capital/sede
     termo = f"{nome_regiao} {dica_pais}".strip()
     if termo:
         url_search = (
@@ -253,8 +272,8 @@ def consultar_web_regiao_e_capital(nome_regiao, dica_pais="", lat=0.0, lng=0.0, 
             + urllib.parse.quote(termo)
         )
         try:
-            req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/24.2"})
-            with urllib.request.urlopen(req, timeout=8) as resp:
+            req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/24.3"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
                 dados = json.loads(resp.read().decode("utf-8"))
             hits = dados.get("query", {}).get("search", [])
             if hits:
@@ -262,8 +281,8 @@ def consultar_web_regiao_e_capital(nome_regiao, dica_pais="", lat=0.0, lng=0.0, 
                 if titulo:
                     resultado["nome_pt"] = limpar_prefixo_exibicao(re.sub(r"\s*\([^)]*\)", "", titulo).strip())
                 url_sum = "https://pt.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))
-                req_s = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/24.2"})
-                with urllib.request.urlopen(req_s, timeout=8) as resp_s:
+                req_s = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/24.3"})
+                with urllib.request.urlopen(req_s, timeout=6) as resp_s:
                     resumo = json.loads(resp_s.read().decode("utf-8"))
                 extract_limpo = reparar_mojibake_utf8(resumo.get("extract") or "")
                 m_cap = re.search(
@@ -277,36 +296,11 @@ def consultar_web_regiao_e_capital(nome_regiao, dica_pais="", lat=0.0, lng=0.0, 
         except Exception:
             pass
 
-    # 2. Consulta reversa na web (Nominatim) caso ainda falte país ou capital/cidade de referência
-    if (not resultado["pais_nome"] or not resultado["capital"]) and (lat != 0.0 or lng != 0.0):
-        url_rev = (
-            f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={lat}&lon={lng}&zoom=8&accept-language=pt"
-        )
-        try:
-            req_rev = urllib.request.Request(
-                url_rev,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/24.2 (https://minjoaoperes.github.io)"},
-            )
-            with urllib.request.urlopen(req_rev, timeout=8) as resp_r:
-                dados_r = json.loads(resp_r.read().decode("utf-8"))
-            addr = dados_r.get("address") if isinstance(dados_r, dict) else {}
-            if isinstance(addr, dict):
-                if not resultado["pais_nome"]:
-                    resultado["pais_nome"] = reparar_mojibake_utf8(addr.get("country") or "")
-                if not resultado["capital"]:
-                    for c_key in ("city", "town", "municipality", "county", "state_district"):
-                        c_val = _capital_valida(reparar_mojibake_utf8(addr.get(c_key) or ""))
-                        if c_val:
-                            resultado["capital"] = c_val
-                            break
-        except Exception:
-            pass
-
-    cache_web[chave] = resultado
+    cache_web[chave_str] = resultado
     return resultado
 
 
-def consultar_overpass_com_retry(query, idx_inicio=0, timeout=35):
+def consultar_overpass_com_retry(query, idx_inicio=0, timeout=30):
     payload = urllib.parse.urlencode({"data": query}).encode("utf-8")
     total_ep = len(OVERPASS_ENDPOINTS)
     for tentativa in range(total_ep * 2):
@@ -315,7 +309,7 @@ def consultar_overpass_com_retry(query, idx_inicio=0, timeout=35):
             req = urllib.request.Request(
                 endpoint,
                 data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/24.2"},
+                headers={"User-Agent": "AtlasMundialSeculoXXI/24.3"},
             )
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 texto = resp.read().decode("utf-8").strip()
@@ -324,29 +318,33 @@ def consultar_overpass_com_retry(query, idx_inicio=0, timeout=35):
                 return json.loads(texto)
         except Exception as e:
             print(f"Retentativa Overpass ({endpoint.split('/')[2]}): {e}", flush=True)
-            time.sleep(1.5 * ((tentativa % total_ep) + 1))
+            time.sleep(1.0 * ((tentativa % total_ep) + 1))
     return None
 
 
 def coletar_dados_unicos_osm():
-    print("Consultando fonte única OpenStreetMap/OpenMapTiles (fronteiras, regiões e sedes)...", flush=True)
+    print("Consultando fonte única OpenStreetMap/OpenMapTiles (fronteiras e regiões)...", flush=True)
     rels_por_id = {}
     nos_sede = {}
-    cidades_fallback = []
 
+    # Grade mais granular para não sobrecarregar nenhum bloco (América do Sul, África, etc.)
     blocos_geograficos = [
-        ("Américas Norte/Central", "5,-180,85,-30"),
-        ("América do Sul", "-60,-95,15,-30"),
-        ("Europa Ocidental/Central", "34,-30,75,25"),
-        ("Europa Oriental/Norte Ásia", "34,25,82,180"),
-        ("África Norte/Oeste", "0,-26,38,35"),
-        ("África Central/Sul/Leste", "-40,5,15,55"),
-        ("Ásia Oeste/Sul", "-12,25,45,105"),
-        ("Ásia Leste/Oceania", "-55,95,55,180"),
+        ("América do Norte", "15,-170,75,-50"),
+        ("América Central/Caribe", "-5,-118,22,-58"),
+        ("América do Sul Norte/Oeste", "-18,-82,13,-48"),
+        ("América do Sul Sul/Leste", "-56,-76,-15,-34"),
+        ("Europa Ocidental/Norte", "35,-25,72,22"),
+        ("Europa Central/Leste", "35,20,72,60"),
+        ("África Noroeste/Magreb", "12,-25,38,15"),
+        ("África Nordeste/Chifre", "0,12,33,52"),
+        ("África Central/Oeste Golfo", "-18,-15,14,32"),
+        ("África Austral", "-36,10,-12,42"),
+        ("Ásia Ocidental/Sul", "-10,25,45,98"),
+        ("Ásia Leste/Sudeste/Oceania", "-52,96,72,180"),
     ]
 
     query_n0 = """
-    [out:json][timeout:45];
+    [out:json][timeout:35];
     relation["boundary"="administrative"]["admin_level"="2"]->.paises;
     .paises out tags center body;
     (
@@ -355,7 +353,7 @@ def coletar_dados_unicos_osm():
     );
     out tags center;
     """
-    dados_n0 = consultar_overpass_com_retry(query_n0, idx_inicio=0, timeout=50)
+    dados_n0 = consultar_overpass_com_retry(query_n0, idx_inicio=0, timeout=40)
     if dados_n0:
         for el in dados_n0.get("elements", []):
             if el.get("type") == "relation":
@@ -366,7 +364,7 @@ def coletar_dados_unicos_osm():
 
     for idx_b, (nome_bloco, bbox) in enumerate(blocos_geograficos):
         query_sub = f"""
-        [out:json][timeout:30];
+        [out:json][timeout:25];
         relation["boundary"="administrative"]["admin_level"~"^(3|4|5|6)$"]({bbox})->.rels;
         .rels out tags center body;
         (
@@ -374,10 +372,8 @@ def coletar_dados_unicos_osm():
           node(r.rels:"capital");
         );
         out tags center;
-        node["place"~"^(city|town)$"]({bbox});
-        out tags center;
         """
-        dados_b = consultar_overpass_com_retry(query_sub, idx_inicio=idx_b, timeout=38)
+        dados_b = consultar_overpass_com_retry(query_sub, idx_inicio=idx_b, timeout=32)
         if not dados_b:
             print(f"Aviso: bloco [{nome_bloco}] não respondeu após retentativas.", flush=True)
             continue
@@ -390,53 +386,48 @@ def coletar_dados_unicos_osm():
                 qtd_r += 1
             elif etype == "node" and "lat" in el:
                 nos_sede[el["id"]] = el
-                nt = el.get("tags", {})
-                if nt.get("place") in ("city", "town"):
-                    nome_c = _capital_valida(escolher_nome_pt_osm(nt))
-                    if nome_c:
-                        pop_raw = re.sub(r"[^\d]", "", str(nt.get("population") or "0"))
-                        cidades_fallback.append({
-                            "nome": nome_c,
-                            "lat": round(float(el["lat"]), 4),
-                            "lng": round(float(el["lon"]), 4),
-                            "pop": int(pop_raw or 0),
-                            "capital_tag": str(nt.get("capital") or ""),
-                        })
         print(f"OSM [{nome_bloco}]: {qtd_r} relações subnacionais processadas.", flush=True)
-        time.sleep(0.4)
+        time.sleep(0.25)
 
     print(
-        f"Consolidação OSM concluída: {len(rels_por_id)} relações únicas | "
-        f"{len(nos_sede)} nós de sede | {len(cidades_fallback)} cidades de apoio.",
+        f"Consolidação OSM concluída: {len(rels_por_id)} relações únicas | {len(nos_sede)} nós de sede.",
         flush=True,
     )
-    return list(rels_por_id.values()), nos_sede, cidades_fallback
+    return list(rels_por_id.values()), nos_sede
 
 
-def buscar_cidade_proxima_km(lat, lng, cidades_fallback, raio_max_km=110.0):
+def buscar_sede_osm_proxima(lat, lng, lista_sedes, raio_max_km=160.0):
     melhor = None
     melhor_score = None
-    for c in cidades_fallback:
-        d_km = distancia_km(lat, lng, c["lat"], c["lng"])
+    for s in lista_sedes:
+        d_km = distancia_km(lat, lng, s["lat"], s["lng"])
         if d_km <= raio_max_km:
-            prio_cap = 0 if c["capital_tag"] in ("yes", "2", "4", "5", "6") else 1
-            score = (prio_cap, d_km, -c["pop"])
+            score = (d_km,)
             if melhor_score is None or score < melhor_score:
                 melhor_score = score
-                melhor = c
+                melhor = s
     return melhor
 
 
 def gerar_geojson():
     t0 = time.time()
-    rels_osm, nos_sede, cidades_fallback = coletar_dados_unicos_osm()
+    rels_osm, nos_sede = coletar_dados_unicos_osm()
+    cache_web = carregar_cache_web()
 
     paises_n0 = {}
     nome_norm_para_iso = {}
     regioes_por_pais = defaultdict(list)
-    cache_web = {}
-    consultas_web = 0
-    LIMITE_WEB = 400
+    sedes_osm_catalogadas = []
+
+    for no in nos_sede.values():
+        nt = no.get("tags", {})
+        nome_s = _capital_valida(escolher_nome_pt_osm(nt))
+        if nome_s and "lat" in no and "lon" in no:
+            sedes_osm_catalogadas.append({
+                "nome": nome_s,
+                "lat": round(float(no["lat"]), 4),
+                "lng": round(float(no["lon"]), 4),
+            })
 
     for el in rels_osm:
         tags = el.get("tags", {})
@@ -467,17 +458,8 @@ def gerar_geojson():
                             "lng": round(float(no["lon"]), 4),
                         })
 
-        # Se faltar nome ou capital na fonte, consulta a web sem depender apenas de código ISO
-        if (not nome_pt or not caps_n0) and consultas_web < LIMITE_WEB:
-            info_w = consultar_web_regiao_e_capital(nome_pt or tags.get("name", ""), "", lat_c, lng_c, cache_web)
-            consultas_web += 1
-            if not nome_pt and info_w.get("nome_pt"):
-                nome_pt = info_w["nome_pt"]
-            if not caps_n0 and info_w.get("capital"):
-                caps_n0.append({"nome": info_w["capital"], "lat": lat_c, "lng": lng_c})
-
         if not nome_pt:
-            continue
+            nome_pt = transliterar_para_portugues(f"Pais {el['id']}")
 
         chave_pais = f"OSM_{el['id']}"
         atual = paises_n0.get(chave_pais)
@@ -490,7 +472,7 @@ def gerar_geojson():
                 "lng": lng_c,
                 "capitais": caps_n0,
             }
-            for tag_nome in (nome_pt, tags.get("name", ""), tags.get("name:en", "")):
+            for tag_nome in (nome_pt, tags.get("name", ""), tags.get("name:en", ""), tags.get("name:es", ""), tags.get("name:fr", "")):
                 nn = normalizar_nome(tag_nome)
                 if nn:
                     nome_norm_para_iso[nn] = chave_pais
@@ -498,30 +480,25 @@ def gerar_geojson():
     paises_coords = [(chave_p, info["lat"], info["lng"]) for chave_p, info in paises_n0.items()]
 
     def resolver_pais_relacao(tags, nome_reg, lat, lng):
-        nonlocal consultas_web
         for chave_pais in ("is_in:country", "addr:country", "is_in"):
             nn_p = normalizar_nome(tags.get(chave_pais, ""))
             if nn_p and nn_p in nome_norm_para_iso:
                 return nome_norm_para_iso[nn_p]
 
-        # Recorre à web quando a relação não traz referência clara do país
-        if consultas_web < LIMITE_WEB:
-            info_w = consultar_web_regiao_e_capital(nome_reg, "", lat, lng, cache_web)
-            consultas_web += 1
-            nn_w = normalizar_nome(info_w.get("pais_nome", ""))
-            if nn_w and nn_w in nome_norm_para_iso:
-                return nome_norm_para_iso[nn_w]
-
         if not paises_coords:
-            return ""
+            return "OSM_GLOBAL"
+
         melhor_chave = ""
-        menor_km = 999999.0
+        menor_km = 9999999.0
         for chave_p, plat, plng in paises_coords:
             d_km = distancia_km(lat, lng, plat, plng)
             if d_km < menor_km:
                 menor_km = d_km
                 melhor_chave = chave_p
-        return melhor_chave if menor_km <= 2200.0 else ""
+        return melhor_chave or "OSM_GLOBAL"
+
+    consultas_web = 0
+    LIMITE_WEB = 250
 
     for el in rels_osm:
         tags = el.get("tags", {})
@@ -555,20 +532,18 @@ def gerar_geojson():
                             "lng": round(float(no["lon"]), 4),
                         })
 
-        if (not nome_pt or not caps_reg) and consultas_web < LIMITE_WEB:
-            info_w = consultar_web_regiao_e_capital(nome_pt or tags.get("name", ""), "", lat_c, lng_c, cache_web)
+        if not nome_pt and consultas_web < LIMITE_WEB:
+            info_w = consultar_web_regiao_e_capital(tags.get("name", ""), "", lat_c, lng_c, cache_web)
             consultas_web += 1
-            if not nome_pt and info_w.get("nome_pt"):
+            if info_w.get("nome_pt"):
                 nome_pt = info_w["nome_pt"]
             if not caps_reg and info_w.get("capital"):
                 caps_reg.append({"nome": info_w["capital"], "lat": lat_c, "lng": lng_c})
 
         if not nome_pt:
-            continue
+            nome_pt = transliterar_para_portugues(f"Regiao {el['id']}")
 
         chave_pais = resolver_pais_relacao(tags, nome_pt, lat_c, lng_c)
-        if not chave_pais:
-            continue
 
         regioes_por_pais[chave_pais].append({
             "osm_id": el["id"],
@@ -598,9 +573,9 @@ def gerar_geojson():
 
         caps_p = pinfo["capitais"]
         if not caps_p:
-            cid_p = buscar_cidade_proxima_km(pinfo["lat"], pinfo["lng"], cidades_fallback, raio_max_km=220.0)
-            if cid_p:
-                caps_p = [{"nome": cid_p["nome"], "lat": cid_p["lat"], "lng": cid_p["lng"]}]
+            sede_p = buscar_sede_osm_proxima(pinfo["lat"], pinfo["lng"], sedes_osm_catalogadas, raio_max_km=260.0)
+            if sede_p:
+                caps_p = [{"nome": sede_p["nome"], "lat": sede_p["lat"], "lng": sede_p["lng"]}]
             else:
                 caps_p = [{"nome": pinfo["nome_pt"], "lat": pinfo["lat"], "lng": pinfo["lng"]}]
 
@@ -647,12 +622,12 @@ def gerar_geojson():
 
             caps_validas = list(r["capitais"])
             if not caps_validas:
-                cid_prox = buscar_cidade_proxima_km(r["lat"], r["lng"], cidades_fallback, raio_max_km=110.0)
-                if cid_prox:
+                sede_prox = buscar_sede_osm_proxima(r["lat"], r["lng"], sedes_osm_catalogadas, raio_max_km=160.0)
+                if sede_prox:
                     caps_validas.append({
-                        "nome": cid_prox["nome"],
-                        "lat": cid_prox["lat"],
-                        "lng": cid_prox["lng"],
+                        "nome": sede_prox["nome"],
+                        "lat": sede_prox["lat"],
+                        "lng": sede_prox["lng"],
                     })
             if not caps_validas and consultas_web < LIMITE_WEB:
                 info_w = consultar_web_regiao_e_capital(r["nome_pt"], nome_pais_ref, r["lat"], r["lng"], cache_web)
@@ -682,6 +657,8 @@ def gerar_geojson():
                     "lng": cv["lng"],
                 })
 
+    salvar_cache_web(cache_web)
+
     with open(ARQUIVO_CACHE_CASCATA, "w", encoding="utf-8") as f_cache:
         json.dump(
             {
@@ -700,8 +677,8 @@ def gerar_geojson():
     resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
     duracao = round(time.time() - t0, 1)
     print(
-        f"Concluído v24.2 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
-        f"{len(capitais_regionais)} capitais regionais garantidas | {consultas_web} consultas web.",
+        f"Concluído v24.3 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
+        f"{len(capitais_regionais)} capitais regionais garantidas | {consultas_web} consultas web novas.",
         flush=True,
     )
 
