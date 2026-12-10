@@ -220,7 +220,7 @@ def eh_regiao_administrativa_real(tags, admin_level):
     if place in TIPOS_PURAMENTE_LOCAIS or any(t in sinais_texto for t in TIPOS_PURAMENTE_LOCAIS):
         return False
 
-    return admin_level in (3, 4, 5, 6)
+    return admin_level in (3, 4, 5, 6, 7, 8)
 
 
 def mapear_niveis_logicos_pais(niveis_osm_presentes):
@@ -260,7 +260,7 @@ def salvar_cache_web(cache_web):
 def consultar_web_regiao_e_capital(nome_regiao, dica_pais="", lat=0.0, lng=0.0, cache_web=None):
     if cache_web is None:
         cache_web = {}
-    chave_str = f"{normalizar_nome(nome_regiao)}|{normalizar_nome(dica_pais)}|{round(lat, 1)}|{round(lng, 1)}"
+    chave_str = f"{normalizar_nome(nome_regiao)}|{normalizar_nome(dica_pais)}|{round(lat, 2)}|{round(lng, 2)}"
     if chave_str in cache_web:
         return cache_web[chave_str]
 
@@ -272,7 +272,7 @@ def consultar_web_regiao_e_capital(nome_regiao, dica_pais="", lat=0.0, lng=0.0, 
             + urllib.parse.quote(termo)
         )
         try:
-            req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/24.3"})
+            req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/24.4"})
             with urllib.request.urlopen(req, timeout=6) as resp:
                 dados = json.loads(resp.read().decode("utf-8"))
             hits = dados.get("query", {}).get("search", [])
@@ -281,7 +281,7 @@ def consultar_web_regiao_e_capital(nome_regiao, dica_pais="", lat=0.0, lng=0.0, 
                 if titulo:
                     resultado["nome_pt"] = limpar_prefixo_exibicao(re.sub(r"\s*\([^)]*\)", "", titulo).strip())
                 url_sum = "https://pt.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))
-                req_s = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/24.3"})
+                req_s = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/24.4"})
                 with urllib.request.urlopen(req_s, timeout=6) as resp_s:
                     resumo = json.loads(resp_s.read().decode("utf-8"))
                 extract_limpo = reparar_mojibake_utf8(resumo.get("extract") or "")
@@ -309,7 +309,7 @@ def consultar_overpass_com_retry(query, idx_inicio=0, timeout=30):
             req = urllib.request.Request(
                 endpoint,
                 data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/24.3"},
+                headers={"User-Agent": "AtlasMundialSeculoXXI/24.4"},
             )
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 texto = resp.read().decode("utf-8").strip()
@@ -327,7 +327,6 @@ def coletar_dados_unicos_osm():
     rels_por_id = {}
     nos_sede = {}
 
-    # Grade mais granular para não sobrecarregar nenhum bloco (América do Sul, África, etc.)
     blocos_geograficos = [
         ("América do Norte", "15,-170,75,-50"),
         ("América Central/Caribe", "-5,-118,22,-58"),
@@ -365,7 +364,7 @@ def coletar_dados_unicos_osm():
     for idx_b, (nome_bloco, bbox) in enumerate(blocos_geograficos):
         query_sub = f"""
         [out:json][timeout:25];
-        relation["boundary"="administrative"]["admin_level"~"^(3|4|5|6)$"]({bbox})->.rels;
+        relation["boundary"="administrative"]["admin_level"~"^(3|4|5|6|7|8)$"]({bbox})->.rels;
         .rels out tags center body;
         (
           node(r.rels:"admin_centre");
@@ -396,7 +395,7 @@ def coletar_dados_unicos_osm():
     return list(rels_por_id.values()), nos_sede
 
 
-def buscar_sede_osm_proxima(lat, lng, lista_sedes, raio_max_km=160.0):
+def buscar_sede_osm_proxima(lat, lng, lista_sedes, raio_max_km=85.0):
     melhor = None
     melhor_score = None
     for s in lista_sedes:
@@ -506,7 +505,7 @@ def gerar_geojson():
             adm_lvl = int(tags.get("admin_level", "0"))
         except ValueError:
             continue
-        if adm_lvl not in (3, 4, 5, 6):
+        if adm_lvl not in (3, 4, 5, 6, 7, 8):
             continue
 
         if not eh_regiao_administrativa_real(tags, adm_lvl):
@@ -573,7 +572,7 @@ def gerar_geojson():
 
         caps_p = pinfo["capitais"]
         if not caps_p:
-            sede_p = buscar_sede_osm_proxima(pinfo["lat"], pinfo["lng"], sedes_osm_catalogadas, raio_max_km=260.0)
+            sede_p = buscar_sede_osm_proxima(pinfo["lat"], pinfo["lng"], sedes_osm_catalogadas, raio_max_km=180.0)
             if sede_p:
                 caps_p = [{"nome": sede_p["nome"], "lat": sede_p["lat"], "lng": sede_p["lng"]}]
             else:
@@ -603,7 +602,7 @@ def gerar_geojson():
             if not nn:
                 continue
 
-            chave_dup = (nivel_logico, nn, round(r["lat"], 1), round(r["lng"], 1))
+            chave_dup = (r["osm_id"], nivel_logico, nn, round(r["lat"], 2), round(r["lng"], 2))
             if chave_dup in vistos_pais:
                 continue
             vistos_pais.add(chave_dup)
@@ -622,7 +621,7 @@ def gerar_geojson():
 
             caps_validas = list(r["capitais"])
             if not caps_validas:
-                sede_prox = buscar_sede_osm_proxima(r["lat"], r["lng"], sedes_osm_catalogadas, raio_max_km=160.0)
+                sede_prox = buscar_sede_osm_proxima(r["lat"], r["lng"], sedes_osm_catalogadas, raio_max_km=85.0)
                 if sede_prox:
                     caps_validas.append({
                         "nome": sede_prox["nome"],
@@ -677,7 +676,7 @@ def gerar_geojson():
     resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
     duracao = round(time.time() - t0, 1)
     print(
-        f"Concluído v24.3 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
+        f"Concluído v24.4 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
         f"{len(capitais_regionais)} capitais regionais garantidas | {consultas_web} consultas web novas.",
         flush=True,
     )
