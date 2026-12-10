@@ -9,6 +9,10 @@ URL_GEOBOUNDARIES_ADM0 = "https://github.com/wmgeolab/geoBoundaries/raw/main/rel
 ARQUIVO_CACHE_CASCATA = "_cascata_fronteiras.json"
 ARQUIVO_SAIDA = "capitais.geojson"
 
+CAPITAIS_ATUALIZADAS_NORM = {
+    "katima mulilo": "Katima Mulilo",
+}
+
 
 def normalizar_nome(texto):
     if not texto:
@@ -28,6 +32,9 @@ def limpar_nome_capital(texto):
         limpo,
         flags=re.IGNORECASE,
     ).strip()
+    chave = normalizar_nome(limpo or texto)
+    if chave in CAPITAIS_ATUALIZADAS_NORM:
+        return CAPITAIS_ATUALIZADAS_NORM[chave]
     return limpo or texto
 
 
@@ -35,18 +42,16 @@ def carregar_mascara_costeira_adm0():
     print("Baixando contorno costeiro global para validação de capitais...", flush=True)
     req = urllib.request.Request(
         URL_GEOBOUNDARIES_ADM0,
-        headers={"User-Agent": "AtlasMundialSeculoXXI/14.0"},
+        headers={"User-Agent": "AtlasMundialSeculoXXI/16.0"},
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados = json.loads(resp.read().decode("utf-8"))
 
     geometrias = []
     metadados = []
-    geom_por_iso3 = {}
 
     for feat in dados.get("features", []):
         geom_raw = feat.get("geometry")
-        props = feat.get("properties", {})
         if not geom_raw:
             continue
         try:
@@ -67,9 +72,6 @@ def carregar_mascara_costeira_adm0():
                 "lat_interna": round(float(ponto_interno.y), 4),
                 "lng_interna": round(float(ponto_interno.x), 4),
             })
-            iso3 = (props.get("shapeGroup") or props.get("ISO_A3") or "").upper()
-            if iso3:
-                geom_por_iso3[iso3] = geom
         except Exception:
             continue
 
@@ -80,14 +82,14 @@ def carregar_mascara_costeira_adm0():
 def garantir_terra_firme_costeira(lat, lng, geometrias, metadados, arvore):
     pt = Point(lng, lat)
     for idx in arvore.query(pt):
-        if geometrias[idx].contains(pt):
+        if geometrias[int(idx)].contains(pt):
             return round(float(lat), 4), round(float(lng), 4)
 
     buffer_pt = pt.buffer(0.25)
     melhor_idx = None
     menor_dist = 999.0
     for idx in arvore.query(buffer_pt):
-        d = geometrias[idx].distance(pt)
+        d = geometrias[int(idx)].distance(pt)
         if d < menor_dist:
             menor_dist = d
             melhor_idx = int(idx)
@@ -105,7 +107,7 @@ def garantir_terra_firme_costeira(lat, lng, geometrias, metadados, arvore):
 
 
 def gerar_capitais_geojson():
-    print(f"Lendo cascata de nível real de {ARQUIVO_CACHE_CASCATA}...", flush=True)
+    print(f"Lendo cascata validada de {ARQUIVO_CACHE_CASCATA}...", flush=True)
     with open(ARQUIVO_CACHE_CASCATA, "r", encoding="utf-8") as f:
         cascata = json.load(f)
 
@@ -209,7 +211,7 @@ def gerar_capitais_geojson():
         json.dump(geojson, out, ensure_ascii=False, separators=(",", ":"))
 
     resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
-    print(f"Concluído v14.0 (Nível Real): {len(features)} capitais salvas em {ARQUIVO_SAIDA} {resumo}.", flush=True)
+    print(f"Concluído v16.0: {len(features)} capitais salvas em {ARQUIVO_SAIDA} {resumo}.", flush=True)
 
 
 if __name__ == "__main__":
