@@ -35,7 +35,7 @@ def carregar_mascara_costeira_adm0():
     print("Baixando contorno costeiro global para validação de capitais...", flush=True)
     req = urllib.request.Request(
         URL_GEOBOUNDARIES_ADM0,
-        headers={"User-Agent": "AtlasMundialSeculoXXI/18.0"},
+        headers={"User-Agent": "AtlasMundialSeculoXXI/19.0"},
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados = json.loads(resp.read().decode("utf-8"))
@@ -189,6 +189,7 @@ def gerar_capitais_geojson():
             "type": "Feature",
             "properties": {
                 "id": cap.get("id", f"c{nivel}_{iso}"),
+                "ref_rotulo": cap.get("ref_rotulo", ""),
                 "nome": nome_limpo,
                 "pais": iso,
                 "nivel": nivel,
@@ -204,7 +205,7 @@ def gerar_capitais_geojson():
         json.dump(geojson, out, ensure_ascii=False, separators=(",", ":"))
 
     resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
-    print(f"Concluído v18.0: {len(features)} capitais salvas em {ARQUIVO_SAIDA} {resumo}.", flush=True)
+    print(f"Concluído v19.0: {len(features)} capitais salvas em {ARQUIVO_SAIDA} {resumo}.", flush=True)
 
 
 if __name__ == "__main__":
