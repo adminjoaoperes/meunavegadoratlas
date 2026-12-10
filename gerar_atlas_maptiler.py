@@ -20,7 +20,7 @@ from shapely.prepared import prep
 # ==============================================================================
 MAPTILER_STYLE_URL = "https://api.maptiler.com/maps/01a236a5-c330-7750-ac7a-b7880efc4bfc/style.json?key=ioli7P5LedAxlBu2ayny"
 
-PASTA_SAIDA = "data"
+PASTA_SAIDA = "."
 ARQUIVO_ROTULOS_SAIDA = os.path.join(PASTA_SAIDA, "rotulos_admin.geojson")
 ARQUIVO_CAPITAIS_SAIDA = os.path.join(PASTA_SAIDA, "capitais.geojson")
 ARQUIVO_CACHE_WIKIDATA = "_cache_wikidata_capitais.json"
