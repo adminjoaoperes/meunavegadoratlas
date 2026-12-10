@@ -39,9 +39,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add capitais.geojson rotulos_intrusos.json
+          git add capitais.geojson rotulos_intrusos.json rotulos_admin.geojson
           if ! git diff --staged --quiet; then
-            git commit -m "Atualiza capitais.geojson (MapTiler + Wikidata)"
+            git commit -m "Atualiza capitais e rótulos (MapTiler + Wikidata)"
             git push
           else
             echo "Nenhuma alteração detectada nos arquivos GeoJSON."
