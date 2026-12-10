@@ -1,6 +1,5 @@
 import io
 import json
-import math
 import re
 import socket
 import time
@@ -33,7 +32,6 @@ OVERPASS_ENDPOINTS = [
 ARQUIVO_SAIDA = "rotulos_admin.geojson"
 ARQUIVO_CACHE_CASCATA = "_cascata_fronteiras.json"
 
-# Países onde o nível 1 já é seguido diretamente por municípios (a cascata deve parar no Nível 1)
 PAISES_PARAR_NO_NIVEL_1 = {
     "BR", "PT", "ES", "UY", "PY", "CL", "PE", "EC", "CO", "VE", "BO",
     "MX", "GT", "HN", "SV", "NI", "CR", "PA", "CU", "DO", "HT",
@@ -80,6 +78,12 @@ NOMES_REGIAO_ATUALIZADOS = {
     "icoloebengo": "Icolo e Bengo",
 }
 
+PALAVRAS_INVALIDAS_CAPITAL = {
+    "o", "a", "os", "as", "um", "uma", "uns", "umas",
+    "seu", "sua", "seus", "suas", "este", "esta", "esse", "essa",
+    "the", "a", "an", "its", "his", "her", "this", "that",
+}
+
 REFORMAS_ADMINISTRATIVAS_N1 = {
     "AO": {
         "substituir_nomes_norm": {"moxico", "cuandocubango", "kuandokubango", "luanda"},
@@ -96,10 +100,6 @@ REFORMAS_ADMINISTRATIVAS_N1 = {
 
 
 def reparar_mojibake_utf8(texto):
-    """
-    Corrige strings UTF-8 que foram lidas como latin-1/cp1252 ou tiveram caracteres
-    acentuados corrompidos (ex.: 'REGIÃ³N' / 'REGI³N' -> 'REGIÓN').
-    """
     if not texto:
         return ""
     s = str(texto)
@@ -233,19 +233,19 @@ def escolher_melhor_nome_pt(wiki_pt="", wd_pt="", osm_pt="", osm_local="", geona
     return ""
 
 
-def distancia_km(lat1, lon1, lat2, lon2):
-    r = 6371.0
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+def _capital_valida(nome_cap):
+    limpo = limpar_prefixo_exibicao(nome_cap)
+    if not limpo or len(limpo) < 2:
+        return ""
+    if limpo.lower() in PALAVRAS_INVALIDAS_CAPITAL:
+        return ""
+    return limpo
 
 
 def baixar_json(url, timeout=180):
     for tentativa in range(1, 4):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/20.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/20.2"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except Exception as e:
@@ -261,7 +261,7 @@ def executar_sparql_com_retry(query, timeout=50, tentativas=3):
             req = urllib.request.Request(
                 url,
                 headers={
-                    "User-Agent": "AtlasMundialSeculoXXI/20.0 (https://minjoaoperes.github.io)",
+                    "User-Agent": "AtlasMundialSeculoXXI/20.2 (https://minjoaoperes.github.io)",
                     "Accept": "application/sparql-results+json",
                 },
             )
@@ -287,7 +287,7 @@ def consultar_wikipedia_web_complementar(termo_busca, pais_nome="", lang="pt"):
         + urllib.parse.quote(consulta)
     )
     try:
-        req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/20.0"})
+        req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/20.2"})
         with urllib.request.urlopen(req, timeout=8) as resp:
             dados = json.loads(resp.read().decode("utf-8"))
         hits = dados.get("query", {}).get("search", [])
@@ -295,7 +295,7 @@ def consultar_wikipedia_web_complementar(termo_busca, pais_nome="", lang="pt"):
             return None
         titulo = reparar_mojibake_utf8(hits[0]["title"])
         url_sum = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))
-        req_sum = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/20.0"})
+        req_sum = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/20.2"})
         with urllib.request.urlopen(req_sum, timeout=8) as resp_s:
             resumo = json.loads(resp_s.read().decode("utf-8"))
         desc = reparar_mojibake_utf8((resumo.get("description") or "")).lower()
@@ -313,11 +313,13 @@ def consultar_wikipedia_web_complementar(termo_busca, pais_nome="", lang="pt"):
         cap_extraida = ""
         extract_limpo = reparar_mojibake_utf8(resumo.get("extract") or "")
         m_cap = re.search(
-            r"(?:capital|sede|subprefeitura|chef-lieu|headquarters|seat)\s+(?:é|is|em|in|:)\s+([A-ZÀ-Ú][a-zà-ÿA-ZÀ-Ú\s\-]{2,35})",
+            r"(?:capital|sede|subprefeitura|chef-lieu|headquarters|seat)\s+(?:é|is|em|in|:)\s+([A-ZÀ-Ú][a-zà-ÿA-ZÀ-Ú\-]{2,25}(?:\s+[A-ZÀ-Úa-zà-ÿ\-]{2,25})?)",
             extract_limpo,
         )
         if m_cap:
-            cap_extraida = m_cap.group(1).strip(" .,;()")
+            cand_cap = _capital_valida(m_cap.group(1).strip(" .,;()"))
+            if cand_cap:
+                cap_extraida = cand_cap
 
         return {
             "titulo_pt": re.sub(r"\s*\([^)]*\)", "", titulo).strip() if lang == "pt" else "",
@@ -464,7 +466,7 @@ def coletar_metadados_rapidos_osm():
                     req = urllib.request.Request(
                         endpoint,
                         data=payload,
-                        headers={"User-Agent": "AtlasMundialSeculoXXI/20.0"},
+                        headers={"User-Agent": "AtlasMundialSeculoXXI/20.2"},
                     )
                     with urllib.request.urlopen(req, timeout=25) as resp:
                         texto = resp.read().decode("utf-8").strip()
@@ -508,12 +510,14 @@ def carregar_paises_fallback_rest():
             caps = item.get("capital") or []
             latlng = item.get("capitalInfo", {}).get("latlng") or []
             if iso2 and caps and len(latlng) == 2:
-                capitais.append({
-                    "iso": iso2,
-                    "nome": transliterar_para_portugues(caps[0]),
-                    "lat": round(float(latlng[0]), 4),
-                    "lng": round(float(latlng[1]), 4),
-                })
+                cap_ok = _capital_valida(transliterar_para_portugues(caps[0]))
+                if cap_ok:
+                    capitais.append({
+                        "iso": iso2,
+                        "nome": cap_ok,
+                        "lat": round(float(latlng[0]), 4),
+                        "lng": round(float(latlng[1]), 4),
+                    })
     except Exception as e:
         print(f"Aviso fallback REST Countries: {e}", flush=True)
     return iso3_para_iso2, nomes_pt, capitais
@@ -584,7 +588,7 @@ def baixar_paises_e_capitais_wikidata():
             cap_wiki_pt = re.sub(r"\s*\([^)]*\)", "", reparar_mojibake_utf8(b.get("capWikiPt", {}).get("value", ""))).strip()
             cap_coord = b.get("capCoord", {}).get("value", "")
             m = re.match(r"Point\(([-\d.]+)\s+([-\d.]+)\)", cap_coord)
-            melhor_cap = cap_wiki_pt or (cap_lbl if (cap_lbl and not cap_lbl.startswith("Q")) else "")
+            melhor_cap = _capital_valida(cap_wiki_pt or (cap_lbl if (cap_lbl and not cap_lbl.startswith("Q")) else ""))
             if iso2 and melhor_cap and m:
                 capitais_wd.append({
                     "iso": iso2,
@@ -677,8 +681,8 @@ def enriquecer_qids_wikidata(qids):
                     item["wiki_pt"] = wiki_pt
                 if lbl and not lbl.startswith("Q") and not item["wd_pt"]:
                     item["wd_pt"] = lbl
-                if m and (cap_wiki_pt or (cap_lbl and not cap_lbl.startswith("Q"))):
-                    melhor_cap = cap_wiki_pt or cap_lbl
+                melhor_cap = _capital_valida(cap_wiki_pt or (cap_lbl if (cap_lbl and not cap_lbl.startswith("Q")) else ""))
+                if m and melhor_cap:
                     if not any(normalizar_nome(c["nome"]) == normalizar_nome(melhor_cap) for c in item["capitais"]):
                         item["capitais"].append({
                             "nome": melhor_cap,
@@ -690,7 +694,7 @@ def enriquecer_qids_wikidata(qids):
 
 def processar_geonames():
     print("Baixando base complementar do GeoNames (allCountries)...", flush=True)
-    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/20.0"})
+    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/20.2"})
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
@@ -788,6 +792,17 @@ def eh_cidade_ou_municipio_semantico(info_wd, tags_osm=None, tem_filhos_gn=False
     return False
 
 
+def _camada_eh_majoritariamente_municipal(itens):
+    if not itens:
+        return True
+    total = len(itens)
+    marcados_como_cidade = sum(1 for it in itens if it.get("eh_cidade"))
+    com_filhos_regionais = sum(1 for it in itens if it.get("tem_filhos_gn") or it.get("tem_filhos_adm"))
+    if com_filhos_regionais == 0 and marcados_como_cidade >= max(1, int(total * 0.4)):
+        return True
+    return False
+
+
 def auditar_e_construir_camadas_pais(
     iso2,
     gb_adm1_pais,
@@ -795,44 +810,52 @@ def auditar_e_construir_camadas_pais(
     osm_camadas_pais,
     gn_niveis_pais,
     sedes_por_pais_fcode,
-    qtd_p150_wd,
+    buscar_capital_fn,
 ):
-    """
-    Constrói os níveis regionais reais abaixo do país (máximo 3 níveis) com:
-    1) Parada obrigatória quando o nível seguinte é municipal/cidade (ex.: Brasil após o Nível 1);
-    2) Fallback para GeoNames ADM1 se faltar cobertura no Nível 1 (ex.: províncias da Argélia).
-    """
     camadas_validas = []
 
     cand_n1 = [r for r in gb_adm1_pais if not r.get("eh_cidade")]
     osm_n4 = [r for r in osm_camadas_pais.get(4, []) if not r.get("eh_cidade")]
 
-    # Se faltar cobertura de Nível 1 ou houver menos províncias do que o GeoNames ADM1, complementa com GeoNames ADM1
+    # Mapa rápido de polígono ADM1 por nome normalizado para reaproveitar geometria real quando houver
+    geom_por_nome_gb1 = {normalizar_nome(r["nome_pt"]): r.get("geom") for r in cand_n1 if r.get("geom") is not None}
+
     gn_adm1 = gn_niveis_pais.get(1, [])
     if gn_adm1 and (not cand_n1 or len(cand_n1) < len(gn_adm1) * 0.75):
-        nomes_ja = {normalizar_nome(r["nome_pt"]) for r in cand_n1}
-        sedes_p1 = sedes_por_pais_fcode.get((iso2, "PPLA"), []) + sedes_por_pais_fcode.get((iso2, "PPLC"), [])
+        sedes_p1 = (
+            sedes_por_pais_fcode.get((iso2, "PPLA"), [])
+            + sedes_por_pais_fcode.get((iso2, "PPLC"), [])
+            + sedes_por_pais_fcode.get((iso2, "PPLA2"), [])
+        )
         sedes_por_a1 = {s["adm1"]: s for s in sedes_p1 if s["adm1"]}
+        substitutos_n1 = []
+        vistos_n1 = set()
         for g1 in gn_adm1:
             nome1 = transliterar_para_portugues(g1["nome"] or g1["nome_ascii"])
             nn1 = normalizar_nome(nome1)
-            if not nn1 or nn1 in nomes_ja:
+            if not nn1 or nn1 in vistos_n1:
                 continue
+            geom_match = geom_por_nome_gb1.get(nn1)
             caps1 = []
             s_m = sedes_por_a1.get(g1["adm1"])
-            if s_m:
-                caps1.append({"nome": transliterar_para_portugues(s_m["nome"]), "lat": s_m["lat"], "lng": s_m["lng"]})
-            cand_n1.append({
+            if s_m and _capital_valida(s_m["nome"]):
+                caps1.append({"nome": _capital_valida(s_m["nome"]), "lat": s_m["lat"], "lng": s_m["lng"]})
+            elif geom_match is not None:
+                caps1 = buscar_capital_fn(iso2, geom_match, ("PPLA", "PPLC", "PPLA2", "PPL"))
+            substitutos_n1.append({
                 "shape_id": f"gn1_{g1['id']}",
                 "nome_pt": nome1,
                 "nome_orig": g1["nome"] or g1["nome_ascii"],
-                "geom": None,
+                "geom": geom_match,
                 "lat_int": g1["lat"],
                 "lng_int": g1["lng"],
                 "capitais": caps1,
                 "eh_cidade": False,
+                "tem_filhos_gn": g1.get("tem_subdivisao_abaixo", False),
             })
-            nomes_ja.add(nn1)
+            vistos_n1.add(nn1)
+        if substitutos_n1:
+            cand_n1 = substitutos_n1
 
     if iso2 in REFORMAS_ADMINISTRATIVAS_N1:
         reforma = REFORMAS_ADMINISTRATIVAS_N1[iso2]
@@ -848,53 +871,66 @@ def auditar_e_construir_camadas_pais(
                 "lng_int": extra["lng"],
                 "capitais": [{"nome": extra["cap_nome"], "lat": extra["cap_lat"], "lng": extra["cap_lng"]}],
                 "eh_cidade": False,
+                "tem_filhos_gn": True,
             })
 
     if not cand_n1 and osm_n4:
         cand_n1 = osm_n4
-    if cand_n1:
-        camadas_validas.append(cand_n1)
 
-    # Se o país já passa direto do Nível 1 para municípios, encerra aqui (não cria nível 2/3 nem capitais de municípios)
+    if not cand_n1 or _camada_eh_majoritariamente_municipal(cand_n1):
+        return []
+
+    camadas_validas.append(cand_n1)
+
     if iso2 in PAISES_PARAR_NO_NIVEL_1:
         return camadas_validas[:1]
 
+    # --- NÍVEL 2 ---
+    candidatas_n2 = []
     for lvl_osm in sorted(osm_camadas_pais.keys()):
-        if lvl_osm == 4 and camadas_validas:
+        if lvl_osm <= 4:
             continue
         rels_lvl = [r for r in osm_camadas_pais[lvl_osm] if not r.get("eh_cidade")]
-        if not rels_lvl:
-            continue
-        if any(abs(len(rels_lvl) - len(c)) <= max(1, int(len(c) * 0.12)) for c in camadas_validas):
-            continue
-        if camadas_validas and len(rels_lvl) <= len(camadas_validas[-1]):
-            continue
-        camadas_validas.append(rels_lvl)
+        if rels_lvl and len(rels_lvl) > len(camadas_validas[-1]):
+            if abs(len(rels_lvl) - len(camadas_validas[-1])) > max(1, int(len(camadas_validas[-1]) * 0.12)):
+                candidatas_n2.append(rels_lvl)
 
-    cand_n2 = [r for r in gb_adm2_pais if not r.get("eh_cidade")]
-    if cand_n2:
-        if not camadas_validas:
-            camadas_validas.append(cand_n2)
-        elif len(cand_n2) > len(camadas_validas[-1]) and not any(
-            abs(len(cand_n2) - len(c)) <= max(1, int(len(c) * 0.12)) for c in camadas_validas
-        ):
-            camadas_validas.append(cand_n2)
+    cand_gb2 = [r for r in gb_adm2_pais if not r.get("eh_cidade")]
+    if cand_gb2 and len(cand_gb2) > len(camadas_validas[-1]):
+        if abs(len(cand_gb2) - len(camadas_validas[-1])) > max(1, int(len(camadas_validas[-1]) * 0.12)):
+            candidatas_n2.append(cand_gb2)
 
-    if len(camadas_validas) < 3 and gn_niveis_pais.get(3):
+    if not candidatas_n2:
+        return camadas_validas[:1]
+
+    candidatas_n2.sort(key=len)
+    escolhida_n2 = candidatas_n2[0]
+    if _camada_eh_majoritariamente_municipal(escolhida_n2):
+        return camadas_validas[:1]
+
+    camadas_validas.append(escolhida_n2)
+
+    # --- NÍVEL 3 ---
+    candidatas_n3 = []
+    for c_extra in candidatas_n2[1:]:
+        if len(c_extra) > len(camadas_validas[-1]):
+            candidatas_n3.append(c_extra)
+
+    if gn_niveis_pais.get(3):
         sedes_p3 = sedes_por_pais_fcode.get((iso2, "PPLA3"), [])
         sedes_p3_por_codigo = {(s["adm1"], s["adm2"], s["adm3"]): s for s in sedes_p3 if s["adm3"]}
-        cand_n3 = []
+        cand_gn3 = []
         for g3 in gn_niveis_pais[3]:
             nome3 = transliterar_para_portugues(g3["nome"] or g3["nome_ascii"])
             caps3 = []
             s_match = sedes_p3_por_codigo.get((g3["adm1"], g3["adm2"], g3["adm3"]))
-            if s_match:
+            if s_match and _capital_valida(s_match["nome"]):
                 caps3.append({
-                    "nome": transliterar_para_portugues(s_match["nome"]),
+                    "nome": _capital_valida(s_match["nome"]),
                     "lat": s_match["lat"],
                     "lng": s_match["lng"],
                 })
-            cand_n3.append({
+            cand_gn3.append({
                 "shape_id": f"gn3_{g3['id']}",
                 "nome_pt": nome3,
                 "nome_orig": g3["nome"] or g3["nome_ascii"],
@@ -904,10 +940,18 @@ def auditar_e_construir_camadas_pais(
                 "capitais": caps3,
                 "tem_filhos_gn": g3.get("tem_subdivisao_abaixo", False),
             })
-        if cand_n3 and (not camadas_validas or len(cand_n3) > len(camadas_validas[-1])):
-            camadas_validas.append(cand_n3)
+        if cand_gn3 and len(cand_gn3) > len(camadas_validas[-1]):
+            candidatas_n3.append(cand_gn3)
 
-    camadas_validas.sort(key=len)
+    if not candidatas_n3:
+        return camadas_validas[:2]
+
+    candidatas_n3.sort(key=len)
+    escolhida_n3 = candidatas_n3[0]
+    if _camada_eh_majoritariamente_municipal(escolhida_n3):
+        return camadas_validas[:2]
+
+    camadas_validas.append(escolhida_n3)
     return camadas_validas[:3]
 
 
@@ -929,6 +973,14 @@ def gerar_geojson():
     geometrias_costa = [r["geom"] for r in gb_adm0]
     metadados_costa = [{"lat_interna": r["lat_int"], "lng_interna": r["lng_int"]} for r in gb_adm0]
     arvore_costa = STRtree(geometrias_costa)
+
+    # Índice espacial de países para resolver relações OSM sem tag ISO3166
+    paises_espaciais = []
+    for r0 in gb_adm0:
+        iso2_0 = iso3_para_iso2.get(r0["iso3"], r0["iso3"][:2])
+        if iso2_0 and r0.get("geom") is not None:
+            paises_espaciais.append((iso2_0, r0["geom"]))
+    arvore_paises = STRtree([p[1] for p in paises_espaciais]) if paises_espaciais else None
 
     rels_osm, nos_osm = coletar_metadados_rapidos_osm()
     qids = [
@@ -952,7 +1004,21 @@ def gerar_geojson():
 
         iso3166_2 = tags.get("ISO3166-2", "").upper()
         iso2 = (tags.get("ISO3166-1:alpha2") or iso3166_2[:2]).upper()
+
+        center = el.get("center", {})
+        lat_c = round(float(center.get("lat", 0.0)), 4)
+        lng_c = round(float(center.get("lon", 0.0)), 4)
+
         if not re.match(r"^[A-Z]{2}$", iso2):
+            iso2 = ""
+            if arvore_paises is not None and (lat_c != 0.0 or lng_c != 0.0):
+                pt_c = Point(lng_c, lat_c)
+                for idx_p in arvore_paises.query(pt_c):
+                    iso_cand, geom_p = paises_espaciais[int(idx_p)]
+                    if geom_p.contains(pt_c):
+                        iso2 = iso_cand
+                        break
+        if not iso2:
             continue
 
         wd_qid = tags.get("wikidata", "").strip()
@@ -976,15 +1042,11 @@ def gerar_geojson():
                 no = nos_osm.get(m.get("ref"))
                 if no:
                     nt = no.get("tags", {})
-                    cn = escolher_melhor_nome_pt(osm_pt=nt.get("name:pt", ""), osm_local=nt.get("name") or "")
+                    cn = _capital_valida(escolher_melhor_nome_pt(osm_pt=nt.get("name:pt", ""), osm_local=nt.get("name") or ""))
                     if cn:
                         caps.append({"nome": cn, "lat": round(float(no["lat"]), 4), "lng": round(float(no["lon"]), 4)})
         if not caps:
             caps.extend(info_wd.get("capitais", []))
-
-        center = el.get("center", {})
-        lat_c = round(float(center.get("lat", 0.0)), 4)
-        lng_c = round(float(center.get("lon", 0.0)), 4)
 
         item_osm = {
             "shape_id": f"osm_{el['id']}",
@@ -997,6 +1059,7 @@ def gerar_geojson():
             "lng_int": lng_c,
             "capitais": caps,
             "eh_cidade": False,
+            "tem_filhos_adm": info_wd.get("tem_filhos_adm", False),
         }
         osm_por_pais_camada[iso2][lvl].append(item_osm)
         for cand_nm in (nome_pt, tags.get("name", ""), tags.get("int_name", "")):
@@ -1013,18 +1076,21 @@ def gerar_geojson():
     arvore_todas_sedes = STRtree([x[3] for x in todas_sedes_lista]) if todas_sedes_lista else None
 
     def buscar_capital_no_poligono(iso2, geom, pref_fcodes):
-        if arvore_todas_sedes is None:
+        if arvore_todas_sedes is None or geom is None:
             return []
         candidatos = []
         for idx_s in arvore_todas_sedes.query(geom.buffer(0.08)):
             iso_s, prio_s, s_obj, pt_s = todas_sedes_lista[int(idx_s)]
             if iso_s == iso2 and geom.buffer(0.08).contains(pt_s):
+                cap_ok = _capital_valida(s_obj["nome"])
+                if not cap_ok:
+                    continue
                 rank_pref = 0 if s_obj["fcode"] in pref_fcodes else 1
-                candidatos.append((rank_pref, prio_s, -s_obj["pop"], s_obj))
+                candidatos.append((rank_pref, prio_s, -s_obj["pop"], cap_ok, s_obj))
         if candidatos:
             candidatos.sort(key=lambda x: (x[0], x[1], x[2]))
-            top = candidatos[0][3]
-            return [{"nome": transliterar_para_portugues(top["nome"]), "lat": top["lat"], "lng": top["lng"]}]
+            _, _, _, cap_ok, top = candidatos[0]
+            return [{"nome": cap_ok, "lat": top["lat"], "lng": top["lng"]}]
         return []
 
     print("Vinculando nomes em português e capitais aos polígonos...", flush=True)
@@ -1046,13 +1112,23 @@ def gerar_geojson():
         iso2 = iso3_para_iso2.get(reg["iso3"], reg["iso3"][:2])
         if not iso2:
             continue
+        tem_adm3_gn = bool(adm_gn_por_pais_nivel.get(iso2, {}).get(3))
         nn = normalizar_nome(reg["nome_gb"])
         match_osm = next(iter(osm_por_pais_nome.get((iso2, nn), [])), None)
         nome_pt = match_osm["nome_pt"] if match_osm else transliterar_para_portugues(reg["nome_gb"])
         caps = list(match_osm["capitais"]) if match_osm else []
         if not caps:
             caps = buscar_capital_no_poligono(iso2, reg["geom"], ("PPLA2", "PPLA3", "PPLA"))
-        gb_adm2_por_pais[iso2].append(reg | {"nome_pt": nome_pt, "nome_orig": reg["nome_gb"], "capitais": caps, "eh_cidade": False})
+        gb_adm2_por_pais[iso2].append(
+            reg
+            | {
+                "nome_pt": nome_pt,
+                "nome_orig": reg["nome_gb"],
+                "capitais": caps,
+                "eh_cidade": not tem_adm3_gn and iso2 not in {"FR", "US", "CA", "DE", "IT", "JP", "CN", "IN", "AU", "RU"},
+                "tem_filhos_gn": tem_adm3_gn,
+            }
+        )
 
     features = []
     capitais_para_exportar = []
@@ -1096,7 +1172,7 @@ def gerar_geojson():
             osm_camadas_pais=osm_por_pais_camada.get(iso2, {}),
             gn_niveis_pais=adm_gn_por_pais_nivel.get(iso2, {}),
             sedes_por_pais_fcode=sedes_por_pais_fcode,
-            qtd_p150_wd=contagem_p150_ativa_por_iso.get(iso2, 0),
+            buscar_capital_fn=buscar_capital_no_poligono,
         )
         polys_nivel_anterior = [poly_pais]
         arvore_anterior = STRtree(polys_nivel_anterior)
@@ -1134,10 +1210,13 @@ def gerar_geojson():
                     c_lat, c_lng = garantir_terra_firme_costeira(
                         cap["lat"], cap["lng"], geometrias_costa, metadados_costa, arvore_costa
                     )
-                    nome_cap = limpar_prefixo_exibicao(cap.get("nome", ""))
+                    nome_cap = _capital_valida(cap.get("nome", ""))
                     if not nome_cap:
                         continue
                     caps_validas.append({"nome": nome_cap, "lat": c_lat, "lng": c_lng})
+
+                if not caps_validas and geom_reg is not None:
+                    caps_validas = buscar_capital_no_poligono(iso2, geom_reg, ("PPLA", "PPLC", "PPLA2", "PPLA3", "PPL"))
 
                 if (not caps_validas or geom_reg is None) and consultas_web_realizadas < LIMITE_CONSULTAS_WEB:
                     info_web = consultar_wikipedia_web_complementar(
@@ -1149,12 +1228,12 @@ def gerar_geojson():
                             continue
                         if info_web.get("titulo_pt"):
                             nome_pt = limpar_prefixo_exibicao(info_web["titulo_pt"])
-                        if not caps_validas and info_web.get("capital_texto"):
-                            caps_validas.append({
-                                "nome": limpar_prefixo_exibicao(info_web["capital_texto"]),
-                                "lat": lat_t,
-                                "lng": lng_t,
-                            })
+                        cap_web = _capital_valida(info_web.get("capital_texto", ""))
+                        if not caps_validas and cap_web:
+                            caps_validas.append({"nome": cap_web, "lat": lat_t, "lng": lng_t})
+
+                if not caps_validas:
+                    continue
 
                 chave_dup = (normalizar_nome(nome_pt), round(lat_t, 1), round(lng_t, 1))
                 if chave_dup in vistos_no_nivel:
@@ -1214,7 +1293,7 @@ def gerar_geojson():
     resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
     duracao = round(time.time() - t0, 1)
     print(
-        f"Concluído v20.0 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
+        f"Concluído v20.2 em {duracao}s: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
         f"{len(capitais_para_exportar)} capitais regionais | {consultas_web_realizadas} verificações web.",
         flush=True,
     )
