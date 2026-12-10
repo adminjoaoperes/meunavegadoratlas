@@ -35,7 +35,7 @@ def carregar_mascara_costeira_adm0():
     print("Baixando contorno costeiro global para validação de capitais...", flush=True)
     req = urllib.request.Request(
         URL_GEOBOUNDARIES_ADM0,
-        headers={"User-Agent": "AtlasMundialSeculoXXI/12.2"},
+        headers={"User-Agent": "AtlasMundialSeculoXXI/13.1"},
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados = json.loads(resp.read().decode("utf-8"))
@@ -141,7 +141,6 @@ def gerar_capitais_geojson():
             "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
         })
 
-    # Complemento de capitais nacionais via GeoNames (PPLC) caso algum país tenha ficado sem no Wikidata
     isos_com_cap_nacional = {k[0] for k in vistas_nacionais}
     for cap_gn in sorted(capitais_nacionais_gn, key=lambda x: -int(x.get("pop", 0))):
         iso = (cap_gn.get("pais") or "").upper()
@@ -171,7 +170,7 @@ def gerar_capitais_geojson():
             "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
         })
 
-    # 2. Capitais Regionais em Cascata (Nível 1 -> Nível 2 -> Nível 3) já validadas dentro dos polígonos reais
+    # 2. Capitais Regionais em Cascata (Nível 1 -> Nível 2 -> Nível 3)
     for cap in sorted(capitais_regionais, key=lambda x: (int(x.get("nivel", 1)), x.get("pais", ""), x.get("nome", ""))):
         iso = (cap.get("pais") or "").upper()
         nivel = int(cap.get("nivel", 1))
@@ -207,7 +206,7 @@ def gerar_capitais_geojson():
     qtd_n2 = sum(1 for f in features if f["properties"]["nivel"] == 2)
     qtd_n3 = sum(1 for f in features if f["properties"]["nivel"] == 3)
     print(
-        f"Concluído v12.2: {len(features)} capitais salvas em {ARQUIVO_SAIDA} "
+        f"Concluído v13.1: {len(features)} capitais salvas em {ARQUIVO_SAIDA} "
         f"(N0={qtd_n0}, N1={qtd_n1}, N2={qtd_n2}, N3={qtd_n3}).",
         flush=True,
     )
