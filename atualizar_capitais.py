@@ -155,7 +155,7 @@ def gerar_capitais_geojson():
 
     resumo_cap = {c: sum(1 for f in features_cap if f["properties"]["capital"] == c) for c in (1, 2, 3, 4)}
     duracao = round(time.time() - t0, 1)
-    print(f"Concluído v23.3 em {duracao}s: {len(features_cap)} capitais salvas em {ARQUIVO_CAPITAIS_SAIDA} {resumo_cap}.", flush=True)
+    print(f"Concluído v23.4 em {duracao}s: {len(features_cap)} capitais salvas em {ARQUIVO_CAPITAIS_SAIDA} {resumo_cap}.", flush=True)
 
 
 if __name__ == "__main__":
