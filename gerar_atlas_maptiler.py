@@ -59,7 +59,7 @@ def distancia_km(lat1, lng1, lat2, lng2):
 
 
 def baixar_bytes(url, timeout=20):
-    req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/31.0 (https://minjoaoperes.github.io)"})
+    req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2 (https://minjoaoperes.github.io)"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read()
         return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
@@ -130,6 +130,14 @@ def normalizar_adm_level(adm_raw):
         return None
 
 
+def lnglat_para_tile(lng, lat, z):
+    lat_rad = math.radians(max(-85.0511, min(85.0511, lat)))
+    n = 2.0 ** z
+    x = int((lng + 180.0) / 360.0 * n)
+    y = int((1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n)
+    return max(0, min(int(n) - 1, x)), max(0, min(int(n) - 1, y))
+
+
 def extrair_dados_planet_v4(style_url):
     print("Lendo style.json e identificando camadas da fonte 'v4'...", flush=True)
     estilo = baixar_json(style_url)
@@ -182,128 +190,148 @@ def extrair_dados_planet_v4(style_url):
     poligonos_v4_por_level = defaultdict(lambda: defaultdict(list))
     vistos = set()
     vistos_cap_v4 = set()
+    tiles_terrestres_z6 = set()
 
-    for z in (4, 6):
-        total = 2 ** z
-        print(f"Extraindo tiles (rótulos + polígonos de fronteira) no zoom {z}...", flush=True)
-        for x in range(total):
-            for y in range(total):
-                url_t = template.replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y))
-                try:
-                    raw = baixar_bytes(url_t, timeout=12)
-                    if not raw:
-                        continue
-                    decoded = mapbox_vector_tile.decode(raw)
-                except Exception:
+    def processar_tile(z, x, y):
+        url_t = template.replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y))
+        try:
+            raw = baixar_bytes(url_t, timeout=12)
+            if not raw:
+                return False
+            decoded = mapbox_vector_tile.decode(raw)
+        except Exception:
+            return False
+
+        teve_dado_terra = False
+        for sl_nome, ldata in decoded.items():
+            eh_layer_ponto = sl_nome in source_layers_pontos
+            eh_layer_poly = sl_nome in source_layers_polys
+            if not eh_layer_ponto and not eh_layer_poly:
+                continue
+
+            extent = float(ldata.get("extent", 4096))
+            for feat in ldata.get("features", []):
+                geom = feat.get("geometry", {})
+                gtype = geom.get("type")
+                props = feat.get("properties", {})
+
+                if gtype in ("Polygon", "MultiPolygon") and eh_layer_poly:
+                    adm_p = normalizar_adm_level(props.get("admin_level"))
+                    if adm_p in ([20] + ESCADA_ADMIN_V4):
+                        teve_dado_terra = True
+                        if (z == 4 and adm_p <= 40) or (z in (6, 8, 9) and adm_p > 40):
+                            geom_geo = converter_poligono_mvt(geom, z, x, y, extent)
+                            if geom_geo:
+                                try:
+                                    shp = shape(geom_geo)
+                                    if not shp.is_empty:
+                                        nome_p = str(
+                                            props.get("name:pt")
+                                            or props.get("name_pt")
+                                            or props.get("name")
+                                            or props.get("iso_a2")
+                                            or f"poly_{adm_p}_{x}_{y}"
+                                        )
+                                        chave_poly = normalizar(nome_p) or f"poly_{adm_p}_{x}_{y}"
+                                        poligonos_v4_por_level[adm_p][chave_poly].append(shp)
+                                except Exception:
+                                    pass
                     continue
 
-                for sl_nome, ldata in decoded.items():
-                    eh_layer_ponto = sl_nome in source_layers_pontos
-                    eh_layer_poly = sl_nome in source_layers_polys
-                    if not eh_layer_ponto and not eh_layer_poly:
-                        continue
+                if gtype != "Point" or not eh_layer_ponto:
+                    continue
 
-                    extent = float(ldata.get("extent", 4096))
-                    for feat in ldata.get("features", []):
-                        geom = feat.get("geometry", {})
-                        gtype = geom.get("type")
-                        props = feat.get("properties", {})
+                nome_pt = str(
+                    props.get("name:pt")
+                    or props.get("name_pt")
+                    or props.get("name")
+                    or props.get("name:en")
+                    or ""
+                ).strip()
+                nome_orig = str(props.get("name") or props.get("name:en") or nome_pt).strip()
+                if not nome_pt:
+                    continue
 
-                        # Extração de polígonos de fronteira (para auditar rótulos intrusos no mesmo polígono + mesmo admin_level)
-                        if gtype in ("Polygon", "MultiPolygon") and eh_layer_poly:
-                            adm_p = normalizar_adm_level(props.get("admin_level"))
-                            if adm_p in ([20] + ESCADA_ADMIN_V4):
-                                if (z == 4 and adm_p <= 40) or (z == 6 and adm_p > 40):
-                                    geom_geo = converter_poligono_mvt(geom, z, x, y, extent)
-                                    if geom_geo:
-                                        try:
-                                            shp = shape(geom_geo)
-                                            if not shp.is_empty:
-                                                nome_p = str(
-                                                    props.get("name:pt")
-                                                    or props.get("name_pt")
-                                                    or props.get("name")
-                                                    or props.get("iso_a2")
-                                                    or f"poly_{adm_p}_{x}_{y}"
-                                                )
-                                                chave_poly = normalizar(nome_p) or f"poly_{adm_p}_{x}_{y}"
-                                                poligonos_v4_por_level[adm_p][chave_poly].append(shp)
-                                        except Exception:
-                                            pass
-                            continue
+                teve_dado_terra = True
+                lng, lat = tile_para_lnglat(x, y, z, geom["coordinates"][0], geom["coordinates"][1], extent)
+                iso_pais = str(
+                    props.get("iso_a2")
+                    or props.get("iso3166_1_alpha_2")
+                    or props.get("country")
+                    or ""
+                ).upper().strip()
 
-                        if gtype != "Point" or not eh_layer_ponto:
-                            continue
-
-                        nome_pt = str(
-                            props.get("name:pt")
-                            or props.get("name_pt")
-                            or props.get("name")
-                            or props.get("name:en")
-                            or ""
-                        ).strip()
-                        nome_orig = str(props.get("name") or props.get("name:en") or nome_pt).strip()
-                        if not nome_pt:
-                            continue
-
-                        lng, lat = tile_para_lnglat(x, y, z, geom["coordinates"][0], geom["coordinates"][1], extent)
-                        iso_pais = str(
-                            props.get("iso_a2")
-                            or props.get("iso3166_1_alpha_2")
-                            or props.get("country")
-                            or ""
-                        ).upper().strip()
-
-                        # Coleta capitais/cidades nativas do MapTiler Planet v4
-                        tipo_cap_v4 = classificar_capital_tag_v4(props.get("capital"), props.get("class"))
-                        if tipo_cap_v4 is not None:
-                            chave_cv4 = (tipo_cap_v4, normalizar(nome_pt), round(lat, 2), round(lng, 2))
-                            if chave_cv4 not in vistos_cap_v4:
-                                vistos_cap_v4.add(chave_cv4)
-                                capitais_nativas_v4.append({
-                                    "nome": nome_pt,
-                                    "nome_orig": nome_orig,
-                                    "iso_pais": iso_pais,
-                                    "tipo_cap": tipo_cap_v4,
-                                    "lat": lat,
-                                    "lng": lng,
-                                })
-
-                        # Coleta rótulos administrativos (20, 30, 40, 50, 60, 61, 70)
-                        adm_level = normalizar_adm_level(props.get("admin_level"))
-                        cls = str(props.get("class") or "").lower()
-                        if adm_level is None and (sl_nome == "country_label" or cls == "country"):
-                            adm_level = 20
-
-                        if adm_level is None:
-                            continue
-                        if adm_level != 20 and adm_level not in ESCADA_ADMIN_V4:
-                            continue
-                        if z == 4 and adm_level > 40:
-                            continue
-                        if z == 6 and adm_level == 20:
-                            continue
-
-                        chave = (adm_level, normalizar(nome_pt), round(lat, 1), round(lng, 1))
-                        if chave in vistos:
-                            continue
-                        vistos.add(chave)
-
-                        item = {
+                tipo_cap_v4 = classificar_capital_tag_v4(props.get("capital"), props.get("class"))
+                if tipo_cap_v4 is not None:
+                    chave_cv4 = (tipo_cap_v4, normalizar(nome_pt), round(lat, 2), round(lng, 2))
+                    if chave_cv4 not in vistos_cap_v4:
+                        vistos_cap_v4.add(chave_cv4)
+                        capitais_nativas_v4.append({
                             "nome": nome_pt,
                             "nome_orig": nome_orig,
                             "iso_pais": iso_pais,
-                            "adm_level": adm_level,
+                            "tipo_cap": tipo_cap_v4,
                             "lat": lat,
                             "lng": lng,
-                        }
-                        if adm_level == 20:
-                            paises_n0.append(item)
-                        else:
-                            subdivisoes_brutas.append(item)
+                        })
+
+                adm_level = normalizar_adm_level(props.get("admin_level"))
+                cls = str(props.get("class") or "").lower()
+                if adm_level is None and (sl_nome == "country_label" or cls == "country"):
+                    adm_level = 20
+
+                if adm_level is None:
+                    continue
+                if adm_level != 20 and adm_level not in ESCADA_ADMIN_V4:
+                    continue
+                if z == 4 and adm_level > 40:
+                    continue
+                if z > 4 and adm_level == 20:
+                    continue
+
+                chave = (adm_level, normalizar(nome_pt), round(lat, 1), round(lng, 1))
+                if chave in vistos:
+                    continue
+                vistos.add(chave)
+
+                item = {
+                    "nome": nome_pt,
+                    "nome_orig": nome_orig,
+                    "iso_pais": iso_pais,
+                    "adm_level": adm_level,
+                    "lat": lat,
+                    "lng": lng,
+                }
+                if adm_level == 20:
+                    paises_n0.append(item)
+                else:
+                    subdivisoes_brutas.append(item)
+
+        return teve_dado_terra
+
+    for z in (4, 6):
+        total = 2 ** z
+        print(f"Extraindo tiles globais no zoom {z}...", flush=True)
+        for x in range(total):
+            for y in range(total):
+                teve_terra = processar_tile(z, x, y)
+                if z == 6 and teve_terra:
+                    tiles_terrestres_z6.add((x, y))
+
+    for z_alvo in (8, 9):
+        fator = 2 ** (z_alvo - 6)
+        tiles_alvo = set()
+        for tx6, ty6 in tiles_terrestres_z6:
+            for dx in range(fator):
+                for dy in range(fator):
+                    tiles_alvo.add((tx6 * fator + dx, ty6 * fator + dy))
+
+        print(f"Extraindo {len(tiles_alvo)} tiles terrestres no zoom {z_alvo}...", flush=True)
+        for x, y in sorted(tiles_alvo):
+            processar_tile(z_alvo, x, y)
 
     print(
-        f"Extração v4 concluída: {len(paises_n0)} países (20) | {len(subdivisoes_brutas)} regiões (30..70) | "
+        f"Extração v4 concluída (zooms 4, 6, 8, 9): {len(paises_n0)} países (20) | {len(subdivisoes_brutas)} regiões (30..70) | "
         f"Polígonos extraídos por nível: { {k: len(v) for k, v in poligonos_v4_por_level.items()} }.",
         flush=True,
     )
@@ -311,11 +339,6 @@ def extrair_dados_planet_v4(style_url):
 
 
 def filtrar_intrusos_por_fronteira_v4(paises_n0, subdivisoes_brutas, poligonos_v4_por_level):
-    """
-    Cruza os rótulos (20..70) contra os polígonos administrativos do mesmo admin_level.
-    Se houver >1 rótulo dentro da mesma fronteira e mesmo admin_level, mantém apenas o titular
-    e grava os intrusos em rotulos_intrusos.json para ocultação no mapa.
-    """
     todos_rotulos = paises_n0 + subdivisoes_brutas
     intrusos_por_level = defaultdict(set)
     indices_intrusos = set()
@@ -427,7 +450,7 @@ def consultar_wikidata_sparql(query):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/31.0 (https://minjoaoperes.github.io)",
+            "User-Agent": "AtlasMundialSeculoXXI/31.2 (https://minjoaoperes.github.io)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -460,7 +483,7 @@ def consultar_wikidata_bilingue(reg, nome_pais, eh_pais):
             f"&limit=3&search={urllib.parse.quote(termo)}"
         )
         try:
-            req = urllib.request.Request(url_api, headers={"User-Agent": "AtlasMundialSeculoXXI/31.0"})
+            req = urllib.request.Request(url_api, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2"})
             with urllib.request.urlopen(req, timeout=12) as resp:
                 data_s = json.loads(resp.read().decode("utf-8"))
             for item in data_s.get("search", []):
@@ -527,7 +550,7 @@ def geocodificar_cidade_web(nome_cidade, nome_pais, lat_ref, lng_ref, eh_pais=Fa
         f"&q={urllib.parse.quote(q)}"
     )
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/31.0 (https://minjoaoperes.github.io)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2 (https://minjoaoperes.github.io)"})
         with urllib.request.urlopen(req, timeout=12) as resp:
             itens = json.loads(resp.read().decode("utf-8"))
         melhor_coord = None
@@ -558,7 +581,7 @@ def pesquisar_capital_na_web(reg, nome_pais, eh_pais):
             f"&srsearch={urllib.parse.quote(termo)}"
         )
         try:
-            req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/31.0"})
+            req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2"})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 dados = json.loads(resp.read().decode("utf-8"))
             hits = dados.get("query", {}).get("search", [])
@@ -572,7 +595,7 @@ def pesquisar_capital_na_web(reg, nome_pais, eh_pais):
                 f"https://{lang}.wikipedia.org/w/api.php?action=query&prop=revisions&rvprop=content&rvsection=0&format=json"
                 f"&titles={urllib.parse.quote(titulo)}"
             )
-            req_w = urllib.request.Request(url_wiki, headers={"User-Agent": "AtlasMundialSeculoXXI/31.0"})
+            req_w = urllib.request.Request(url_wiki, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2"})
             with urllib.request.urlopen(req_w, timeout=10) as resp_w:
                 dw = json.loads(resp_w.read().decode("utf-8"))
             pages = dw.get("query", {}).get("pages", {})
@@ -595,7 +618,7 @@ def pesquisar_capital_na_web(reg, nome_pais, eh_pais):
 
             if not candidato:
                 url_sum = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))
-                req_s = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/31.0"})
+                req_s = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/31.2"})
                 with urllib.request.urlopen(req_s, timeout=10) as resp_s:
                     resumo = json.loads(resp_s.read().decode("utf-8"))
                 texto = resumo.get("extract") or ""
@@ -646,7 +669,6 @@ def resolver_capital_completa(reg, nome_pais, eh_pais, capitais_nativas_v4, cach
 def gerar_capitais_em_cascata_dinamica():
     paises_brutos, subdivisoes_brutas, capitais_nativas_v4, poligonos_v4_por_level = extrair_dados_planet_v4(MAPTILER_STYLE_URL)
 
-    # Etapa obrigatória: detecta e elimina rótulos intrusos (mesma fronteira + mesmo admin_level)
     paises_n0, subdivisoes_limpas = filtrar_intrusos_por_fronteira_v4(
         paises_brutos, subdivisoes_brutas, poligonos_v4_por_level
     )
@@ -682,7 +704,6 @@ def gerar_capitais_em_cascata_dinamica():
     capitais_features = []
     vistos_cap = set()
 
-    # 1. Nível 0: Países (admin_level 20)
     for p in paises_n0:
         info = resolver_capital_completa(p, "", eh_pais=True, capitais_nativas_v4=capitais_nativas_v4, cache_wd=cache_wd)
         if not info.get("tem_capital"):
@@ -706,7 +727,6 @@ def gerar_capitais_em_cascata_dinamica():
             "geometry": {"type": "Point", "coordinates": [info["lng"], info["lat"]]},
         })
 
-    # 2. Cascata dinâmica por país (30 -> 40 -> 50 -> 60 -> 61 -> 70)
     for nome_pais, niveis_dict in sorted(arvore_pais.items()):
         proximo_nivel_logico = 1
 
