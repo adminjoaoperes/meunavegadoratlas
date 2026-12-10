@@ -2555,31 +2555,65 @@ window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
 window.inicializarCamadaRotulosOficiais = async function() {
   if (!map) return;
 
-  let dados;
+  const normTexto = (txt) => String(txt || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s*\([^)]*\)/g, '')
+    .toLowerCase()
+    .trim();
+
+  let dados = null;
+  let intrusosPorLevel = null;
+
   try {
-    const resp = await fetch('./rotulos_admin.geojson?v=' + Date.now());
-    if (!resp.ok) return;
-    dados = await resp.json();
+    const [respAdmin, respIntrusos] = await Promise.all([
+      fetch('./rotulos_admin.geojson?v=' + Date.now()),
+      fetch('./rotulos_intrusos.json?v=' + Date.now()).catch(() => null)
+    ]);
+    if (!respAdmin || !respAdmin.ok) return;
+    dados = await respAdmin.json();
+    if (respIntrusos && respIntrusos.ok) {
+      intrusosPorLevel = await respIntrusos.json();
+    }
   } catch (e) {
     return;
   }
 
   if (!dados || !Array.isArray(dados.features)) return;
 
+  const setIntrusos = new Set();
+  if (intrusosPorLevel && typeof intrusosPorLevel === 'object') {
+    Object.values(intrusosPorLevel).flat().forEach(nome => {
+      const n = normTexto(nome);
+      if (n) setIntrusos.add(n);
+    });
+  }
+
   const ignorarMacrorregioesBR = /^(REGIÃO (NORTE|NORDESTE|CENTRO-OESTE|SUDESTE|SUL)( DO BRASIL)?)$/i;
   const ignorarMacrorregioesPY = /^(REGIÃO (ORIENTAL|OCIDENTAL))$/i;
+  const chavesVistas = new Set();
 
   dados.features = dados.features.filter(f => {
     const props = f.properties;
     if (!props || typeof props.nome !== 'string') return false;
-    // Oculta rótulos intrusos detectados dentro do mesmo polígono e mesmo nível
     if (props.intruso === true) return false;
 
-    let nomeLimpo = props.nome.trim()
+    const nomeOriginal = props.nome.trim();
+    let nomeLimpo = nomeOriginal
       .replace(/^Departamento (de |del |do |da )/i, '')
       .replace(/\s+District$/i, '');
+
+    if (setIntrusos.has(normTexto(nomeOriginal)) || setIntrusos.has(normTexto(nomeLimpo))) {
+      return false;
+    }
     if (props.pais === 'BR' && ignorarMacrorregioesBR.test(nomeLimpo)) return false;
     if (props.pais === 'PY' && ignorarMacrorregioesPY.test(nomeLimpo)) return false;
+
+    // Deduplica rótulos repetidos no mesmo país e nível dentro do rotulos_admin.geojson
+    const chaveUnica = `${props.pais || ''}|${props.nivel || ''}|${normTexto(nomeLimpo)}`;
+    if (chavesVistas.has(chaveUnica)) return false;
+    chavesVistas.add(chaveUnica);
+
     props.nome = nomeLimpo.toUpperCase();
     return true;
   });
@@ -2672,26 +2706,29 @@ window.alternarVisibilidadeRotulosOficiais = function(visivel) {
 
       window.inicializarCamadaCapitaisOficiais();
 
-      fetch('./rotulos_intrusos.json?v=' + Date.now())
-  .then(r => r.ok ? r.json() : null)
-  .then(intrusosPorLevel => {
-    if (!intrusosPorLevel) return;
-    const todosIntrusos = Object.values(intrusosPorLevel).flat();
-    if (!todosIntrusos.length) return;
+        fetch('./rotulos_intrusos.json?v=' + Date.now())
+        .then(r => r.ok ? r.json() : null)
+        .then(intrusosPorLevel => {
+          if (!intrusosPorLevel) return;
+          const todosIntrusos = [...new Set(Object.values(intrusosPorLevel).flat().filter(Boolean))];
+          if (!todosIntrusos.length) return;
 
-    map.getStyle().layers.forEach(layer => {
-      if (layer.type === 'symbol' && layer.source === 'v4' && (layer['source-layer'] === 'state_label' || layer['source-layer'] === 'country_label')) {
-        const filtroAtual = map.getFilter(layer.id);
-        const bloquearIntrusos = [
-          'all',
-          ['!in', ['get', 'name:pt'], ['literal', todosIntrusos]],
-          ['!in', ['get', 'name'], ['literal', todosIntrusos]]
-        ];
-        map.setFilter(layer.id, filtroAtual ? ['all', filtroAtual, bloquearIntrusos] : bloquearIntrusos);
-      }
-    });
-  })
-  .catch(() => {});
+          const camadasAlvo = new Set(['state_label', 'country_label', 'place_label', 'place']);
+          map.getStyle().layers.forEach(layer => {
+            if (layer.type === 'symbol' && camadasAlvo.has(layer['source-layer'])) {
+              const filtroAtual = map.getFilter(layer.id);
+              const bloquearIntrusos = [
+                'all',
+                ['!', ['in', ['coalesce', ['get', 'name:pt'], ''], ['literal', todosIntrusos]]],
+                ['!', ['in', ['coalesce', ['get', 'name_pt'], ''], ['literal', todosIntrusos]]],
+                ['!', ['in', ['coalesce', ['get', 'name'], ''], ['literal', todosIntrusos]]],
+                ['!', ['in', ['coalesce', ['get', 'name:en'], ''], ['literal', todosIntrusos]]]
+              ];
+              map.setFilter(layer.id, filtroAtual ? ['all', filtroAtual, bloquearIntrusos] : bloquearIntrusos);
+            }
+          });
+        })
+        .catch(() => {});
     
       const layers = map.getStyle().layers;
       let camadaAgua;
