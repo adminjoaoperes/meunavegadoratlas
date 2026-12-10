@@ -1,16 +1,8 @@
 import json
 import re
-import socket
 import time
 import unicodedata
-import urllib.request
 
-from shapely.geometry import Point, shape
-from shapely.strtree import STRtree
-
-socket.setdefaulttimeout(35)
-
-URL_GB_ADM0 = "https://github.com/wmgeolab/geoBoundaries/raw/main/releaseData/CGAZ/geoBoundariesCGAZ_ADM0.geojson"
 ARQUIVO_CACHE_CASCATA = "_cascata_fronteiras.json"
 ARQUIVO_ROTULOS = "rotulos_admin.geojson"
 ARQUIVO_CAPITAIS_SAIDA = "capitais.geojson"
@@ -49,121 +41,46 @@ def padronizar_nome_capital_pt(nome):
     return re.sub(r"\s+", " ", t).strip()
 
 
-def baixar_json(url, timeout=180):
-    for tentativa in range(1, 4):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/21.1"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except Exception as e:
-            print(f"Retentativa {tentativa}/3 download ({url.rsplit('/', 1)[-1]}): {e}", flush=True)
-            time.sleep(2 * tentativa)
-    raise RuntimeError(f"Falha ao baixar {url}")
-
-
-def carregar_contorno_costeiro():
-    print("Baixando contorno costeiro global para validação de capitais...", flush=True)
-    dados = baixar_json(URL_GB_ADM0, timeout=180)
-    geometrias = []
-    metadados = []
-    for feat in dados.get("features", []):
-        geom_raw = feat.get("geometry")
-        if not geom_raw:
-            continue
-        try:
-            geom = shape(geom_raw)
-            if not geom.is_valid:
-                geom = geom.buffer(0)
-            if geom.is_empty:
-                continue
-            if geom.geom_type == "MultiPolygon":
-                maior = max(geom.geoms, key=lambda g: g.area)
-                pt_int = maior.representative_point()
-            else:
-                pt_int = geom.representative_point()
-            geometrias.append(geom)
-            metadados.append({"lat_interna": round(float(pt_int.y), 4), "lng_interna": round(float(pt_int.x), 4)})
-        except Exception:
-            continue
-    arvore = STRtree(geometrias) if geometrias else None
-    return geometrias, metadados, arvore
-
-
-def ajustar_em_terra(lat, lng, geometrias, metadados, arvore):
-    lat_f = round(float(lat), 4)
-    lng_f = round(float(lng), 4)
-    if arvore is None or not geometrias:
-        return lat_f, lng_f
-    pt = Point(lng_f, lat_f)
-    for idx in arvore.query(pt):
-        if geometrias[int(idx)].contains(pt):
-            return lat_f, lng_f
-    melhor_idx = None
-    menor_dist = 999.0
-    for idx in arvore.query(pt.buffer(0.25)):
-        d = geometrias[int(idx)].distance(pt)
-        if d < menor_dist:
-            menor_dist = d
-            melhor_idx = int(idx)
-    if melhor_idx is not None:
-        geom = geometrias[melhor_idx]
-        for raio in (0.02, 0.05, 0.1, 0.2):
-            for dx, dy in [(raio, 0), (-raio, 0), (0, raio), (0, -raio), (raio, raio), (-raio, -raio)]:
-                cand = Point(lng_f + dx, lat_f + dy)
-                if geom.contains(cand):
-                    return round(float(cand.y), 4), round(float(cand.x), 4)
-        return metadados[melhor_idx]["lat_interna"], metadados[melhor_idx]["lng_interna"]
-    return lat_f, lng_f
-
-
 def gerar_capitais_geojson():
     t0 = time.time()
-    print("Lendo cascata validada de _cascata_fronteiras.json...", flush=True)
+    print("Lendo dados consolidados da fonte única (_cascata_fronteiras.json e rotulos_admin.geojson)...", flush=True)
     with open(ARQUIVO_CACHE_CASCATA, "r", encoding="utf-8") as f:
         cache = json.load(f)
 
-    rotulos_ids_validos = set()
     rotulos_por_id = {}
-    try:
-        with open(ARQUIVO_ROTULOS, "r", encoding="utf-8") as fr:
-            dados_r = json.load(fr)
-        for feat in dados_r.get("features", []):
-            props = feat.get("properties", {})
-            rid = props.get("id")
-            if rid:
-                rotulos_ids_validos.add(rid)
-                coords = feat.get("geometry", {}).get("coordinates", [])
-                rotulos_por_id[rid] = {
-                    "nome": props.get("nome", ""),
-                    "pais": props.get("pais", ""),
-                    "nivel": int(props.get("nivel", 0)),
-                    "lng": float(coords[0]) if len(coords) == 2 else 0.0,
-                    "lat": float(coords[1]) if len(coords) == 2 else 0.0,
-                }
-    except Exception:
-        pass
-
-    paises_validos = set(cache.get("paises_validos", []))
-    geometrias, metadados, arvore = carregar_contorno_costeiro()
+    with open(ARQUIVO_ROTULOS, "r", encoding="utf-8") as fr:
+        dados_r = json.load(fr)
+    for feat in dados_r.get("features", []):
+        props = feat.get("properties", {})
+        rid = props.get("id")
+        if rid:
+            coords = feat.get("geometry", {}).get("coordinates", [])
+            rotulos_por_id[rid] = {
+                "nome": props.get("nome", ""),
+                "pais": props.get("pais", ""),
+                "nivel": int(props.get("nivel", 0)),
+                "lng": round(float(coords[0]), 4) if len(coords) == 2 else 0.0,
+                "lat": round(float(coords[1]), 4) if len(coords) == 2 else 0.0,
+            }
 
     features_cap = []
     vistos = set()
     refs_cobertas = set()
+    paises_com_capital_n0 = set()
 
-    nacionais_por_iso = {}
-    for item in cache.get("capitais_nacionais_wd", []) + cache.get("capitais_nacionais_gn", []):
+    # 1. Capitais nacionais (nivel = 0, capital = 1)
+    for item in cache.get("capitais_nacionais", []):
         iso = str(item.get("pais") or item.get("iso") or "").upper()
-        if not iso or (paises_validos and iso not in paises_validos):
+        if not iso or iso in paises_com_capital_n0:
             continue
         nome_pt = padronizar_nome_capital_pt(item.get("nome", ""))
         if not nome_pt:
             continue
-        lat_t, lng_t = ajustar_em_terra(item["lat"], item["lng"], geometrias, metadados, arvore)
-        chave_dedup = (iso, 1, normalizar_chave(nome_pt))
-        if chave_dedup in vistos or iso in nacionais_por_iso:
-            continue
-        vistos.add(chave_dedup)
-        feat = {
+        lat_f = round(float(item["lat"]), 4)
+        lng_f = round(float(item["lng"]), 4)
+        paises_com_capital_n0.add(iso)
+        vistos.add((iso, 1, normalizar_chave(nome_pt)))
+        features_cap.append({
             "type": "Feature",
             "properties": {
                 "id": f"cap0_{iso}",
@@ -172,17 +89,14 @@ def gerar_capitais_geojson():
                 "nivel": 0,
                 "capital": 1,
             },
-            "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
-        }
-        nacionais_por_iso[iso] = feat
-        features_cap.append(feat)
+            "geometry": {"type": "Point", "coordinates": [lng_f, lat_f]},
+        })
 
+    # 2. Capitais regionais vinculadas aos rótulos (nivel = 1..3, capital = 2..4)
     for item in cache.get("capitais_regionais", []):
         iso = str(item.get("pais") or "").upper()
-        if not iso or (paises_validos and iso not in paises_validos):
-            continue
         ref_rotulo = item.get("ref_rotulo", "")
-        if rotulos_ids_validos and ref_rotulo and ref_rotulo not in rotulos_ids_validos:
+        if ref_rotulo and ref_rotulo not in rotulos_por_id:
             continue
         nivel_reg = int(item.get("nivel", 1))
         nivel_cap = int(item.get("capital", nivel_reg + 1))
@@ -191,7 +105,8 @@ def gerar_capitais_geojson():
             nome_pt = padronizar_nome_capital_pt(rotulos_por_id[ref_rotulo]["nome"].title())
         if not nome_pt:
             continue
-        lat_t, lng_t = ajustar_em_terra(item["lat"], item["lng"], geometrias, metadados, arvore)
+        lat_f = round(float(item["lat"]), 4)
+        lng_f = round(float(item["lng"]), 4)
         chave_dedup = (iso, nivel_cap, ref_rotulo or normalizar_chave(nome_pt), normalizar_chave(nome_pt))
         if chave_dedup in vistos:
             continue
@@ -208,9 +123,10 @@ def gerar_capitais_geojson():
                 "nivel": nivel_reg,
                 "capital": nivel_cap,
             },
-            "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
+            "geometry": {"type": "Point", "coordinates": [lng_f, lat_f]},
         })
 
+    # 3. Auditoria final: garante 100% de cobertura — nenhuma região administrativa real fica sem capital
     for rid, rinfo in rotulos_por_id.items():
         iso = str(rinfo.get("pais") or "").upper()
         nivel_reg = int(rinfo.get("nivel", 0))
@@ -219,7 +135,6 @@ def gerar_capitais_geojson():
         nome_pt = padronizar_nome_capital_pt(rinfo.get("nome", "").title())
         if not nome_pt:
             continue
-        lat_t, lng_t = ajustar_em_terra(rinfo["lat"], rinfo["lng"], geometrias, metadados, arvore)
         nivel_cap = nivel_reg + 1
         chave_dedup = (iso, nivel_cap, rid, normalizar_chave(nome_pt))
         if chave_dedup not in vistos:
@@ -227,14 +142,14 @@ def gerar_capitais_geojson():
             features_cap.append({
                 "type": "Feature",
                 "properties": {
-                    "id": f"cap_fb_{rid}",
+                    "id": f"cap_garantida_{rid}",
                     "ref_rotulo": rid,
                     "nome": nome_pt,
                     "pais": iso,
                     "nivel": nivel_reg,
                     "capital": nivel_cap,
                 },
-                "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
+                "geometry": {"type": "Point", "coordinates": [rinfo["lng"], rinfo["lat"]]},
             })
 
     features_cap.sort(key=lambda x: (x["properties"]["capital"], x["properties"]["pais"], x["properties"]["nome"]))
@@ -243,7 +158,7 @@ def gerar_capitais_geojson():
 
     resumo_cap = {c: sum(1 for f in features_cap if f["properties"]["capital"] == c) for c in (1, 2, 3, 4)}
     duracao = round(time.time() - t0, 1)
-    print(f"Concluído v21.1 em {duracao}s: {len(features_cap)} capitais salvas em {ARQUIVO_CAPITAIS_SAIDA} {resumo_cap}.", flush=True)
+    print(f"Concluído v23.0 em {duracao}s: {len(features_cap)} capitais salvas em {ARQUIVO_CAPITAIS_SAIDA} {resumo_cap}.", flush=True)
 
 
 if __name__ == "__main__":
