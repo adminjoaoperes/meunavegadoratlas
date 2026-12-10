@@ -38,7 +38,7 @@ def normalizar(texto):
 
 
 def baixar_bytes(url, timeout=20):
-    req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/27.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/27.1"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read()
         return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
@@ -58,26 +58,35 @@ def tile_para_lnglat(x, y, z, px, py, extent=4096.0):
 
 
 def inferir_nivel_camada_estilo(layer):
-    """Identifica o nível (0, 1, 2, 3) a partir do ID da camada que você criou no MapTiler e do seu filtro."""
+    """Identifica o nível (0, 1, 2, 3) a partir do ID da camada, source-layer ou filtro no MapTiler."""
+    if layer.get("type") != "symbol":
+        return -1
+
     lid = (layer.get("id") or "").lower()
+    src_layer = (layer.get("source-layer") or "").lower()
     filtro_str = json.dumps(layer.get("filter") or [], ensure_ascii=False).lower()
     texto_busca = f"{lid} {filtro_str}"
 
-    # Ignora camadas de cidades, rios, oceanos, linhas, paralelos etc.
-    if layer.get("type") != "symbol":
-        return -1
-    if any(p in lid for p in ("cidade", "city", "town", "village", "rio", "river", "ocean", "mar", "monte", "peak", "paralelo", "water")):
+    if any(p in lid for p in ("rio", "river", "ocean", "mar", "monte", "peak", "paralelo", "water", "road", "poi", "airport")):
         return -1
 
-    # Detecta nível explícito no nome da camada ou no filtro do MapTiler
-    if any(k in texto_busca for k in ("nivel 0", "nível 0", "level 0", "pais", "país", '"country"')):
+    if any(k in texto_busca for k in ("nivel 0", "nível 0", "nivel_0", "level 0", "pais", "país", '"country"', '"admin_level", 2', '"admin_level", "2"')):
         return 0
-    if any(k in texto_busca for k in ("nivel 1", "nível 1", "level 1", "estado", "provincia", "província", "primeiro nivel", "primeiro nível", '"state"', '"province"', '"region"')):
+
+    if any(k in texto_busca for k in ("nivel 1", "nível 1", "nivel_1", "level 1", "estado", "provincia", "província", "primeiro", '"state"', '"province"', '"region"', '"admin_level", 4', '"admin_level", "4"')):
         return 1
-    if any(k in texto_busca for k in ("nivel 2", "nível 2", "level 2", "segundo nivel", "segundo nível", "departamento", "distrito", '"county"', '"district"')):
+
+    if any(k in texto_busca for k in ("nivel 2", "nível 2", "nivel_2", "level 2", "segundo", "departamento", "distrito", '"county"', '"district"', '"admin_level", 5', '"admin_level", 6', '"admin_level", "5"', '"admin_level", "6"')):
         return 2
-    if any(k in texto_busca for k in ("nivel 3", "nível 3", "level 3", "terceiro nivel", "terceiro nível", '"municipality"', '"commune"')):
+
+    if any(k in texto_busca for k in ("nivel 3", "nível 3", "nivel_3", "level 3", "terceiro", '"municipality"', '"commune"', '"admin_level", 7', '"admin_level", 8', '"admin_level", "7"', '"admin_level", "8"')):
         return 3
+
+    if src_layer in ("place", "place_label", "administrative", "administrative_label") and not any(
+        c in lid for c in ("city", "town", "village", "cidade", "vila", "bairro", "suburb")
+    ):
+        return 99
+
     return -1
 
 
@@ -113,7 +122,6 @@ def extrair_regioes_das_camadas_maptiler(style_url):
     parsed = urllib.parse.urlparse(style_url)
     api_key = urllib.parse.parse_qs(parsed.query).get("key", [""])[0]
 
-    # Mapeia templates de vector tiles por source
     templates_por_source = {}
     for src_nome, src_def in estilo.get("sources", {}).items():
         if src_def.get("type") != "vector":
@@ -131,16 +139,24 @@ def extrair_regioes_das_camadas_maptiler(style_url):
             except Exception:
                 pass
 
-    # Identifica as camadas de rótulos que você criou no MapTiler
     regras_por_source = defaultdict(list)
+    print("Camadas 'symbol' encontradas no style.json:", flush=True)
     for layer in estilo.get("layers", []):
-        nivel = inferir_nivel_camada_estilo(layer)
+        if layer.get("type") != "symbol":
+            continue
+        lid = layer.get("id")
         src = layer.get("source")
         src_layer = layer.get("source-layer")
-        if nivel in (0, 1, 2, 3) and src in templates_por_source and src_layer:
-            print(f"  -> Camada detectada: '{layer.get('id')}' | source-layer='{src_layer}' -> Nível {nivel}", flush=True)
+        vis = (layer.get("layout") or {}).get("visibility", "visible")
+        print(f"  [symbol] id='{lid}' | source='{src}' | source-layer='{src_layer}' | vis='{vis}' | filter={layer.get('filter')}", flush=True)
+
+        if vis == "none":
+            continue
+        nivel = inferir_nivel_camada_estilo(layer)
+        if nivel != -1 and src in templates_por_source and src_layer:
+            print(f"    => SELECIONADA: '{lid}' -> Nível {nivel}", flush=True)
             regras_por_source[src].append({
-                "id": layer.get("id"),
+                "id": lid,
                 "source_layer": src_layer,
                 "nivel": nivel,
                 "filter": layer.get("filter"),
@@ -151,7 +167,6 @@ def extrair_regioes_das_camadas_maptiler(style_url):
 
     for src_nome, regras in regras_por_source.items():
         template = templates_por_source[src_nome]
-        # Zoom 4 para Nível 0/1 e Zoom 6 para Nível 2/3
         for z in (4, 6):
             total = 2 ** z
             print(f"Lendo tiles de '{src_nome}' no zoom {z}...", flush=True)
@@ -167,7 +182,7 @@ def extrair_regioes_das_camadas_maptiler(style_url):
                         continue
 
                     for regra in regras:
-                        if z == 4 and regra["nivel"] > 1:
+                        if z == 4 and regra["nivel"] not in (0, 1, 99):
                             continue
                         if z == 6 and regra["nivel"] == 0:
                             continue
@@ -183,6 +198,26 @@ def extrair_regioes_das_camadas_maptiler(style_url):
                             if not avaliar_filtro_basico(regra["filter"], props):
                                 continue
 
+                            nivel_ponto = regra["nivel"]
+                            if nivel_ponto == 99:
+                                cls = str(props.get("class") or "").lower()
+                                adm = str(props.get("admin_level") or "")
+                                if cls == "country" or adm == "2":
+                                    nivel_ponto = 0
+                                elif cls in ("state", "province", "region") or adm in ("3", "4"):
+                                    nivel_ponto = 1
+                                elif cls in ("county", "district") or adm in ("5", "6"):
+                                    nivel_ponto = 2
+                                elif adm in ("7", "8"):
+                                    nivel_ponto = 3
+                                else:
+                                    continue
+
+                            if z == 4 and nivel_ponto > 1:
+                                continue
+                            if z == 6 and nivel_ponto == 0:
+                                continue
+
                             nome = str(
                                 props.get("name:pt")
                                 or props.get("name_pt")
@@ -194,7 +229,7 @@ def extrair_regioes_das_camadas_maptiler(style_url):
                                 continue
 
                             lng, lat = tile_para_lnglat(x, y, z, geom["coordinates"][0], geom["coordinates"][1], extent)
-                            chave = (regra["nivel"], normalizar(nome), round(lat, 1), round(lng, 1))
+                            chave = (nivel_ponto, normalizar(nome), round(lat, 1), round(lng, 1))
                             if chave in vistos:
                                 continue
                             vistos.add(chave)
@@ -202,7 +237,7 @@ def extrair_regioes_das_camadas_maptiler(style_url):
                             regioes.append({
                                 "nome": nome,
                                 "pais": str(props.get("iso_a2") or props.get("country") or "").upper(),
-                                "nivel": regra["nivel"],
+                                "nivel": nivel_ponto,
                                 "lat": lat,
                                 "lng": lng,
                             })
@@ -216,7 +251,7 @@ def consultar_wikidata_sparql(query):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/27.0 (https://minjoaoperes.github.io)",
+            "User-Agent": "AtlasMundialSeculoXXI/27.1 (https://minjoaoperes.github.io)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -241,7 +276,7 @@ def buscar_capital_wikidata(nome_regiao, nome_pais, nivel, cache_wd):
     )
     qids = []
     try:
-        req = urllib.request.Request(url_api, headers={"User-Agent": "AtlasMundialSeculoXXI/27.0"})
+        req = urllib.request.Request(url_api, headers={"User-Agent": "AtlasMundialSeculoXXI/27.1"})
         with urllib.request.urlopen(req, timeout=12) as resp:
             data_s = json.loads(resp.read().decode("utf-8"))
         qids = [item["id"] for item in data_s.get("search", []) if item.get("id")]
@@ -313,7 +348,6 @@ def gerar_apenas_capitais():
             for p in paises_n0:
                 if p["pais"] == reg["pais"]:
                     return p["nome"]
-        # Fallback por proximidade ao país de nível 0 mais próximo
         melhor_nome = ""
         menor_d = 999999.0
         for p in paises_n0:
@@ -336,7 +370,6 @@ def gerar_apenas_capitais():
         nome_regiao = reg["nome"]
         nome_pais = "" if nivel == 0 else resolver_nome_pais(reg)
 
-        # Se o Nível 3 coincidir com malha municipal (> 150 unidades), não insere nada no Nível 3
         if nivel == 3 and contagem_n3_por_pais.get(nome_pais, 0) > 150:
             continue
 
