@@ -150,9 +150,15 @@ def distancia_km(lat1, lon1, lat2, lon2):
 
 
 def baixar_json(url, timeout=240):
-    req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/14.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    for tentativa in range(1, 4):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/14.1"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except Exception as e:
+            print(f"Retentativa {tentativa}/3 download ({url.rsplit('/', 1)[-1]}): {e}", flush=True)
+            time.sleep(4 * tentativa)
+    raise RuntimeError(f"Falha ao baixar {url} após 3 tentativas.")
 
 
 def carregar_geoboundaries_nivel(url, nivel_label):
@@ -224,10 +230,6 @@ def garantir_terra_firme_costeira(lat, lng, geometrias, metadados, arvore):
 
 
 def eh_cidade_ou_municipio_osm(tags):
-    """
-    Identifica se uma relação do OSM representa uma cidade, município,
-    comuna ou nível urbano/local — que deve ser ignorado na hierarquia regional.
-    """
     place = (tags.get("place") or "").lower()
     if place in ("municipality", "city", "town", "village", "suburb", "borough", "hamlet", "locality", "quarter"):
         return True
@@ -257,43 +259,53 @@ def eh_cidade_ou_municipio_osm(tags):
 
 def coletar_metadados_rapidos_osm():
     """
-    Coleta relações administrativas (níveis 3 a 8 sem geometria pesada)
-    para mapear a estrutura real de cada país de fora para dentro e
-    identificar onde começa o nível municipal/urbano.
+    Consulta rápida em 2 etapas (excluindo admin_level=8 municipal na origem)
+    para evitar timeout na Overpass API e recuperar 100% dos QIDs e capitais.
     """
-    print("Coletando estrutura administrativa no OpenStreetMap (modo rápido)...", flush=True)
-    query = """
-    [out:json][timeout:60];
-    relation["boundary"="administrative"]["admin_level"~"^(3|4|5|6|7|8)$"]->.rels;
-    .rels out tags center;
-    (
-      node(r.rels:"admin_centre");
-      node(r.rels:"capital");
-    );
-    out tags center;
-    """
-    payload = urllib.parse.urlencode({"data": query}).encode("utf-8")
-    for tentativa in range(1, 4):
-        endpoint = OVERPASS_ENDPOINTS[(tentativa - 1) % len(OVERPASS_ENDPOINTS)]
-        try:
-            req = urllib.request.Request(
-                endpoint,
-                data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/14.0"},
-            )
-            with urllib.request.urlopen(req, timeout=75) as resp:
-                texto = resp.read().decode("utf-8").strip()
-                if not texto.startswith("{"):
-                    raise ValueError("Resposta não-JSON do Overpass")
-                dados = json.loads(texto)
-            rels = [e for e in dados.get("elements", []) if e.get("type") == "relation"]
-            nos = {e["id"]: e for e in dados.get("elements", []) if e.get("type") == "node" and "lat" in e}
-            print(f"OSM carregado: {len(rels)} relações e {len(nos)} sedes.", flush=True)
-            return rels, nos
-        except Exception as e:
-            print(f"Retentativa {tentativa}/3 OSM ({e})...", flush=True)
-            time.sleep(3 * tentativa)
-    return [], {}
+    print("Coletando estrutura administrativa no OpenStreetMap (2 etapas rápidas)...", flush=True)
+    rels_total = []
+    nos_total = {}
+
+    for etapa, filtro_lvl in [("Nível 4", "4"), ("Níveis 5-7", "5|6|7")]:
+        query = f"""
+        [out:json][timeout:55];
+        relation["boundary"="administrative"]["admin_level"~"^({filtro_lvl})$"]->.rels;
+        .rels out tags center;
+        (
+          node(r.rels:"admin_centre");
+          node(r.rels:"capital");
+        );
+        out tags center;
+        """
+        payload = urllib.parse.urlencode({"data": query}).encode("utf-8")
+        sucesso = False
+        for tentativa in range(1, 4):
+            endpoint = OVERPASS_ENDPOINTS[(tentativa - 1) % len(OVERPASS_ENDPOINTS)]
+            try:
+                req = urllib.request.Request(
+                    endpoint,
+                    data=payload,
+                    headers={"User-Agent": "AtlasMundialSeculoXXI/14.1"},
+                )
+                with urllib.request.urlopen(req, timeout=65) as resp:
+                    texto = resp.read().decode("utf-8").strip()
+                    if not texto.startswith("{"):
+                        raise ValueError("Resposta não-JSON do Overpass")
+                    dados = json.loads(texto)
+                rels = [e for e in dados.get("elements", []) if e.get("type") == "relation"]
+                nos = {e["id"]: e for e in dados.get("elements", []) if e.get("type") == "node" and "lat" in e}
+                rels_total.extend(rels)
+                nos_total.update(nos)
+                print(f"OSM [{etapa}]: {len(rels)} relações e {len(nos)} sedes carregadas.", flush=True)
+                sucesso = True
+                break
+            except Exception as e:
+                print(f"Retentativa {tentativa}/3 OSM [{etapa}] ({e})...", flush=True)
+                time.sleep(3 * tentativa)
+        if not sucesso:
+            print(f"Aviso: etapa OSM [{etapa}] indisponível no momento.", flush=True)
+
+    return rels_total, nos_total
 
 
 def baixar_paises_e_capitais_wikidata():
@@ -328,7 +340,7 @@ def baixar_paises_e_capitais_wikidata():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/14.0",
+            "User-Agent": "AtlasMundialSeculoXXI/14.1",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -364,10 +376,6 @@ def baixar_paises_e_capitais_wikidata():
 
 
 def enriquecer_qids_wikidata(qids):
-    """
-    Busca tradução PT, capital (P36) e verifica se a entidade no Wikidata é
-    uma cidade/município (Q515 / Q15284 / Q484170) para descartá-la se coincidir com cidade.
-    """
     wd_info = {}
     lista = sorted(set(qids))
     lote_tam = 250
@@ -403,7 +411,7 @@ def enriquecer_qids_wikidata(qids):
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/14.0",
+                "User-Agent": "AtlasMundialSeculoXXI/14.1",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -443,7 +451,7 @@ def enriquecer_qids_wikidata(qids):
 
 def processar_geonames():
     print("Baixando base complementar do GeoNames (allCountries)...", flush=True)
-    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/14.0"})
+    req = urllib.request.Request(URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/14.1"})
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
 
@@ -525,12 +533,6 @@ def processar_geonames():
 
 
 def regiao_coincide_com_cidade(nome_regiao, lat_reg, lng_reg, area_graus, iso2, cidades_por_pais, sedes_candidatas):
-    """
-    Regra estrita: se a região tiver o mesmo nome de uma cidade local/sede
-    e sua extensão/posição coincidir com o núcleo urbano da própria cidade
-    (ex.: cidade-município ou área minúscula < 0.015 graus² centrada na cidade),
-    ela é tratada como cidade e ignorada na cascata regional.
-    """
     if area_graus is not None and area_graus < 0.008:
         return True
 
@@ -538,8 +540,6 @@ def regiao_coincide_com_cidade(nome_regiao, lat_reg, lng_reg, area_graus, iso2, 
     if not nn_reg:
         return True
 
-    # Exceção para capitais nacionais/estaduais históricas homônimas de grandes estados/províncias
-    # (ex.: São Paulo, Rio de Janeiro, Córdoba, Mendoza, Buenos Aires) cuja área é ampla.
     if area_graus is not None and area_graus >= 0.12:
         return False
 
@@ -566,16 +566,6 @@ def construir_cadeia_real_por_pais(
     cidades_por_pais,
     sedes_por_pais_fcode,
 ):
-    """
-    Não fixa o 'level' das fontes!
-    Para cada país soberano, monta as camadas reais disponíveis de fora para dentro
-    (do nível mais abrangente até a região mais interna antes de chegar em cidade),
-    atribuindo sequencialmente:
-      1ª camada real -> Nível 1 (Estado/Província)
-      2ª camada real -> Nível 2 (Região admin. nível 2)
-      3ª camada real -> Nível 3 (Região admin. nível 3)
-    Ignora qualquer camada acima do 3º nível regional ou que coincida com cidades.
-    """
     cadeia_por_pais = {}
 
     for iso2 in sorted(paises_validos):
@@ -583,13 +573,11 @@ def construir_cadeia_real_por_pais(
         if poly_pais is None:
             continue
 
-        # Coleta camadas candidatas reais de fora para dentro:
-        # Camada A: Polígonos ADM1 reais (filtrando cidades-município)
         camadas_brutas = []
 
         itens_adm1 = []
         for reg in gb_adm1_por_pais.get(iso2, []):
-            if reg_coincide := regiao_coincide_com_cidade(
+            if regiao_coincide_com_cidade(
                 reg["nome_pt"], reg["lat_int"], reg["lng_int"], reg["area"], iso2, cidades_por_pais, reg["capitais"]
             ):
                 continue
@@ -597,22 +585,18 @@ def construir_cadeia_real_por_pais(
         if itens_adm1:
             camadas_brutas.append(("GB_ADM1", itens_adm1))
 
-        # Camadas intermediárias do OSM (se o país tiver camada entre ADM1 e ADM2, ex.: regiões/distritos)
         for lvl_osm in sorted(osm_por_pais_camada.get(iso2, {}).keys()):
             rels_lvl = osm_por_pais_camada[iso2][lvl_osm]
             if len(rels_lvl) < 2:
                 continue
-            # Evita duplicar uma camada que já tem praticamente a mesma contagem de itens de uma camada já adicionada
             if any(abs(len(rels_lvl) - len(c[1])) <= max(2, int(len(c[1]) * 0.12)) for c in camadas_brutas):
                 continue
-            # Verifica se essa camada OSM é mais interna que a anterior e ainda não é municipal
             if camadas_brutas and len(rels_lvl) < len(camadas_brutas[-1][1]):
                 continue
             if camadas_brutas and len(rels_lvl) > len(camadas_brutas[-1][1]) * 15:
                 continue
             camadas_brutas.append((f"OSM_{lvl_osm}", rels_lvl))
 
-        # Camada B: Polígonos ADM2 reais
         itens_adm2 = []
         for reg in gb_adm2_por_pais.get(iso2, []):
             if regiao_coincide_com_cidade(
@@ -621,11 +605,9 @@ def construir_cadeia_real_por_pais(
                 continue
             itens_adm2.append(reg)
         if itens_adm2:
-            # Só adiciona ADM2 se não for idêntico à camada anterior e se realmente subdividir a camada anterior
             if not camadas_brutas or len(itens_adm2) > len(camadas_brutas[-1][1]):
                 camadas_brutas.append(("GB_ADM2", itens_adm2))
 
-        # Camada C: Subdivisão regional ADM3 (GeoNames) caso o país ainda não tenha atingido 3 níveis regionais
         if len(camadas_brutas) < 3 and adm_gn_por_pais_nivel.get(iso2, {}).get(3):
             itens_gn3 = []
             for g3 in adm_gn_por_pais_nivel[iso2][3]:
@@ -639,6 +621,18 @@ def construir_cadeia_real_por_pais(
                             "lng": s3["lng"],
                         })
                         break
+                if not caps3:
+                    proximas = [
+                        s3 for s3 in sedes_por_pais_fcode.get((iso2, "PPLA3"), [])
+                        if distancia_km(g3["lat"], g3["lng"], s3["lat"], s3["lng"]) <= 35.0
+                    ]
+                    if proximas:
+                        s_top = sorted(proximas, key=lambda x: -x["pop"])[0]
+                        caps3.append({
+                            "nome": transliterar_para_portugues(s_top["nome"]),
+                            "lat": s_top["lat"],
+                            "lng": s_top["lng"],
+                        })
                 if regiao_coincide_com_cidade(nome3, g3["lat"], g3["lng"], None, iso2, cidades_por_pais, caps3):
                     continue
                 itens_gn3.append({
@@ -653,10 +647,7 @@ def construir_cadeia_real_por_pais(
             if itens_gn3 and (not camadas_brutas or len(itens_gn3) > len(camadas_brutas[-1][1])):
                 camadas_brutas.append(("GN_ADM3", itens_gn3))
 
-        # Ordena as camadas reais de fora para dentro (menor quantidade de divisões -> maior quantidade de divisões)
         camadas_brutas.sort(key=lambda item: len(item[1]))
-
-        # Fica estritamente com no máximo 3 camadas regionais reais (Nível 1, Nível 2, Nível 3)
         cadeia_por_pais[iso2] = camadas_brutas[:3]
 
     return cadeia_por_pais
@@ -701,7 +692,7 @@ def gerar_geojson():
             lvl = int(tags.get("admin_level", "0"))
         except ValueError:
             continue
-        if lvl not in (3, 4, 5, 6, 7, 8):
+        if lvl not in (4, 5, 6, 7):
             continue
 
         iso3166_2 = tags.get("ISO3166-2", "").upper()
@@ -756,7 +747,6 @@ def gerar_geojson():
             if nn:
                 osm_por_pais_nome[(iso2, nn)].append(item_osm)
 
-    # Enriquece polígonos ADM1 e ADM2 do geoBoundaries com nomes PT e capitais do OSM/Wikidata/GeoNames
     gb_adm1_por_pais = defaultdict(list)
     for reg in gb_adm1:
         iso2 = iso3_para_iso2.get(reg["iso3"], reg["iso3"][:2])
@@ -851,7 +841,7 @@ def gerar_geojson():
         polys_nivel_anterior = [poly_pais]
 
         for idx_camada, (origem_camada, itens_camada) in enumerate(camadas):
-            nivel_real = idx_camada + 1  # 1, 2 ou 3
+            nivel_real = idx_camada + 1
             vistos_no_nivel = set()
             polys_nivel_atual = []
 
@@ -866,7 +856,6 @@ def gerar_geojson():
                 )
                 pt_reg = Point(lng_t, lat_t)
 
-                # Trava espacial hierárquica: o filho precisa estar dentro de algum polígono válido do nível pai
                 if polys_nivel_anterior:
                     if not any(p_pai.buffer(0.04).contains(pt_reg) for p_pai in polys_nivel_anterior):
                         continue
@@ -944,7 +933,7 @@ def gerar_geojson():
 
     resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3, 4)}
     print(
-        f"Concluído v14.0 (Nível Real): {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
+        f"Concluído v14.1 (Nível Real): {len(features)} rótulos salvos em {ARQUIVO_SAIDA} {resumo} | "
         f"{len(capitais_para_exportar)} capitais regionais validadas.",
         flush=True,
     )
