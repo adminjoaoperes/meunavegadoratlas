@@ -27,6 +27,7 @@ QIDS_MUNICIPIO = {
 PALAVRAS_INVALIDAS_CAP = {
     "o", "a", "os", "as", "um", "uma", "de", "do", "da", "dos", "das",
     "em", "no", "na", "nos", "nas", "seu", "sua", "the", "and", "of", "in",
+    "sim", "nao", "não", "yes", "no", "ver", "see", "lista", "list",
 }
 
 
@@ -54,7 +55,7 @@ def distancia_km(lat1, lng1, lat2, lng2):
 
 
 def baixar_bytes(url, timeout=20):
-    req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/29.0 (https://minjoaoperes.github.io)"})
+    req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/30.0 (https://minjoaoperes.github.io)"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read()
         return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
@@ -80,6 +81,25 @@ def extrair_admin_levels_do_filtro(filtro):
     if "admin_level" not in texto:
         return []
     return sorted({int(m) for m in re.findall(r"\b(20|30|40|50|60|61|70|80)\b", texto)})
+
+
+def classificar_capital_tag_v4(cap_raw, cls_raw):
+    """
+    Converte o campo 'capital' do MapTiler Planet v4 (string ou número) em:
+    - 'nacional' (capital de país)
+    - 'subnacional' (capital de estado/província/região)
+    - 'cidade' (cidade comum)
+    """
+    cap_s = str(cap_raw or "").strip().lower()
+    cls_s = str(cls_raw or "").strip().lower()
+
+    if cap_s in ("2", "country", "national", "capital", "true", "yes", "1"):
+        return "nacional"
+    if cap_s in ("3", "4", "5", "6", "state", "province", "region", "admin1", "admin2", "subnational", "regional"):
+        return "subnacional"
+    if cls_s in ("city", "town"):
+        return "cidade"
+    return None
 
 
 def extrair_dados_planet_v4(style_url):
@@ -123,7 +143,7 @@ def extrair_dados_planet_v4(style_url):
         for lv in extrair_admin_levels_do_filtro(layer.get("filter")):
             levels_ativos_no_estilo.add(lv)
 
-    print(f"Fonte '{source_alvo}' selecionada | admin_levels ativos no estilo: {sorted(levels_ativos_no_estilo)}", flush=True)
+    print(f"Fonte '{source_alvo}' selecionada | source-layers: {sorted(source_layers_alvo)}", flush=True)
 
     template = templates_por_source[source_alvo]
     paises_n0 = []
@@ -156,14 +176,15 @@ def extrair_dados_planet_v4(style_url):
                             continue
                         props = feat.get("properties", {})
 
-                        nome = str(
+                        nome_pt = str(
                             props.get("name:pt")
                             or props.get("name_pt")
                             or props.get("name")
                             or props.get("name:en")
                             or ""
                         ).strip()
-                        if not nome:
+                        nome_orig = str(props.get("name") or props.get("name:en") or nome_pt).strip()
+                        if not nome_pt:
                             continue
 
                         lng, lat = tile_para_lnglat(x, y, z, geom["coordinates"][0], geom["coordinates"][1], extent)
@@ -174,28 +195,24 @@ def extrair_dados_planet_v4(style_url):
                             or ""
                         ).upper().strip()
 
-                        # 1) Coleta pontos de cidades/capitais nativos do MapTiler v4 (quando presentes)
-                        cap_tag = props.get("capital")
-                        cls = str(props.get("class") or "").lower()
-                        if cap_tag is not None or cls in ("city", "town"):
-                            cap_nivel_v4 = None
-                            try:
-                                cap_nivel_v4 = int(cap_tag) if cap_tag is not None else None
-                            except Exception:
-                                pass
-                            chave_cv4 = (normalizar(nome), round(lat, 2), round(lng, 2))
-                            if chave_cv4 not in vistos_cap_v4 and (cap_nivel_v4 is not None or cls == "city"):
+                        # 1) Coleta cidades e capitais nativas do MapTiler Planet v4
+                        tipo_cap_v4 = classificar_capital_tag_v4(props.get("capital"), props.get("class"))
+                        if tipo_cap_v4 is not None:
+                            chave_cv4 = (tipo_cap_v4, normalizar(nome_pt), round(lat, 2), round(lng, 2))
+                            if chave_cv4 not in vistos_cap_v4:
                                 vistos_cap_v4.add(chave_cv4)
                                 capitais_nativas_v4.append({
-                                    "nome": nome,
+                                    "nome": nome_pt,
+                                    "nome_orig": nome_orig,
                                     "iso_pais": iso_pais,
-                                    "capital_tag": cap_nivel_v4,
+                                    "tipo_cap": tipo_cap_v4,
                                     "lat": lat,
                                     "lng": lng,
                                 })
 
-                        # 2) Coleta rótulos de regiões administrativas (admin_level 20..70)
+                        # 2) Coleta rótulos administrativos (20, 30, 40, 50, 60, 61, 70)
                         adm_raw = props.get("admin_level")
+                        cls = str(props.get("class") or "").lower()
                         adm_level = None
                         if adm_raw is not None:
                             try:
@@ -215,13 +232,14 @@ def extrair_dados_planet_v4(style_url):
                         if z == 6 and adm_level == 20:
                             continue
 
-                        chave = (adm_level, normalizar(nome), round(lat, 1), round(lng, 1))
+                        chave = (adm_level, normalizar(nome_pt), round(lat, 1), round(lng, 1))
                         if chave in vistos:
                             continue
                         vistos.add(chave)
 
                         item = {
-                            "nome": nome,
+                            "nome": nome_pt,
+                            "nome_orig": nome_orig,
                             "iso_pais": iso_pais,
                             "adm_level": adm_level,
                             "lat": lat,
@@ -232,52 +250,57 @@ def extrair_dados_planet_v4(style_url):
                         else:
                             subdivisoes_brutas.append(item)
 
+    qtd_nac = sum(1 for c in capitais_nativas_v4 if c["tipo_cap"] == "nacional")
+    qtd_sub = sum(1 for c in capitais_nativas_v4 if c["tipo_cap"] == "subnacional")
     print(
         f"Extração v4 concluída: {len(paises_n0)} países (20) | {len(subdivisoes_brutas)} regiões (30..70) | "
-        f"{len(capitais_nativas_v4)} cidades/capitais nativas v4.",
+        f"Nativas v4: {qtd_nac} nacionais, {qtd_sub} subnacionais, {len(capitais_nativas_v4)} cidades totais.",
         flush=True,
     )
     return paises_n0, subdivisoes_brutas, capitais_nativas_v4
 
 
 def buscar_capital_no_maptiler_v4(reg, capitais_nativas_v4, eh_pais):
-    """
-    Estágio 1: Verifica se o próprio MapTiler v4 já possui o ponto da capital daquela região.
-    """
+    """Estágio 1: Procura a capital diretamente nos pontos nativos do MapTiler Planet v4."""
     nome_reg_norm = normalizar(reg["nome"])
+    nome_orig_norm = normalizar(reg.get("nome_orig", ""))
     melhor = None
-    melhor_dist = 999999.0
+    melhor_score = None
 
     for c in capitais_nativas_v4:
         if reg["iso_pais"] and c["iso_pais"] and reg["iso_pais"] != c["iso_pais"]:
             continue
-        cap_tag = c.get("capital_tag")
-        if eh_pais:
-            if cap_tag != 2:
-                continue
-            raio_max = 1200.0
-        else:
-            if cap_tag is not None and cap_tag == 2:
-                continue
-            raio_max = 180.0
 
         d = distancia_km(reg["lat"], reg["lng"], c["lat"], c["lng"])
-        if d > raio_max:
-            continue
+        if eh_pais:
+            if c["tipo_cap"] != "nacional" or d > 1500.0:
+                continue
+            score = (0, d)
+        else:
+            if c["tipo_cap"] == "nacional":
+                continue
+            nome_c_norm = normalizar(c["nome"])
+            eh_homonima = nome_c_norm in (nome_reg_norm, nome_orig_norm) and nome_c_norm != ""
+            eh_sub_tag = c["tipo_cap"] == "subnacional"
 
-        # Prioriza capital com tag oficial (capital=3 ou 4) ou mesmo nome da região
-        nome_bate = normalizar(c["nome"]) == nome_reg_norm
-        if cap_tag in (3, 4, 5) or nome_bate:
-            if d < melhor_dist:
-                melhor_dist = d
-                melhor = {
-                    "tem_capital": True,
-                    "eh_municipio": False,
-                    "capital_nome": c["nome"],
-                    "lat": c["lat"],
-                    "lng": c["lng"],
-                    "fonte": "maptiler_v4",
-                }
+            if not eh_sub_tag and not eh_homonima:
+                continue
+            if d > 220.0:
+                continue
+            # Prioridade: 0 se tem tag subnacional + homônima, 1 se tem tag subnacional, 2 se cidade homônima próxima
+            prio = 0 if (eh_sub_tag and eh_homonima) else (1 if eh_sub_tag else 2)
+            score = (prio, d)
+
+        if melhor_score is None or score < melhor_score:
+            melhor_score = score
+            melhor = {
+                "tem_capital": True,
+                "eh_municipio": False,
+                "capital_nome": c["nome"],
+                "lat": c["lat"],
+                "lng": c["lng"],
+                "fonte": "maptiler_v4",
+            }
     return melhor
 
 
@@ -286,7 +309,7 @@ def consultar_wikidata_sparql(query):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/29.0 (https://minjoaoperes.github.io)",
+            "User-Agent": "AtlasMundialSeculoXXI/30.0 (https://minjoaoperes.github.io)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -299,45 +322,130 @@ def consultar_wikidata_sparql(query):
     return None
 
 
-def geocodificar_cidade_web(nome_cidade, nome_pais, lat_ref, lng_ref):
-    """Localiza no mapa (coordenadas exatas) a capital descoberta pela pesquisa na web."""
-    q = f"{nome_cidade}, {nome_pais}".strip(", ")
+def consultar_wikidata_bilíngue(reg, nome_pais, eh_pais):
+    """Estágio 2: Consulta Wikidata em português e inglês/nome original para obter P36 + P625."""
+    termos = []
+    if eh_pais:
+        termos.append(("pt", reg["nome"]))
+        if reg.get("nome_orig") and reg["nome_orig"] != reg["nome"]:
+            termos.append(("en", reg["nome_orig"]))
+    else:
+        termos.append(("pt", f"{reg['nome']} {nome_pais}".strip()))
+        if reg.get("nome_orig") and reg["nome_orig"] != reg["nome"]:
+            termos.append(("en", f"{reg['nome_orig']} {nome_pais}".strip()))
+        termos.append(("en", f"{reg['nome']} {nome_pais}".strip()))
+
+    qids = []
+    vistos_q = set()
+    for lang, termo in termos:
+        url_api = (
+            f"https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language={lang}&uselang=pt"
+            f"&limit=3&search={urllib.parse.quote(termo)}"
+        )
+        try:
+            req = urllib.request.Request(url_api, headers={"User-Agent": "AtlasMundialSeculoXXI/30.0"})
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data_s = json.loads(resp.read().decode("utf-8"))
+            for item in data_s.get("search", []):
+                qid = item.get("id")
+                if qid and qid not in vistos_q:
+                    vistos_q.add(qid)
+                    qids.append(qid)
+        except Exception:
+            pass
+        if len(qids) >= 4:
+            break
+
+    if not qids:
+        return {"tem_capital": False, "eh_municipio": False}
+
+    valores_qid = " ".join(f"wd:{q}" for q in qids[:5])
+    sparql = f"""
+    SELECT ?item ?capitalLabel ?coord ?instancia WHERE {{
+      VALUES ?item {{ {valores_qid} }}
+      OPTIONAL {{ ?item wdt:P31 ?instancia . }}
+      OPTIONAL {{
+        ?item wdt:P36 ?capital .
+        ?capital wdt:P625 ?coord .
+      }}
+      SERVICE wikibase:label {{ bd:serviceParam wikibase:language "pt,pt-br,en,es,fr". }}
+    }}
+    """
+    dados_sparql = consultar_wikidata_sparql(sparql)
+    resultado = {"tem_capital": False, "eh_municipio": False}
+
+    if dados_sparql:
+        bindings = dados_sparql.get("results", {}).get("bindings", [])
+        instancias = {
+            b["instancia"]["value"].rsplit("/", 1)[-1]
+            for b in bindings
+            if "instancia" in b
+        }
+        if instancias & QIDS_MUNICIPIO:
+            resultado["eh_municipio"] = True
+
+        for b in bindings:
+            if "capitalLabel" in b and "coord" in b:
+                cap_nome = b["capitalLabel"]["value"]
+                m = re.search(r"Point\(([-\d\.]+)\s+([-\d\.]+)\)", b["coord"]["value"])
+                if m and not re.match(r"^Q\d+$", cap_nome):
+                    lat_c = round(float(m.group(2)), 5)
+                    lng_c = round(float(m.group(1)), 5)
+                    # Validação espacial para evitar homônimos de outro continente
+                    max_dist = 2500.0 if eh_pais else 900.0
+                    if distancia_km(reg["lat"], reg["lng"], lat_c, lng_c) <= max_dist:
+                        resultado["tem_capital"] = True
+                        resultado["capital_nome"] = cap_nome
+                        resultado["lng"] = lng_c
+                        resultado["lat"] = lat_c
+                        resultado["fonte"] = "wikidata"
+                        break
+    time.sleep(0.08)
+    return resultado
+
+
+def geocodificar_cidade_web(nome_cidade, nome_pais, lat_ref, lng_ref, eh_pais=False):
+    q = f"{nome_cidade}, {nome_pais}".strip(", ") if not eh_pais else nome_cidade
     url = (
         "https://nominatim.openstreetmap.org/search?format=json&limit=3&accept-language=pt"
         f"&q={urllib.parse.quote(q)}"
     )
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/29.0 (https://minjoaoperes.github.io)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "AtlasMundialSeculoXXI/30.0 (https://minjoaoperes.github.io)"})
         with urllib.request.urlopen(req, timeout=12) as resp:
             itens = json.loads(resp.read().decode("utf-8"))
         melhor_coord = None
         menor_d = 999999.0
+        limite_km = 2500.0 if eh_pais else 750.0
         for it in itens:
             lat_c = round(float(it["lat"]), 5)
             lng_c = round(float(it["lon"]), 5)
             d = distancia_km(lat_ref, lng_ref, lat_c, lng_c)
-            if d < menor_d and d <= 600.0:
+            if d < menor_d and d <= limite_km:
                 menor_d = d
                 melhor_coord = (lat_c, lng_c)
-        time.sleep(0.35)
+        time.sleep(0.3)
         return melhor_coord
     except Exception:
         return None
 
 
-def pesquisar_capital_na_web(nome_regiao, nome_pais, lat_ref, lng_ref):
+def pesquisar_capital_na_web(reg, nome_pais, eh_pais):
     """
-    Estágio 3: Quando não existe no MapTiler v4 nem no Wikidata P36,
-    pega o nome do rótulo, pesquisa na web (Wikipedia PT/EN) e localiza a capital no mapa.
+    Estágio 3: Pesquisa na Wikipedia (Infobox + texto em PT e EN) e geocodifica no Nominatim.
     """
-    for lang in ("pt", "en"):
-        termo = f"{nome_regiao} {nome_pais}".strip()
+    consultas = [("pt", reg["nome"] if eh_pais else f"{reg['nome']} {nome_pais}".strip())]
+    if reg.get("nome_orig") and reg["nome_orig"] != reg["nome"]:
+        consultas.append(("en", reg["nome_orig"] if eh_pais else f"{reg['nome_orig']} {nome_pais}".strip()))
+    consultas.append(("en", reg["nome"] if eh_pais else f"{reg['nome']} {nome_pais}".strip()))
+
+    for lang, termo in consultas:
         url_search = (
             f"https://{lang}.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json"
             f"&srsearch={urllib.parse.quote(termo)}"
         )
         try:
-            req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/29.0"})
+            req = urllib.request.Request(url_search, headers={"User-Agent": "AtlasMundialSeculoXXI/30.0"})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 dados = json.loads(resp.read().decode("utf-8"))
             hits = dados.get("query", {}).get("search", [])
@@ -347,109 +455,80 @@ def pesquisar_capital_na_web(nome_regiao, nome_pais, lat_ref, lng_ref):
             if not titulo:
                 continue
 
-            url_sum = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))
-            req_s = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/29.0"})
-            with urllib.request.urlopen(req_s, timeout=10) as resp_s:
-                resumo = json.loads(resp_s.read().decode("utf-8"))
-            texto = resumo.get("extract") or ""
+            # Lê o topo do wikitext (onde fica a infobox com | capital = ...)
+            url_wiki = (
+                f"https://{lang}.wikipedia.org/w/api.php?action=query&prop=revisions&rvprop=content&rvsection=0&format=json"
+                f"&titles={urllib.parse.quote(titulo)}"
+            )
+            req_w = urllib.request.Request(url_wiki, headers={"User-Agent": "AtlasMundialSeculoXXI/30.0"})
+            with urllib.request.urlopen(req_w, timeout=10) as resp_w:
+                dw = json.loads(resp_w.read().decode("utf-8"))
+            pages = dw.get("query", {}).get("pages", {})
+            wikitext = ""
+            for pdata in pages.values():
+                revs = pdata.get("revisions", [])
+                if revs:
+                    wikitext = revs[0].get("*", "")
+                    break
 
-            padroes = [
-                r"(?:capital|sede|chef-lieu|headquarters|administrative\s+centre|seat)\s+(?:is|é|em|in|:)\s+([A-ZÀ-Ú][a-zà-ÿA-ZÀ-Ú\-]{2,28}(?:\s+[A-ZÀ-Úa-zà-ÿ\-]{2,24})?)",
-                r"(?:whose\s+capital\s+is|com\s+capital\s+em|tem\s+como\s+capital)\s+([A-ZÀ-Ú][a-zà-ÿA-ZÀ-Ú\-]{2,28}(?:\s+[A-ZÀ-Úa-zà-ÿ\-]{2,24})?)",
-            ]
-            for padrao in padroes:
-                m = re.search(padrao, texto)
-                if m:
-                    cand = m.group(1).strip(" .,;()")
-                    if cand.lower() not in PALAVRAS_INVALIDAS_CAP and len(cand) >= 3:
-                        coords = geocodificar_cidade_web(cand, nome_pais, lat_ref, lng_ref)
-                        if coords:
-                            return {
-                                "tem_capital": True,
-                                "eh_municipio": False,
-                                "capital_nome": cand,
-                                "lat": coords[0],
-                                "lng": coords[1],
-                                "fonte": f"web_{lang}",
-                            }
+            # Extrai campo capital / sede / chef-lieu da infobox
+            m_box = re.search(
+                r"\|\s*(?:capital|sede|chef-lieu|administrative_center|seat)\s*=\s*(?:\[\[([^\]\|]+)|([A-ZÀ-Ú][^\n\|<\{]{2,35}))",
+                wikitext,
+                flags=re.IGNORECASE,
+            )
+            candidato = None
+            if m_box:
+                candidato = (m_box.group(1) or m_box.group(2) or "").strip(" []'\".,;()")
+                candidato = re.sub(r"\s*\([^)]*\)", "", candidato).strip()
+
+            if not candidato:
+                # Fallback no resumo textual
+                url_sum = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))
+                req_s = urllib.request.Request(url_sum, headers={"User-Agent": "AtlasMundialSeculoXXI/30.0"})
+                with urllib.request.urlopen(req_s, timeout=10) as resp_s:
+                    resumo = json.loads(resp_s.read().decode("utf-8"))
+                texto = resumo.get("extract") or ""
+                m_txt = re.search(
+                    r"(?:capital|sede|chef-lieu|headquarters|administrative\s+centre|seat)\s+(?:is|é|em|in|:)\s+([A-ZÀ-Ú][a-zà-ÿA-ZÀ-Ú\-]{2,28}(?:\s+[A-ZÀ-Úa-zà-ÿ\-]{2,24})?)",
+                    texto,
+                )
+                if m_txt:
+                    candidato = m_txt.group(1).strip(" .,;()")
+
+            if candidato and candidato.lower() not in PALAVRAS_INVALIDAS_CAP and len(candidato) >= 3:
+                coords = geocodificar_cidade_web(candidato, nome_pais, reg["lat"], reg["lng"], eh_pais=eh_pais)
+                if coords:
+                    return {
+                        "tem_capital": True,
+                        "eh_municipio": False,
+                        "capital_nome": candidato,
+                        "lat": coords[0],
+                        "lng": coords[1],
+                        "fonte": f"web_{lang}",
+                    }
         except Exception:
             continue
     return None
 
 
 def resolver_capital_completa(reg, nome_pais, eh_pais, capitais_nativas_v4, cache_wd):
-    """
-    Pipeline completo exigido:
-    1) Tenta ler a capital diretamente do MapTiler v4
-    2) Se não tiver no v4, consulta Wikidata (P36 + P625) pelo nome do rótulo
-    3) Se ainda não encontrar, pesquisa na web (Wikipedia + Nominatim) e localiza no mapa
-    """
     chave = f"{'P' if eh_pais else 'S'}|{normalizar(reg['nome'])}|{normalizar(nome_pais)}"
-    if chave in cache_wd:
+    if chave in cache_wd and cache_wd[chave].get("tem_capital"):
         return cache_wd[chave]
 
-    # Estágio 1: MapTiler v4
+    # Estágio 1: MapTiler Planet v4
     res_v4 = buscar_capital_no_maptiler_v4(reg, capitais_nativas_v4, eh_pais)
     if res_v4 and res_v4.get("tem_capital"):
         cache_wd[chave] = res_v4
         return res_v4
 
-    # Estágio 2: Wikidata (P36 + P625)
-    termo_busca = reg["nome"] if eh_pais else f"{reg['nome']} {nome_pais}".strip()
-    url_api = (
-        "https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=pt&uselang=pt"
-        f"&limit=3&search={urllib.parse.quote(termo_busca)}"
-    )
-    qids = []
-    try:
-        req = urllib.request.Request(url_api, headers={"User-Agent": "AtlasMundialSeculoXXI/29.0"})
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            data_s = json.loads(resp.read().decode("utf-8"))
-        qids = [item["id"] for item in data_s.get("search", []) if item.get("id")]
-    except Exception:
-        pass
+    # Estágio 2: Wikidata (PT + EN + nome original)
+    resultado = consultar_wikidata_bilíngue(reg, nome_pais, eh_pais)
 
-    resultado = {"tem_capital": False, "eh_municipio": False}
-    if qids:
-        valores_qid = " ".join(f"wd:{q}" for q in qids)
-        sparql = f"""
-        SELECT ?item ?capitalLabel ?coord ?instancia WHERE {{
-          VALUES ?item {{ {valores_qid} }}
-          OPTIONAL {{ ?item wdt:P31 ?instancia . }}
-          OPTIONAL {{
-            ?item wdt:P36 ?capital .
-            ?capital wdt:P625 ?coord .
-          }}
-          SERVICE wikibase:label {{ bd:serviceParam wikibase:language "pt,pt-br,en,es,fr". }}
-        }}
-        """
-        dados_sparql = consultar_wikidata_sparql(sparql)
-        if dados_sparql:
-            bindings = dados_sparql.get("results", {}).get("bindings", [])
-            instancias = {
-                b["instancia"]["value"].rsplit("/", 1)[-1]
-                for b in bindings
-                if "instancia" in b
-            }
-            if instancias & QIDS_MUNICIPIO:
-                resultado["eh_municipio"] = True
-
-            for b in bindings:
-                if "capitalLabel" in b and "coord" in b:
-                    cap_nome = b["capitalLabel"]["value"]
-                    m = re.search(r"Point\(([-\d\.]+)\s+([-\d\.]+)\)", b["coord"]["value"])
-                    if m and not re.match(r"^Q\d+$", cap_nome):
-                        resultado["tem_capital"] = True
-                        resultado["capital_nome"] = cap_nome
-                        resultado["lng"] = round(float(m.group(1)), 5)
-                        resultado["lat"] = round(float(m.group(2)), 5)
-                        resultado["fonte"] = "wikidata"
-                        break
-        time.sleep(0.1)
-
-    # Estágio 3: Se não é município e ainda não achou no v4 nem no Wikidata, pesquisa na web e localiza no mapa
+    # Estágio 3: Wikipedia (Infobox + texto) + Nominatim
     if not resultado["tem_capital"] and not resultado["eh_municipio"]:
-        res_web = pesquisar_capital_na_web(reg["nome"], nome_pais, reg["lat"], reg["lng"])
+        res_web = pesquisar_capital_na_web(reg, nome_pais, eh_pais)
         if res_web and res_web.get("tem_capital"):
             resultado = res_web
 
@@ -491,7 +570,7 @@ def gerar_capitais_em_cascata_dinamica():
     capitais_features = []
     vistos_cap = set()
 
-    # 1. Nível 0: Países (admin_level 20)
+    # 1. Nível 0: Todos os países (admin_level 20)
     for p in paises_n0:
         info = resolver_capital_completa(p, "", eh_pais=True, capitais_nativas_v4=capitais_nativas_v4, cache_wd=cache_wd)
         if not info.get("tem_capital"):
