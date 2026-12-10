@@ -11,7 +11,7 @@ permissions:
 jobs:
   atualizar-dados:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     steps:
       - name: Baixar repositório
@@ -27,7 +27,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install shapely
 
-      - name: Gerar rótulos e capitais em cascata (v15.0 - Nível Real Vetorizado)
+      - name: Gerar rótulos e capitais em cascata (v19.1)
         run: |
           python -u atualizar_rotulos.py
           python -u atualizar_capitais.py
@@ -42,7 +42,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add rotulos_admin.geojson capitais.geojson
           if ! git diff --staged --quiet; then
-            git commit -m "Atualiza rotulos_admin.geojson e capitais.geojson (cascata nível real v15.0)"
+            git commit -m "Atualiza rotulos_admin.geojson e capitais.geojson (v19.1)"
             git push
           else
             echo "Nenhuma alteração detectada nos arquivos GeoJSON."
