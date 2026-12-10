@@ -1,17 +1,17 @@
-name: Atualizar Dados do Atlas Mundial
+name: Atualizar Capitais do Atlas
 
 on:
-  schedule:
-    - cron: '0 3 * * 1'
   workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
 
 permissions:
   contents: write
 
 jobs:
-  atualizar-dados:
+  atualizar:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 360
 
     steps:
       - name: Baixar repositório
@@ -20,12 +20,12 @@ jobs:
       - name: Configurar Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
       - name: Instalar dependências geoespaciais
         run: |
-          python -m pip install --upgrade pip
-          pip install shapely mapbox-vector-tile
+          pip install --upgrade pip
+          pip install mapbox-vector-tile shapely
 
       - name: Extrair rótulos e auditar capitais (MapTiler + Wikidata)
         run: |
