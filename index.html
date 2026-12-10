@@ -2671,6 +2671,27 @@ window.alternarVisibilidadeRotulosOficiais = function(visivel) {
       map.setProjection({ type: 'globe' });
 
       window.inicializarCamadaCapitaisOficiais();
+
+      fetch('./rotulos_intrusos.json?v=' + Date.now())
+  .then(r => r.ok ? r.json() : null)
+  .then(intrusosPorLevel => {
+    if (!intrusosPorLevel) return;
+    const todosIntrusos = Object.values(intrusosPorLevel).flat();
+    if (!todosIntrusos.length) return;
+
+    map.getStyle().layers.forEach(layer => {
+      if (layer.type === 'symbol' && layer.source === 'v4' && (layer['source-layer'] === 'state_label' || layer['source-layer'] === 'country_label')) {
+        const filtroAtual = map.getFilter(layer.id);
+        const bloquearIntrusos = [
+          'all',
+          ['!in', ['get', 'name:pt'], ['literal', todosIntrusos]],
+          ['!in', ['get', 'name'], ['literal', todosIntrusos]]
+        ];
+        map.setFilter(layer.id, filtroAtual ? ['all', filtroAtual, bloquearIntrusos] : bloquearIntrusos);
+      }
+    });
+  })
+  .catch(() => {});
     
       const layers = map.getStyle().layers;
       let camadaAgua;
