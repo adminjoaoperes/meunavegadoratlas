@@ -35,16 +35,18 @@ def carregar_mascara_costeira_adm0():
     print("Baixando contorno costeiro global para validação de capitais...", flush=True)
     req = urllib.request.Request(
         URL_GEOBOUNDARIES_ADM0,
-        headers={"User-Agent": "AtlasMundialSeculoXXI/13.1"},
+        headers={"User-Agent": "AtlasMundialSeculoXXI/14.0"},
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados = json.loads(resp.read().decode("utf-8"))
 
     geometrias = []
     metadados = []
+    geom_por_iso3 = {}
 
     for feat in dados.get("features", []):
         geom_raw = feat.get("geometry")
+        props = feat.get("properties", {})
         if not geom_raw:
             continue
         try:
@@ -65,6 +67,9 @@ def carregar_mascara_costeira_adm0():
                 "lat_interna": round(float(ponto_interno.y), 4),
                 "lng_interna": round(float(ponto_interno.x), 4),
             })
+            iso3 = (props.get("shapeGroup") or props.get("ISO_A3") or "").upper()
+            if iso3:
+                geom_por_iso3[iso3] = geom
         except Exception:
             continue
 
@@ -100,7 +105,7 @@ def garantir_terra_firme_costeira(lat, lng, geometrias, metadados, arvore):
 
 
 def gerar_capitais_geojson():
-    print(f"Lendo cascata validada de {ARQUIVO_CACHE_CASCATA}...", flush=True)
+    print(f"Lendo cascata de nível real de {ARQUIVO_CACHE_CASCATA}...", flush=True)
     with open(ARQUIVO_CACHE_CASCATA, "r", encoding="utf-8") as f:
         cascata = json.load(f)
 
@@ -115,7 +120,7 @@ def gerar_capitais_geojson():
     vistas_nacionais = set()
     vistas_regionais = set()
 
-    # 1. Capitais Nacionais (Nível 0 / capital = 1) - Wikidata + fallback GeoNames (PPLC)
+    # 1. Capitais Nacionais (Nível 0 -> capital = 1)
     for idx, cap in enumerate(capitais_nacionais_wd):
         iso = (cap.get("iso") or "").upper()
         if paises_validos and iso not in paises_validos:
@@ -170,10 +175,12 @@ def gerar_capitais_geojson():
             "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
         })
 
-    # 2. Capitais Regionais em Cascata (Nível 1 -> Nível 2 -> Nível 3)
+    # 2. Capitais Regionais em Cascata (Nível 1 -> 2, Nível 2 -> 3, Nível 3 -> 4)
     for cap in sorted(capitais_regionais, key=lambda x: (int(x.get("nivel", 1)), x.get("pais", ""), x.get("nome", ""))):
         iso = (cap.get("pais") or "").upper()
         nivel = int(cap.get("nivel", 1))
+        if nivel not in (1, 2, 3):
+            continue
         nome_limpo = limpar_nome_capital(cap.get("nome", ""))
         chave = (iso, nivel, normalizar_nome(nome_limpo), round(float(cap["lat"]), 2), round(float(cap["lng"]), 2))
         if not nome_limpo or chave in vistas_regionais:
@@ -190,7 +197,7 @@ def gerar_capitais_geojson():
                 "nome": nome_limpo,
                 "pais": iso,
                 "nivel": nivel,
-                "capital": int(cap.get("capital", nivel + 1)),
+                "capital": nivel + 1,
             },
             "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
         })
@@ -201,15 +208,8 @@ def gerar_capitais_geojson():
     with open(ARQUIVO_SAIDA, "w", encoding="utf-8") as out:
         json.dump(geojson, out, ensure_ascii=False, separators=(",", ":"))
 
-    qtd_n0 = sum(1 for f in features if f["properties"]["nivel"] == 0)
-    qtd_n1 = sum(1 for f in features if f["properties"]["nivel"] == 1)
-    qtd_n2 = sum(1 for f in features if f["properties"]["nivel"] == 2)
-    qtd_n3 = sum(1 for f in features if f["properties"]["nivel"] == 3)
-    print(
-        f"Concluído v13.1: {len(features)} capitais salvas em {ARQUIVO_SAIDA} "
-        f"(N0={qtd_n0}, N1={qtd_n1}, N2={qtd_n2}, N3={qtd_n3}).",
-        flush=True,
-    )
+    resumo = {n: sum(1 for f in features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
+    print(f"Concluído v14.0 (Nível Real): {len(features)} capitais salvas em {ARQUIVO_SAIDA} {resumo}.", flush=True)
 
 
 if __name__ == "__main__":
