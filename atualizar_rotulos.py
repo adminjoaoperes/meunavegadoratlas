@@ -1,7 +1,9 @@
+Aqui está o código completo do atualizar_rotulos.py direto no chat para você copiar:
 import io
 import json
 import math
 import re
+import socket
 import time
 import unicodedata
 import urllib.parse
@@ -12,6 +14,9 @@ from collections import defaultdict
 from shapely.geometry import MultiLineString, Point, shape
 from shapely.ops import polygonize, unary_union
 from shapely.strtree import STRtree
+
+# Garante que nenhuma conexão TCP trave indefinidamente no GitHub Actions
+socket.setdefaulttimeout(50)
 
 URL_GEONAMES = "https://download.geonames.org/export/dump/allCountries.zip"
 URL_WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
@@ -158,7 +163,7 @@ def carregar_mascara_costeira_adm0():
     print("Baixando contorno costeiro global (geoBoundaries CGAZ ADM0)...", flush=True)
     req = urllib.request.Request(
         URL_GEOBOUNDARIES_ADM0,
-        headers={"User-Agent": "AtlasMundialSeculoXXI/12.1"},
+        headers={"User-Agent": "AtlasMundialSeculoXXI/12.2"},
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados = json.loads(resp.read().decode("utf-8"))
@@ -224,6 +229,11 @@ def garantir_terra_firme_costeira(lat, lng, geometrias, metadados, arvore):
 
 
 def construir_poligono_osm_e_centro(el):
+    """
+    Reconstrói o polígono real da relação administrativa (Níveis 1, 2 e 3)
+    a partir das ways 'outer' retornadas por `out geom;` do OpenMapTiles/OSM
+    e calcula seu representative_point() garantidamente interno ao polígono.
+    """
     linhas = []
     for m in el.get("members", []):
         if m.get("type") == "way" and m.get("role") in ("outer", "", None):
@@ -275,17 +285,17 @@ def afastar_rotulo_da_capital(lat, lng, cap_lat, cap_lng, poly_osm):
     return lat, lng
 
 
-def consultar_overpass_lote(lista_isos, idx_lote, total_lotes):
+def consultar_overpass_lote(lista_isos, regex_niveis, idx_lote, total_lotes, etapa_desc):
     """
-    Consulta ultrarrápida (apenas metadados, center/bounds e nós de capital)
-    para evitar timeouts na Overpass API e concluir o globo em poucos minutos.
+    Baixa a geometria REAL (`out geom;`) das divisões administrativas solicitadas
+    em lotes pequenos e com rotação de servidores Overpass + timeout estrito.
     """
     regex_iso = "|".join(lista_isos)
     query = f"""
-    [out:json][timeout:60];
+    [out:json][timeout:45];
     area["ISO3166-1"~"^({regex_iso})$"]["admin_level"="2"]->.paises;
-    relation(area.paises)["boundary"="administrative"]["admin_level"~"^[4-7]$"]->.rels;
-    .rels out body center;
+    relation(area.paises)["boundary"="administrative"]["admin_level"~"^({regex_niveis})$"]->.rels;
+    .rels out geom;
     (
       node(r.rels:"admin_centre");
       node(r.rels:"capital");
@@ -295,14 +305,14 @@ def consultar_overpass_lote(lista_isos, idx_lote, total_lotes):
     payload = urllib.parse.urlencode({"data": query}).encode("utf-8")
 
     for tentativa in range(1, 4):
-        endpoint = OVERPASS_ENDPOINTS[(tentativa - 1) % len(OVERPASS_ENDPOINTS)]
+        endpoint = OVERPASS_ENDPOINTS[(tentativa - 1 + idx_lote) % len(OVERPASS_ENDPOINTS)]
         try:
             req = urllib.request.Request(
                 endpoint,
                 data=payload,
-                headers={"User-Agent": "AtlasMundialSeculoXXI/12.1"},
+                headers={"User-Agent": "AtlasMundialSeculoXXI/12.2"},
             )
-            with urllib.request.urlopen(req, timeout=75) as resp:
+            with urllib.request.urlopen(req, timeout=55) as resp:
                 texto = resp.read().decode("utf-8").strip()
                 if not texto.startswith("{"):
                     raise ValueError("Resposta não-JSON do Overpass")
@@ -310,25 +320,25 @@ def consultar_overpass_lote(lista_isos, idx_lote, total_lotes):
             elementos = dados.get("elements", [])
             n_rels = sum(1 for e in elementos if e.get("type") == "relation")
             print(
-                f"OpenMapTiles/OSM Lote {idx_lote}/{total_lotes} ({lista_isos[0]}..{lista_isos[-1]}): {n_rels} relações.",
+                f"OSM [{etapa_desc}] Lote {idx_lote}/{total_lotes} ({lista_isos[0]}..{lista_isos[-1]}): {n_rels} relações com geometria.",
                 flush=True,
             )
             return elementos
         except Exception as e:
-            espera = 4 * tentativa
+            espera = 3 * tentativa
             print(
-                f"Retentativa {tentativa}/3 Overpass Lote {idx_lote}/{total_lotes} após {espera}s ({e})",
+                f"Retentativa {tentativa}/3 OSM [{etapa_desc}] Lote {idx_lote}/{total_lotes} após {espera}s ({e})",
                 flush=True,
             )
             time.sleep(espera)
 
-    if len(lista_isos) > 3:
+    if len(lista_isos) > 1:
         meio = len(lista_isos) // 2
         return (
-            consultar_overpass_lote(lista_isos[:meio], idx_lote, total_lotes)
-            + consultar_overpass_lote(lista_isos[meio:], idx_lote, total_lotes)
+            consultar_overpass_lote(lista_isos[:meio], regex_niveis, idx_lote, total_lotes, etapa_desc)
+            + consultar_overpass_lote(lista_isos[meio:], regex_niveis, idx_lote, total_lotes, etapa_desc)
         )
-    print(f"AVISO: Lote {idx_lote} ({lista_isos}) ignorado após retentativas.", flush=True)
+    print(f"AVISO: País {lista_isos} ignorado em [{etapa_desc}] após retentativas.", flush=True)
     return []
 
 
@@ -336,11 +346,11 @@ def coletar_fronteiras_osm_globais(lista_isos_globais):
     relacoes_por_id = {}
     nos_osm = {}
 
-    tamanho_lote = 25
-    lotes = [lista_isos_globais[i : i + tamanho_lote] for i in range(0, len(lista_isos_globais), tamanho_lote)]
-
-    for idx, lote in enumerate(lotes, start=1):
-        elems = consultar_overpass_lote(lote, idx, len(lotes))
+    # Etapa A: Nível 1 (admin_level=4) com geometria real em lotes de 12 países
+    tamanho_lote_n1 = 12
+    lotes_n1 = [lista_isos_globais[i : i + tamanho_lote_n1] for i in range(0, len(lista_isos_globais), tamanho_lote_n1)]
+    for idx, lote in enumerate(lotes_n1, start=1):
+        elems = consultar_overpass_lote(lote, "4", idx, len(lotes_n1), "Nível 1 - geom")
         for el in elems:
             tipo = el.get("type")
             eid = el.get("id")
@@ -348,9 +358,23 @@ def coletar_fronteiras_osm_globais(lista_isos_globais):
                 relacoes_por_id[eid] = el
             elif tipo == "node" and eid and "lat" in el and "lon" in el:
                 nos_osm[eid] = el
-        time.sleep(1.5)
+        time.sleep(1.2)
 
-    print(f"Total único de fronteiras regionais atuais OSM: {len(relacoes_por_id)} relações.", flush=True)
+    # Etapa B: Níveis 2 e 3 (admin_level=5, 6, 7) com geometria real em lotes menores (6 países)
+    tamanho_lote_n23 = 6
+    lotes_n23 = [lista_isos_globais[i : i + tamanho_lote_n23] for i in range(0, len(lista_isos_globais), tamanho_lote_n23)]
+    for idx, lote in enumerate(lotes_n23, start=1):
+        elems = consultar_overpass_lote(lote, "5|6|7", idx, len(lotes_n23), "Níveis 2-3 - geom")
+        for el in elems:
+            tipo = el.get("type")
+            eid = el.get("id")
+            if tipo == "relation" and eid:
+                relacoes_por_id[eid] = el
+            elif tipo == "node" and eid and "lat" in el and "lon" in el:
+                nos_osm[eid] = el
+        time.sleep(1.2)
+
+    print(f"Total único de fronteiras regionais OSM com geometria real: {len(relacoes_por_id)} relações.", flush=True)
     return relacoes_por_id, nos_osm
 
 
@@ -390,7 +414,7 @@ def enriquecer_lote_wikidata_pt(qids):
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "AtlasMundialSeculoXXI/12.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+                "User-Agent": "AtlasMundialSeculoXXI/12.2 (https://github.com/adminjoaoperes/meunavegadoratlas)",
                 "Accept": "application/sparql-results+json",
             },
         )
@@ -464,7 +488,7 @@ def baixar_paises_e_capitais_nacionais_wikidata():
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/12.1 (https://github.com/adminjoaoperes/meunavegadoratlas)",
+            "User-Agent": "AtlasMundialSeculoXXI/12.2 (https://github.com/adminjoaoperes/meunavegadoratlas)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -556,13 +580,26 @@ def deduzir_mapa_niveis_por_pais(rels_por_pais_e_level, contagem_gn_por_pais):
     return mapa_niveis
 
 
+def validar_capital_no_poligono(cap_lat, cap_lng, poly_osm, lat_reg, lng_reg):
+    """
+    Garante que a capital regional esteja fisicamente dentro do polígono real
+    da sua região (ou dentro de margem mínima de 12 km em ilhas/rios limítrofes).
+    """
+    if poly_osm is not None:
+        pt_cap = Point(cap_lng, cap_lat)
+        if poly_osm.buffer(0.08).contains(pt_cap):
+            return cap_lat, cap_lng
+        return lat_reg, lng_reg
+    return cap_lat, cap_lng
+
+
 def gerar_geojson():
     geometrias_costa, metadados_costa, arvore_costa = carregar_mascara_costeira_adm0()
     nomes_paises_pt, capitais_nacionais_wd = baixar_paises_e_capitais_nacionais_wikidata()
 
     print("Baixando base complementar do GeoNames (allCountries)...", flush=True)
     req = urllib.request.Request(
-        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/12.1"}
+        URL_GEONAMES, headers={"User-Agent": "AtlasMundialSeculoXXI/12.2"}
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
         dados_zip = resp.read()
@@ -651,7 +688,7 @@ def gerar_geojson():
                         "pop": int(colunas[14] or 0),
                     })
 
-    print("GeoNames processado. Iniciando coleta no OpenMapTiles/OSM...", flush=True)
+    print("GeoNames processado. Iniciando coleta geométrica (out geom) no OSM...", flush=True)
     isos_soberanos = sorted({
         p[6] for p in paises_gn
         if not ((contagem_admin_gn[p[6]]["PCLS"] + contagem_admin_gn[p[6]]["PCLD"] + contagem_admin_gn[p[6]]["TERR"]) > 0
@@ -754,7 +791,7 @@ def gerar_geojson():
                     break
 
         if not caps_osm and poly_osm is not None:
-            for fc_b in ("PPLC", "PPLA"):
+            for fc_b in ("PPLC", "PPLA", "PPLA2", "PPLA3"):
                 sedes_dentro = [
                     s for s in sedes_gn_por_pais_fcode.get((iso, fc_b), [])
                     if poly_osm.contains(Point(s["lng"], s["lat"]))
@@ -812,7 +849,7 @@ def gerar_geojson():
             "geometry": {"type": "Point", "coordinates": [lng_t, lat_t]},
         })
 
-    # 1 -> 2 -> 3: Cascata Rígida
+    # 1 -> 2 -> 3: Cascata Rígida com Validação Espacial Real por Polígono
     for pais_iso in sorted(vistas_pais):
         c_gn = contagem_admin_gn[pais_iso]
         eh_territorio_especial = (c_gn["PCLS"] + c_gn["PCLD"] + c_gn["TERR"]) > 0 and (c_gn["PCLI"] + c_gn["PCLIX"]) == 0
@@ -869,6 +906,7 @@ def gerar_geojson():
                 poly_osm = reg.get("poly_osm")
                 lat_t, lng_t = garantir_terra_firme_costeira(reg["lat"], reg["lng"], geometrias_costa, metadados_costa, arvore_costa)
 
+                # Trava espacial hierárquica: Nível 2 dentro de Nível 1; Nível 3 dentro de Nível 2
                 if nivel_atlas == 2:
                     pt_atual = Point(lng_t, lat_t)
                     polys_n1 = [p[2] for p in pais_validados_n1 if p[2] is not None]
@@ -879,13 +917,20 @@ def gerar_geojson():
                     if not pertence_a_pai_n1:
                         continue
                 elif nivel_atlas == 3:
-                    pertence_a_pai_n2 = len(pais_validados_n2) > 0
+                    pt_atual = Point(lng_t, lat_t)
+                    polys_n2 = [p[2] for p in pais_validados_n2 if p[2] is not None]
+                    if polys_n2:
+                        pertence_a_pai_n2 = any(p2_poly.buffer(0.02).contains(pt_atual) for p2_poly in polys_n2)
+                    else:
+                        pertence_a_pai_n2 = len(pais_validados_n2) > 0
                     if not pertence_a_pai_n2:
                         continue
 
+                # Valida cada capital dentro do polígono real da própria divisão administrativa
                 caps_validadas = []
                 for cap in reg.get("capitais", []):
                     c_lat, c_lng = garantir_terra_firme_costeira(cap["lat"], cap["lng"], geometrias_costa, metadados_costa, arvore_costa)
+                    c_lat, c_lng = validar_capital_no_poligono(c_lat, c_lng, poly_osm, lat_t, lng_t)
                     caps_validadas.append({
                         "nome": cap["nome"],
                         "lat": c_lat,
@@ -905,7 +950,7 @@ def gerar_geojson():
                 if nivel_atlas == 1:
                     pais_validados_n1.append((lat_rotulo, lng_rotulo, poly_osm, reg.get("iso_3166_2", "")))
                 elif nivel_atlas == 2:
-                    pais_validados_n2.append((lat_rotulo, lng_rotulo, reg.get("iso_3166_2", "")))
+                    pais_validados_n2.append((lat_rotulo, lng_rotulo, poly_osm, reg.get("iso_3166_2", "")))
 
                 features.append({
                     "type": "Feature",
@@ -951,8 +996,8 @@ def gerar_geojson():
         json.dump(geojson, out, ensure_ascii=False, separators=(",", ":"))
 
     print(
-        f"Concluído v12.1: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} | "
-        f"{len(capitais_para_exportar)} capitais regionais preparadas em cascata.",
+        f"Concluído v12.2: {len(features)} rótulos salvos em {ARQUIVO_SAIDA} | "
+        f"{len(capitais_para_exportar)} capitais regionais validadas por polígono em cascata.",
         flush=True,
     )
 
