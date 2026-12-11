@@ -55,6 +55,14 @@ PAISES_ADM2_MUNICIPIO_LOCAL = {
     "CO", "VE", "GT", "HN", "SV", "NI", "CR", "PA", "CU", "DO", "HT",
 }
 
+REGEX_ACIDENTE_GEOGRAFICO = re.compile(
+    r"\b(?:isla|islas|islote|islotes|island|islands|islet|islets|cayo|cayos|cay|cays|"
+    r"roca|rocas|rock|rocks|reef|reefs|arrecife|bank|shoal|atoll|atol|"
+    r"peninsula|península|cape|cabo|punta|point|mount|monte|cerro|volcan|volcán|"
+    r"lake|lago|laguna|bay|bahia|bahía|gulf|golfo|strait|estrecho)\b",
+    flags=re.IGNORECASE,
+)
+
 
 def normalizar(texto):
     if not texto:
@@ -62,10 +70,10 @@ def normalizar(texto):
     s = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode("ascii")
     s = re.sub(r"\s*\([^)]*\)", "", s).strip()
     s = re.sub(
-        r"^(?:Wilaya|Provincia|Província|Province|Estado|Região|Región|Region|Région|Prefecture|"
+        r"^(?:Wilaya|Wilāyat|Provincia|Província|Province|Estado|Região|Región|Region|Région|Prefecture|"
         r"Oblast|Distrito|Département|Departamento|Department|Governorate|County|Condado|"
         r"Arrondissement|Município|Municipio|Voivodeship|Krai|Okrug|Canton|Cantão|"
-        r"Delegation\s+of|Délégation\s+de)\s+(?:de\s+la|de\s+las|de\s+los|de|del|do|da|dos|das|des|du|of|d')?\s*",
+        r"Delegation\s+of|Délégation\s+de|Daïra\s+de|Daira\s+de)\s+(?:de\s+la|de\s+las|de\s+los|de|del|do|da|dos|das|des|du|of|d')?\s*",
         "",
         s,
         flags=re.IGNORECASE,
@@ -73,7 +81,7 @@ def normalizar(texto):
     s = re.sub(
         r"\s+(?:Department|Département|Departamento|Province|Provincia|Província|Region|Região|"
         r"Región|Région|State|Estado|District|Distrito|Prefecture|Governorate|County|Oblast|"
-        r"Municipality|Município|Municipio)$",
+        r"Municipality|Município|Municipio|City|Shi|Pref\.|Area|Autonomous\s+Prefecture)$",
         "",
         s,
         flags=re.IGNORECASE,
@@ -91,7 +99,7 @@ def tokens_significativos(texto):
         "de", "del", "do", "da", "dos", "das", "la", "las", "los", "le", "les", "of", "the",
         "y", "e", "and", "et", "region", "regiao", "province", "provincia", "state", "estado",
         "department", "departamento", "departement", "district", "distrito", "prefecture",
-        "oblast", "wilaya", "governorate", "county", "canton", "municipality", "municipio",
+        "oblast", "wilaya", "governorate", "county", "canton", "municipality", "municipio", "city",
     }
     return {
         re.sub(r"[^a-z0-9]", "", tok).replace("k", "c").replace("y", "i")
@@ -155,7 +163,7 @@ def consultar_wikidata_sparql(query):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/50.0 (https://minjoaoperes.github.io; contact@minjoaoperes.github.io)",
+            "User-Agent": "AtlasMundialSeculoXXI/52.0 (https://minjoaoperes.github.io; contact@minjoaoperes.github.io)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -195,7 +203,7 @@ def carregar_mapa_iso_paises():
     return polys
 
 
-def carregar_wikidata_n0_n1(isos_lista):
+def carregar_wikidata_n0_n1_n2(isos_lista):
     print("Consultando países e capitais nacionais (Nível 0) no Wikidata...", flush=True)
     sparql_n0 = """
     SELECT DISTINCT ?iso ?paisLabel ?capLabel ?coord WHERE {
@@ -235,18 +243,19 @@ def carregar_wikidata_n0_n1(isos_lista):
 
     print(f"Wikidata Nível 0 carregado: {len(capitais_n0)} capitais nacionais.", flush=True)
 
-    print("Consultando divisões de 1º nível e capitais (Nível 1) no Wikidata em lotes...", flush=True)
+    print("Consultando divisões de 1º e 2º níveis (multilíngue) no Wikidata em lotes...", flush=True)
     capitais_n1 = []
     nomes_norm_adm1_wd = defaultdict(set)
+    nomes_norm_adm2_wd = defaultdict(set)
     tokens_adm1_wd = defaultdict(list)
     vistos_n1 = set()
 
-    lote_tam = 30
+    lote_tam = 25
     for i in range(0, len(isos_lista), lote_tam):
         lote = isos_lista[i : i + lote_tam]
         valores_iso = " ".join(f'"{code}"' for code in lote)
         sparql_n1 = f"""
-        SELECT DISTINCT ?iso ?sub ?subLabelPt ?subLabelEn ?subLabelEs ?subLabelFr ?capLabel ?coord ?subCoord ?instancia WHERE {{
+        SELECT DISTINCT ?iso ?sub ?subLbl ?capLabel ?coord ?subCoord ?instancia WHERE {{
           VALUES ?iso {{ {valores_iso} }}
           ?pais wdt:P297 ?iso ;
                 wdt:P150 ?sub .
@@ -257,10 +266,10 @@ def carregar_wikidata_n0_n1(isos_lista):
           }}
           OPTIONAL {{ ?sub wdt:P625 ?subCoord . }}
           OPTIONAL {{ ?sub wdt:P31 ?instancia . }}
-          OPTIONAL {{ ?sub rdfs:label ?subLabelPt . FILTER(LANG(?subLabelPt) IN ("pt", "pt-br")) }}
-          OPTIONAL {{ ?sub rdfs:label ?subLabelEn . FILTER(LANG(?subLabelEn) = "en") }}
-          OPTIONAL {{ ?sub rdfs:label ?subLabelEs . FILTER(LANG(?subLabelEs) = "es") }}
-          OPTIONAL {{ ?sub rdfs:label ?subLabelFr . FILTER(LANG(?subLabelFr) = "fr") }}
+          OPTIONAL {{
+            ?sub rdfs:label ?subLbl .
+            FILTER(LANG(?subLbl) IN ("pt", "pt-br", "en", "es", "fr", "de", "it"))
+          }}
           SERVICE wikibase:label {{ bd:serviceParam wikibase:language "pt,pt-br,en,es,fr,de,it". }}
         }}
         """
@@ -270,10 +279,16 @@ def carregar_wikidata_n0_n1(isos_lista):
 
         bindings = res_n1.get("results", {}).get("bindings", [])
         inst_por_sub = defaultdict(set)
+        labels_por_sub = defaultdict(list)
         for b in bindings:
             su = b.get("sub", {}).get("value", "")
-            if su and "instancia" in b:
+            if not su:
+                continue
+            if "instancia" in b:
                 inst_por_sub[su].add(b["instancia"]["value"].rsplit("/", 1)[-1])
+            lbl_obj = b.get("subLbl", {})
+            if lbl_obj.get("value"):
+                labels_por_sub[su].append((lbl_obj.get("xml:lang", ""), lbl_obj["value"].strip()))
 
         for b in bindings:
             iso = b.get("iso", {}).get("value", "").upper().strip()
@@ -281,13 +296,17 @@ def carregar_wikidata_n0_n1(isos_lista):
             if not iso or not sub_uri:
                 continue
 
-            lbl_pt = b.get("subLabelPt", {}).get("value", "").strip()
-            lbl_en = b.get("subLabelEn", {}).get("value", "").strip()
-            lbl_es = b.get("subLabelEs", {}).get("value", "").strip()
-            lbl_fr = b.get("subLabelFr", {}).get("value", "").strip()
-            regiao_nome = lbl_pt or lbl_en or lbl_es or lbl_fr
+            lbls_sub = labels_por_sub.get(sub_uri, [])
+            regiao_nome = ""
+            for pref_lang in ("pt", "pt-br", "en", "es", "fr", "de", "it"):
+                for lang_tag, txt_lbl in lbls_sub:
+                    if lang_tag == pref_lang and txt_lbl and not re.match(r"^Q\d+$", txt_lbl):
+                        regiao_nome = txt_lbl
+                        break
+                if regiao_nome:
+                    break
 
-            for lbl in (lbl_pt, lbl_en, lbl_es, lbl_fr):
+            for _, lbl in lbls_sub:
                 if lbl and not re.match(r"^Q\d+$", lbl):
                     n_norm = normalizar(lbl)
                     if n_norm:
@@ -323,10 +342,36 @@ def carregar_wikidata_n0_n1(isos_lista):
                 "lat": coords[1],
             })
 
+        # Também coleta nomes multilíngues de subdivisões de 2º nível (P150/P150) no Wikidata para validar admin_level 50..70
+        sparql_n2 = f"""
+        SELECT DISTINCT ?iso ?sub2Lbl WHERE {{
+          VALUES ?iso {{ {valores_iso} }}
+          ?pais wdt:P297 ?iso ;
+                wdt:P150 ?sub1 .
+          ?sub1 wdt:P150 ?sub2 .
+          FILTER NOT EXISTS {{ ?sub2 wdt:P576 ?extinto . }}
+          ?sub2 rdfs:label ?sub2Lbl .
+          FILTER(LANG(?sub2Lbl) IN ("pt", "pt-br", "en", "es", "fr", "de", "it"))
+        }}
+        """
+        res_n2 = consultar_wikidata_sparql(sparql_n2)
+        if res_n2:
+            for b2 in res_n2.get("results", {}).get("bindings", []):
+                iso2 = b2.get("iso", {}).get("value", "").upper().strip()
+                lbl2 = b2.get("sub2Lbl", {}).get("value", "").strip()
+                if iso2 and lbl2 and not re.match(r"^Q\d+$", lbl2):
+                    n2_norm = normalizar(lbl2)
+                    if n2_norm:
+                        nomes_norm_adm2_wd[iso2].add(n2_norm)
+
         time.sleep(0.25)
 
-    print(f"Wikidata Nível 1 carregado: {len(capitais_n1)} capitais de 1ª subdivisão.", flush=True)
-    return capitais_n0, capitais_n1, pais_nome_wd, nomes_norm_adm1_wd, tokens_adm1_wd
+    print(
+        f"Wikidata carregado: {len(capitais_n1)} capitais Nível 1 | "
+        f"{sum(len(v) for v in nomes_norm_adm2_wd.values())} nomes multilíngues Nível 2.",
+        flush=True,
+    )
+    return capitais_n0, capitais_n1, pais_nome_wd, nomes_norm_adm1_wd, nomes_norm_adm2_wd, tokens_adm1_wd
 
 
 def carregar_geonames_completo():
@@ -385,6 +430,7 @@ def carregar_geonames_completo():
         raise RuntimeError("Falha ao baixar cities500.zip do GeoNames.")
 
     sedes_gn = []
+    todas_cidades_gn = []
     with zipfile.ZipFile(io.BytesIO(zip_raw)) as zf:
         txt_nome = next(n for n in zf.namelist() if n.endswith(".txt"))
         with zf.open(txt_nome) as f_txt:
@@ -393,8 +439,6 @@ def carregar_geonames_completo():
                 if len(row) < 15:
                     continue
                 fcode = row[7].strip()
-                if fcode not in ("PPLC", "PPLA", "PPLA2", "PPLA3"):
-                    continue
                 try:
                     lat = round(float(row[4]), 5)
                     lng = round(float(row[5]), 5)
@@ -406,25 +450,38 @@ def carregar_geonames_completo():
                 adm2 = row[11].strip()
                 adm3 = row[12].strip()
                 nome_cidade = row[1].strip()
+                alt_names = row[3].strip()
                 cod1 = f"{iso}.{adm1}"
                 cod2 = f"{iso}.{adm1}.{adm2}"
-                sedes_gn.append({
+
+                todas_cidades_gn.append({
                     "nome": nome_cidade,
+                    "alt_names": alt_names,
                     "fcode": fcode,
                     "iso": iso,
-                    "adm1": adm1,
-                    "adm2": adm2,
-                    "adm3": adm3,
-                    "cod1": cod1,
-                    "cod2": cod2,
-                    "regiao_adm1": nomes_admin1.get(cod1, ""),
-                    "regiao_adm2": nomes_admin2.get(cod2, ""),
                     "lat": lat,
                     "lng": lng,
                     "pop": pop,
                 })
 
-    print(f"GeoNames carregado: {len(sedes_gn)} sedes administrativas (PPLC/PPLA/PPLA2/PPLA3).", flush=True)
+                if fcode in ("PPLC", "PPLA", "PPLA2", "PPLA3"):
+                    sedes_gn.append({
+                        "nome": nome_cidade,
+                        "fcode": fcode,
+                        "iso": iso,
+                        "adm1": adm1,
+                        "adm2": adm2,
+                        "adm3": adm3,
+                        "cod1": cod1,
+                        "cod2": cod2,
+                        "regiao_adm1": nomes_admin1.get(cod1, ""),
+                        "regiao_adm2": nomes_admin2.get(cod2, ""),
+                        "lat": lat,
+                        "lng": lng,
+                        "pop": pop,
+                    })
+
+    print(f"GeoNames carregado: {len(sedes_gn)} sedes administrativas e {len(todas_cidades_gn)} cidades totais.", flush=True)
     if len(sedes_gn) < 1000:
         raise RuntimeError("Quantidade insuficiente de sedes administrativas retornadas pelo GeoNames.")
 
@@ -432,6 +489,7 @@ def carregar_geonames_completo():
         sorted(set(isos_todos)),
         pais_gn_por_iso,
         sedes_gn,
+        todas_cidades_gn,
         nomes_norm_adm1_por_iso,
         nomes_norm_adm2_por_iso,
         tokens_adm1_por_iso,
@@ -439,11 +497,11 @@ def carregar_geonames_completo():
 
 
 def extrair_rotulos_state_label_maptiler(style_url):
-    print("Inspecionando rótulos administrativos de 1º nível (state_label) no MapTiler v4...", flush=True)
+    print("Inspecionando rótulos administrativos (admin_level 40, 50, 60, 61, 70) no MapTiler v4...", flush=True)
     try:
         estilo = baixar_json(style_url, timeout=20)
     except Exception as e:
-        print(f"Aviso: não foi possível acessar o estilo MapTiler ({e}). Mantendo rotulos_intrusos.json atual.", flush=True)
+        print(f"Aviso: não foi possível acessar o estilo MapTiler ({e}).", flush=True)
         return None
 
     parsed = urllib.parse.urlparse(style_url)
@@ -485,8 +543,12 @@ def extrair_rotulos_state_label_maptiler(style_url):
         except Exception:
             return z, x, y, None
 
-    # Inspeciona zooms 4 e 6 globalmente (onde state_label de admin_level 40 aparece)
+    # Zooms 4 e 6 globais + zoom 7 na faixa Norte da África / Oriente Médio (onde wilayas delegadas como Bir El Ater aparecem)
     tiles = [(z, x, y) for z in (4, 6) for x in range(2 ** z) for y in range(2 ** z)]
+    for x7 in range(60, 76):
+        for y7 in range(46, 58):
+            tiles.append((7, x7, y7))
+
     with ThreadPoolExecutor(max_workers=48) as pool:
         for fut in as_completed([pool.submit(baixar_tile, t) for t in tiles]):
             z, x, y, dec = fut.result()
@@ -505,11 +567,20 @@ def extrair_rotulos_state_label_maptiler(style_url):
                     adm_lvl = int(adm_raw) * 10 if int(adm_raw) < 10 else int(adm_raw)
                 except Exception:
                     continue
-                nome_pt = str(props.get("name:pt") or props.get("name_pt") or props.get("name") or "").strip()
-                nome_orig = str(props.get("name") or "").strip()
-                nome_en = str(props.get("name:en") or "").strip()
-                if not nome_pt:
+                if adm_lvl not in (40, 50, 60, 61, 70):
                     continue
+
+                variantes = set()
+                for k_prop, v_prop in props.items():
+                    if k_prop == "name" or k_prop.startswith("name:") or k_prop.startswith("name_"):
+                        val_s = str(v_prop or "").strip()
+                        if val_s:
+                            variantes.add(val_s)
+
+                nome_pt = str(props.get("name:pt") or props.get("name_pt") or props.get("name") or "").strip()
+                if not nome_pt or not variantes:
+                    continue
+
                 px, py = geom["coordinates"][0], geom["coordinates"][1]
                 lng = round(((x + px / extent) / n) * 360.0 - 180.0, 4)
                 lat = round(math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * ((y + 1.0 - py / extent) / n))))), 4)
@@ -521,7 +592,8 @@ def extrair_rotulos_state_label_maptiler(style_url):
                 rotulos.append({
                     "adm_level": adm_lvl,
                     "iso": iso,
-                    "variantes": {v for v in (nome_pt, nome_orig, nome_en) if v},
+                    "nome_pt": nome_pt,
+                    "variantes": variantes,
                     "lat": lat,
                     "lng": lng,
                 })
@@ -533,6 +605,7 @@ def executar():
         isos_todos,
         pais_gn_por_iso,
         sedes_gn,
+        todas_cidades_gn,
         nomes_norm_adm1_gn,
         nomes_norm_adm2_gn,
         tokens_adm1_gn,
@@ -543,8 +616,9 @@ def executar():
         wd_n1,
         pais_nome_wd,
         nomes_norm_adm1_wd,
+        nomes_norm_adm2_wd,
         tokens_adm1_wd,
-    ) = carregar_wikidata_n0_n1(isos_todos)
+    ) = carregar_wikidata_n0_n1_n2(isos_todos)
 
     def nome_pais_oficial(iso):
         return pais_nome_wd.get(iso) or pais_gn_por_iso.get(iso) or iso
@@ -621,6 +695,7 @@ def executar():
         ("AO", "Angola", "Moxico Leste", "Cazombo", -11.8833, 22.9000),
         ("AO", "Angola", "Icolo e Bengo", "Catete", -9.1167, 13.7000),
         ("CG", "República do Congo", "Pointe-Noire", "Pointe-Noire", -4.7761, 11.8635),
+        ("DZ", "Argélia", "Bir El Ater", "Bir El Ater", 34.7449, 8.0602),
     ]
     for iso_s, pais_s, reg_s, cap_s, lat_s, lng_s in suplemento_n1_recentes:
         reg_norm = normalizar(reg_s)
@@ -695,7 +770,110 @@ def executar():
             "geometry": {"type": "Point", "coordinates": [c["lng"], c["lat"]]},
         })
 
-    # 3) Nível 2 — GeoNames PPLA2 (apenas países onde ADM2 é região intermediária real, excluindo municípios locais)
+    # Índice de todas as cidades do GeoNames (incluindo PPL) para vincular sedes de divisões desenhadas em admin_level 40
+    cidades_por_iso_e_norm = {}
+    for c in todas_cidades_gn:
+        iso_c = c["iso"]
+        candidatos_nome = [c["nome"]] + (c["alt_names"].split(",") if c["alt_names"] else [])
+        for cand in candidatos_nome[:15]:
+            n_c = normalizar(cand)
+            if not n_c:
+                continue
+            chave_c = (iso_c, n_c)
+            if chave_c not in cidades_por_iso_e_norm or c["pop"] > cidades_por_iso_e_norm[chave_c]["pop"]:
+                cidades_por_iso_e_norm[chave_c] = c
+
+    # 3) Validação de rótulos por admin_level (40, 50, 60, 61, 70) contra Wikidata + GeoNames (multilíngue)
+    rotulos_v4 = extrair_rotulos_state_label_maptiler(MAPTILER_STYLE_URL)
+    total_intrusos = 0
+    if rotulos_v4 is not None:
+        polys_iso = carregar_mapa_iso_paises()
+        intrusos_por_level = defaultdict(set)
+
+        for rot in rotulos_v4:
+            adm_lvl = rot["adm_level"]
+            if adm_lvl not in (40, 50, 60, 61, 70):
+                continue
+
+            iso = rot["iso"]
+            if not iso:
+                pt = Point(rot["lng"], rot["lat"])
+                for iso_p, poly_p in polys_iso:
+                    if poly_p.contains(pt):
+                        iso = iso_p
+                        break
+            if not iso:
+                continue
+
+            norms_rot = {normalizar(v) for v in rot["variantes"] if normalizar(v)}
+            toks_rot = set()
+            for v in rot["variantes"]:
+                toks_rot |= tokens_significativos(v)
+
+            adm1_set = nomes_norm_adm1_wd.get(iso, set()) | nomes_norm_adm1_gn.get(iso, set())
+            adm1_tokens_list = tokens_adm1_wd.get(iso, []) + tokens_adm1_gn.get(iso, [])
+            adm2_set = nomes_norm_adm2_wd.get(iso, set()) | nomes_norm_adm2_gn.get(iso, set())
+
+            if adm_lvl == 40:
+                bate_adm1 = bool(norms_rot & adm1_set) or any(
+                    len(t_of) >= 1 and t_of.issubset(toks_rot) for t_of in adm1_tokens_list
+                )
+                # Se não bateu no admin1 estrito, verifica se é uma subdivisão administrativa real (admin2 / sede municipal) desenhada como admin_level 40 (ex.: Bir El Ater)
+                if not bate_adm1:
+                    eh_acidente_geo = bool(REGEX_ACIDENTE_GEOGRAFICO.search(" ".join(rot["variantes"])))
+                    cidade_match = None
+                    if not eh_acidente_geo:
+                        for n_r in norms_rot:
+                            if (iso, n_r) in cidades_por_iso_e_norm:
+                                cidade_match = cidades_por_iso_e_norm[(iso, n_r)]
+                                break
+
+                    if cidade_match and (norms_rot & adm2_set or iso in ("DZ", "AO", "CG")):
+                        # Aprova no mapa e vincula a capital de nível 1 caso ainda não exista
+                        ja_tem_n1 = any(
+                            distancia_km(r["lat"], r["lng"], cidade_match["lat"], cidade_match["lng"]) < 15.0
+                            for r in n1_por_iso[iso]
+                        )
+                        if not ja_tem_n1:
+                            n1_por_iso[iso].append({
+                                "regiao_norm": normalizar(rot["nome_pt"]),
+                                "cap_norm": normalizar(cidade_match["nome"]),
+                                "lat": cidade_match["lat"],
+                                "lng": cidade_match["lng"],
+                            })
+                            capitais_features.append({
+                                "type": "Feature",
+                                "properties": {
+                                    "id": f"cap_n1_{len(capitais_features)}",
+                                    "nome": cidade_match["nome"],
+                                    "regiao": rot["nome_pt"],
+                                    "pais": nome_pais_oficial(iso),
+                                    "nivel": 1,
+                                    "capital": 2,
+                                    "fonte": "maptiler_adm40_sync",
+                                },
+                                "geometry": {"type": "Point", "coordinates": [cidade_match["lng"], cidade_match["lat"]]},
+                            })
+                    else:
+                        # Não encontrado no banco administrativo de 1º nível -> oculta no admin_level 40
+                        if len(adm1_set) >= 3:
+                            for v in rot["variantes"]:
+                                intrusos_por_level["40"].add(v)
+            else:
+                # admin_level 50, 60, 61, 70: verifica contra o catálogo multilíngue do Wikidata + GeoNames (admin1 + admin2)
+                banco_admin_sub = adm1_set | adm2_set
+                if len(banco_admin_sub) < 5:
+                    continue
+                if not (norms_rot & banco_admin_sub):
+                    for v in rot["variantes"]:
+                        intrusos_por_level[str(adm_lvl)].add(v)
+
+        saida_intrusos = {lvl: sorted(nomes) for lvl, nomes in intrusos_por_level.items() if nomes}
+        with open(ARQUIVO_INTRUSOS_SAIDA, "w", encoding="utf-8") as f_int:
+            json.dump(saida_intrusos, f_int, ensure_ascii=False, indent=2)
+        total_intrusos = sum(len(v) for v in saida_intrusos.values())
+
+    # 4) Nível 2 — GeoNames PPLA2 (apenas países onde ADM2 é região intermediária real)
     melhor_ppla2_por_cod2 = {}
     for c in sedes_gn:
         if c["fcode"] != "PPLA2" or not c["iso"] or not c["adm1"]:
@@ -725,7 +903,7 @@ def executar():
             "geometry": {"type": "Point", "coordinates": [c["lng"], c["lat"]]},
         })
 
-    # 4) Nível 3 — GeoNames PPLA3 (excluindo países onde ADM3 já é distrito/bairro municipal local)
+    # 5) Nível 3 — GeoNames PPLA3 (apenas países com 3º nível regional real)
     melhor_ppla3_por_cod3 = {}
     for c in sedes_gn:
         if c["fcode"] != "PPLA3" or not c["iso"] or not c["adm1"]:
@@ -753,60 +931,13 @@ def executar():
             "geometry": {"type": "Point", "coordinates": [c["lng"], c["lat"]]},
         })
 
-    # 5) Filtro estrito de intrusos no admin_level 40 (state_label)
-    rotulos_v4 = extrair_rotulos_state_label_maptiler(MAPTILER_STYLE_URL)
-    total_intrusos = 0
-    if rotulos_v4 is not None:
-        polys_iso = carregar_mapa_iso_paises()
-        intrusos_por_level = defaultdict(set)
-
-        for rot in rotulos_v4:
-            if rot["adm_level"] != 40:
-                continue
-
-            iso = rot["iso"]
-            if not iso:
-                pt = Point(rot["lng"], rot["lat"])
-                for iso_p, poly_p in polys_iso:
-                    if poly_p.contains(pt):
-                        iso = iso_p
-                        break
-            if not iso:
-                continue
-
-            adm1_set = nomes_norm_adm1_wd.get(iso, set()) | nomes_norm_adm1_gn.get(iso, set())
-            adm1_tokens_list = tokens_adm1_wd.get(iso, []) + tokens_adm1_gn.get(iso, [])
-            if len(adm1_set) < 3:
-                continue
-
-            norms_rot = {normalizar(v) for v in rot["variantes"] if normalizar(v)}
-            toks_rot = set()
-            for v in rot["variantes"]:
-                toks_rot |= tokens_significativos(v)
-
-            bate_oficial = bool(norms_rot & adm1_set) or any(
-                len(t_of) >= 1 and t_of.issubset(toks_rot) for t_of in adm1_tokens_list
-            )
-            if not bate_oficial:
-                for v in rot["variantes"]:
-                    intrusos_por_level["40"].add(v)
-
-        saida_intrusos = {lvl: sorted(nomes) for lvl, nomes in intrusos_por_level.items() if nomes}
-        with open(ARQUIVO_INTRUSOS_SAIDA, "w", encoding="utf-8") as f_int:
-            json.dump(saida_intrusos, f_int, ensure_ascii=False, indent=2)
-        total_intrusos = sum(len(v) for v in saida_intrusos.values())
-    elif os.path.exists(ARQUIVO_INTRUSOS_SAIDA):
-        with open(ARQUIVO_INTRUSOS_SAIDA, "r", encoding="utf-8") as f_int:
-            dados_antigos = json.load(f_int)
-            total_intrusos = sum(len(v) for v in dados_antigos.values() if isinstance(v, list))
-
     with open(ARQUIVO_CAPITAIS_SAIDA, "w", encoding="utf-8") as f_cap:
         json.dump({"type": "FeatureCollection", "features": capitais_features}, f_cap, ensure_ascii=False, separators=(",", ":"))
 
     resumo = {n: sum(1 for f in capitais_features if f["properties"]["nivel"] == n) for n in (0, 1, 2, 3)}
     print(
         f"Concluído: {len(capitais_features)} capitais salvas em {ARQUIVO_CAPITAIS_SAIDA} {resumo} | "
-        f"{total_intrusos} rótulos intrusos de admin_level 40 em {ARQUIVO_INTRUSOS_SAIDA}.",
+        f"{total_intrusos} rótulos intrusos (níveis 40..70) salvos em {ARQUIVO_INTRUSOS_SAIDA}.",
         flush=True,
     )
 
