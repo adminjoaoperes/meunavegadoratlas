@@ -99,7 +99,7 @@ def baixar_bytes(url, timeout=60):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "Mozilla/5.0 (compatible; AtlasMundialSeculoXXI/47.0; +https://minjoaoperes.github.io)",
+            "User-Agent": "Mozilla/5.0 (compatible; AtlasMundialSeculoXXI/48.0; +https://minjoaoperes.github.io)",
             "Accept": "*/*",
         },
     )
@@ -121,7 +121,7 @@ def consultar_wikidata_sparql(query):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/47.0 (https://minjoaoperes.github.io; contact@minjoaoperes.github.io)",
+            "User-Agent": "AtlasMundialSeculoXXI/48.0 (https://minjoaoperes.github.io; contact@minjoaoperes.github.io)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -212,7 +212,7 @@ def carregar_wikidata_n0_n1(isos_lista):
         lote = isos_lista[i : i + lote_tam]
         valores_iso = " ".join(f'"{code}"' for code in lote)
         sparql_n1 = f"""
-        SELECT DISTINCT ?iso ?sub ?subLabelPt ?subLabelEn ?subLabelEs ?subLabelFr ?capLabel ?coord ?instancia WHERE {{
+        SELECT DISTINCT ?iso ?sub ?subLabelPt ?subLabelEn ?subLabelEs ?subLabelFr ?capLabel ?coord ?subCoord ?instancia WHERE {{
           VALUES ?iso {{ {valores_iso} }}
           ?pais wdt:P297 ?iso ;
                 wdt:P150 ?sub .
@@ -221,6 +221,7 @@ def carregar_wikidata_n0_n1(isos_lista):
             ?sub (wdt:P36|wdt:P159) ?cap .
             ?cap wdt:P625 ?coord .
           }}
+          OPTIONAL {{ ?sub wdt:P625 ?subCoord . }}
           OPTIONAL {{ ?sub wdt:P31 ?instancia . }}
           OPTIONAL {{ ?sub rdfs:label ?subLabelPt . FILTER(LANG(?subLabelPt) IN ("pt", "pt-br")) }}
           OPTIONAL {{ ?sub rdfs:label ?subLabelEn . FILTER(LANG(?subLabelEn) = "en") }}
@@ -234,6 +235,12 @@ def carregar_wikidata_n0_n1(isos_lista):
             continue
 
         bindings = res_n1.get("results", {}).get("bindings", [])
+        inst_por_sub = defaultdict(set)
+        for b in bindings:
+            su = b.get("sub", {}).get("value", "")
+            if su and "instancia" in b:
+                inst_por_sub[su].add(b["instancia"]["value"].rsplit("/", 1)[-1])
+
         for b in bindings:
             iso = b.get("iso", {}).get("value", "").upper().strip()
             sub_uri = b.get("sub", {}).get("value", "")
@@ -257,6 +264,15 @@ def carregar_wikidata_n0_n1(isos_lista):
 
             cap_lbl = b.get("capLabel", {}).get("value", "").strip()
             coords = parse_wkt_point(b.get("coord", {}).get("value", ""))
+
+            # Fallback para cidades-departamento/comunas onde o próprio item ?sub é a sede
+            if (not cap_lbl or not coords) and regiao_nome and not re.match(r"^Q\d+$", regiao_nome):
+                sub_coords = parse_wkt_point(b.get("subCoord", {}).get("value", ""))
+                insts = inst_por_sub.get(sub_uri, set())
+                if sub_coords and (insts & QIDS_MUNICIPIO):
+                    cap_lbl = regiao_nome
+                    coords = sub_coords
+
             if not cap_lbl or not coords or re.match(r"^Q\d+$", cap_lbl):
                 continue
 
@@ -558,6 +574,40 @@ def executar():
             },
             "geometry": {"type": "Point", "coordinates": [item["lng"], item["lat"]]},
         })
+
+    # Complemento oficial para subdivisões recém-criadas ou comunas-departamento sem P36/P625 no Wikidata
+    suplemento_n1_recentes = [
+        ("AO", "Angola", "Moxico Leste", "Cazombo", -11.8833, 22.9000),
+        ("AO", "Angola", "Icolo e Bengo", "Catete", -9.1167, 13.7000),
+        ("CG", "República do Congo", "Pointe-Noire", "Pointe-Noire", -4.7761, 11.8635),
+    ]
+    for iso_s, pais_s, reg_s, cap_s, lat_s, lng_s in suplemento_n1_recentes:
+        reg_norm = normalizar(reg_s)
+        cap_norm = normalizar(cap_s)
+        ja_existe = any(
+            r["regiao_norm"] == reg_norm or r["cap_norm"] == cap_norm
+            for r in n1_por_iso[iso_s]
+        )
+        if not ja_existe:
+            n1_por_iso[iso_s].append({
+                "regiao_norm": reg_norm,
+                "cap_norm": cap_norm,
+                "lat": lat_s,
+                "lng": lng_s,
+            })
+            capitais_features.append({
+                "type": "Feature",
+                "properties": {
+                    "id": f"cap_n1_{len(capitais_features)}",
+                    "nome": cap_s,
+                    "regiao": reg_s,
+                    "pais": pais_s,
+                    "nivel": 1,
+                    "capital": 2,
+                    "fonte": "oficial_recente",
+                },
+                "geometry": {"type": "Point", "coordinates": [lng_s, lat_s]},
+            })
 
     melhor_ppla_por_cod1 = {}
     for c in sedes_gn:
