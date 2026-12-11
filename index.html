@@ -2515,7 +2515,7 @@ window.inicializarCamadaCapitaisOficiais = function() {
     map.getCanvas().style.cursor = '';
   });
 
-  if (!window._alinhadorCapitaisAtivo) {
+if (!window._alinhadorCapitaisAtivo) {
     window._alinhadorCapitaisAtivo = true;
 
     const normCidade = (s) =>
@@ -2526,42 +2526,61 @@ window.inicializarCamadaCapitaisOficiais = function() {
         .toLowerCase()
         .replace(/[^a-z0-9]/g, '');
 
-    const alinharCapitaisComRotulosMapTiler = () => {
-      const srcCapitais = map.getSource('capitais-oficiais-src');
-      if (!srcCapitais || typeof srcCapitais.serialize !== 'function') return;
+    const garantirDadosCapitais = async () => {
+      if (window._dadosCapitaisOficiais && Array.isArray(window._dadosCapitaisOficiais.features)) {
+        return window._dadosCapitaisOficiais;
+      }
+      if (window._carregandoCapitaisPromise) {
+        return window._carregandoCapitaisPromise;
+      }
+      window._carregandoCapitaisPromise = fetch('./capitais.geojson?v=' + Date.now())
+        .then((r) => r.json())
+        .then((dados) => {
+          window._dadosCapitaisOficiais = dados;
+          return dados;
+        })
+        .catch(() => null);
+      return window._carregandoCapitaisPromise;
+    };
 
-      const serializado = srcCapitais.serialize();
-      const geojson = serializado && serializado.data;
+    const alinharCapitaisComRotulosMapTiler = async () => {
+      const srcCapitais = map.getSource('capitais-oficiais-src');
+      if (!srcCapitais) return;
+
+      const geojson = await garantirDadosCapitais();
       if (!geojson || !Array.isArray(geojson.features) || !geojson.features.length) return;
 
-      const style = map.getStyle();
-      if (!style || !style.layers) return;
+      const camadasCidade = ['Nome de cidades grandes', 'Nome de cidades pequenas', 'Nome de vilas']
+        .filter((id) => map.getLayer(id));
 
-      const camadasCidade = style.layers.filter(
-        (l) => l.type === 'symbol' && (l['source-layer'] === 'place_label' || l['source-layer'] === 'place')
-      );
-      if (!camadasCidade.length) return;
-
-      const fontesVistas = new Set();
       const pontosMapa = [];
 
-      for (const camada of camadasCidade) {
-        const chaveSrc = `${camada.source}::${camada['source-layer']}`;
-        if (fontesVistas.has(chaveSrc)) continue;
-        fontesVistas.add(chaveSrc);
-
-        const feats = map.querySourceFeatures(camada.source, { sourceLayer: camada['source-layer'] }) || [];
-        for (const f of feats) {
+      // 1) Tenta primeiro as features já renderizadas na tela nas camadas exatas de cidade
+      if (camadasCidade.length) {
+        const renderizadas = map.queryRenderedFeatures({ layers: camadasCidade }) || [];
+        for (const f of renderizadas) {
           if (!f.geometry || f.geometry.type !== 'Point') continue;
           const p = f.properties || {};
-          const cls = String(p.class || '');
-          if (cls && !['city', 'town', 'village', 'capital', 'state_capital', 'region_capital', 'settlement'].includes(cls)) {
-            continue;
-          }
           const nomes = [p.name, p['name:pt'], p['name:en'], p['name:es'], p['name:fr'], p.name_en, p.name_int]
             .filter(Boolean)
             .map(normCidade);
-          if (!nomes.length) continue;
+          if (nomes.length) {
+            pontosMapa.push({ nomes, coords: f.geometry.coordinates });
+          }
+        }
+      }
+
+      // 2) Complementa com todas as features carregadas nos tiles da fonte openmaptiles/place
+      const featsSource = map.querySourceFeatures('openmaptiles', { sourceLayer: 'place' }) || [];
+      for (const f of featsSource) {
+        if (!f.geometry || f.geometry.type !== 'Point') continue;
+        const p = f.properties || {};
+        const cls = String(p.class || '');
+        if (cls && !['city', 'town', 'village', 'hamlet', 'suburb', 'neighbourhood'].includes(cls)) continue;
+        const nomes = [p.name, p['name:pt'], p['name:en'], p['name:es'], p['name:fr'], p.name_en, p.name_int]
+          .filter(Boolean)
+          .map(normCidade);
+        if (nomes.length) {
           pontosMapa.push({ nomes, coords: f.geometry.coordinates });
         }
       }
@@ -2581,8 +2600,8 @@ window.inicializarCamadaCapitaisOficiais = function() {
         for (const pm of pontosMapa) {
           if (!pm.nomes.includes(nomeCap)) continue;
           const [lng2, lat2] = pm.coords;
-          const d = Math.hypot(lng2 - lng1, lat2 - lat1); // ~0.12 graus ≈ 13 km
-          if (d < 0.12 && d < menorDist) {
+          const d = Math.hypot(lng2 - lng1, lat2 - lat1); // ~0.15 graus ≈ 16 km
+          if (d < 0.15 && d < menorDist) {
             menorDist = d;
             melhor = pm.coords;
           }
