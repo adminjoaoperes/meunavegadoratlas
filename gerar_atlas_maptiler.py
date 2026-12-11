@@ -441,7 +441,37 @@ def executar():
                 "lat": c["lat"],
             })
 
-    # 2) Nível 1 (Bolinha Vermelha) — Wikidata + divisões recentes oficiais + GeoNames PPLA
+# 2) Nível 1 (Bolinha Vermelha) — Suplemento oficial recente + Wikidata + GeoNames PPLA
+    suplemento_n1_recentes = [
+        ("BJ", "Benim", "Atlântico", "Allada", 6.6655, 2.1514),
+        ("AO", "Angola", "Cuando", "Mavinga", -15.8333, 20.3500),
+        ("AO", "Angola", "Cubango", "Menongue", -14.6585, 17.6910),
+        ("AO", "Angola", "Moxico Leste", "Cazombo", -11.8833, 22.9000),
+        ("AO", "Angola", "Icolo e Bengo", "Catete", -9.1167, 13.7000),
+        ("CG", "República do Congo", "Pointe-Noire", "Pointe-Noire", -4.7761, 11.8635),
+        ("DZ", "Argélia", "Bir El Ater", "Bir El Ater", 34.7449, 8.0602),
+    ]
+    for iso_s, pais_s, reg_s, cap_s, lat_s, lng_s in suplemento_n1_recentes:
+        reg_norm = normalizar(reg_s)
+        cap_norm = normalizar(cap_s)
+        n1_por_iso[iso_s].append({
+            "regiao_norm": reg_norm,
+            "cap_norm": cap_norm,
+            "lat": lat_s,
+            "lng": lng_s,
+        })
+        candidatos_brutos.append({
+            "iso": iso_s,
+            "nome": cap_s,
+            "regiao": reg_s,
+            "pais": pais_s,
+            "nivel": 1,
+            "capital": 2,
+            "fonte": "oficial_recente",
+            "lng": lng_s,
+            "lat": lat_s,
+        })
+
     vistos_n1_wd = set()
     for item in wd_n1:
         iso = item["iso"]
@@ -450,7 +480,6 @@ def executar():
         chave = (iso, reg_norm, cap_norm)
         if chave in vistos_n1_wd:
             continue
-        # Evita duplicar a mesma subdivisão caso venha em dois idiomas distintos
         if any(r["regiao_norm"] == reg_norm for r in n1_por_iso[iso]):
             continue
         vistos_n1_wd.add(chave)
@@ -471,42 +500,6 @@ def executar():
             "lng": item["lng"],
             "lat": item["lat"],
         })
-
-    # Suplemento de capitais oficiais recentes onde Wikidata/GeoNames ainda divergem ou estão em transição
-    suplemento_n1_recentes = [
-        ("BJ", "Benim", "Atlântico", "Allada", 6.6655, 2.1514),
-        ("AO", "Angola", "Cuando", "Mavinga", -15.8333, 20.3500),
-        ("AO", "Angola", "Cubango", "Menongue", -14.6585, 17.6910),
-        ("AO", "Angola", "Moxico Leste", "Cazombo", -11.8833, 22.9000),
-        ("AO", "Angola", "Icolo e Bengo", "Catete", -9.1167, 13.7000),
-        ("CG", "República do Congo", "Pointe-Noire", "Pointe-Noire", -4.7761, 11.8635),
-        ("DZ", "Argélia", "Bir El Ater", "Bir El Ater", 34.7449, 8.0602),
-    ]
-    for iso_s, pais_s, reg_s, cap_s, lat_s, lng_s in suplemento_n1_recentes:
-        reg_norm = normalizar(reg_s)
-        cap_norm = normalizar(cap_s)
-        ja_existe = any(
-            r["regiao_norm"] == reg_norm or r["cap_norm"] == cap_norm
-            for r in n1_por_iso[iso_s]
-        )
-        if not ja_existe:
-            n1_por_iso[iso_s].append({
-                "regiao_norm": reg_norm,
-                "cap_norm": cap_norm,
-                "lat": lat_s,
-                "lng": lng_s,
-            })
-            candidatos_brutos.append({
-                "iso": iso_s,
-                "nome": cap_s,
-                "regiao": reg_s,
-                "pais": pais_s,
-                "nivel": 1,
-                "capital": 2,
-                "fonte": "oficial_recente",
-                "lng": lng_s,
-                "lat": lat_s,
-            })
 
     melhor_ppla_por_cod1 = {}
     for c in sedes_gn:
