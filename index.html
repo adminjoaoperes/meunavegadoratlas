@@ -2533,11 +2533,21 @@ if (!window._alinhadorCapitaisAtivo) {
       if (window._carregandoCapitaisPromise) {
         return window._carregandoCapitaisPromise;
       }
-      window._carregandoCapitaisPromise = fetch('./capitais.geojson?v=' + Date.now())
-        .then((r) => r.json())
-        .then((dados) => {
-          window._dadosCapitaisOficiais = dados;
-          return dados;
+      window._carregandoCapitaisPromise = Promise.all([
+        fetch('./capitais.geojson?v=' + Date.now()).then((r) => r.json()),
+        fetch('./capitais_manuais.json?v=' + Date.now()).then((r) => r.ok ? r.json() : null).catch(() => null)
+      ])
+        .then(([oficiais, manuais]) => {
+          const listaOficiais = Array.isArray(oficiais && oficiais.features) ? oficiais.features : [];
+          const listaManuais = Array.isArray(manuais && manuais.features) ? manuais.features : [];
+          const combinado = {
+            type: 'FeatureCollection',
+            features: [...listaOficiais, ...listaManuais]
+          };
+          window._dadosCapitaisOficiais = combinado;
+          const src = map.getSource('capitais-oficiais-src');
+          if (src) src.setData(combinado);
+          return combinado;
         })
         .catch(() => null);
       return window._carregandoCapitaisPromise;
