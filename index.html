@@ -2680,62 +2680,37 @@ window.alternarVisibilidadeRotulosOficiais = function(visivel) {
       map.setProjection({ type: 'globe' });
 
       window.inicializarCamadaCapitaisOficiais();
-
-// 1) Bloqueia rótulos de ilhas/rochedos (class = island) na camada place_label para não poluírem o mapa político
-      map.getStyle().layers.forEach(layer => {
-        if (layer.type === 'symbol' && layer['source-layer'] === 'place_label') {
-          const filtroAtual = map.getFilter(layer.id);
-          const semIlhas = ['!', ['in', ['coalesce', ['get', 'class'], ''], ['literal', ['island', 'islet', 'archipelago']]]];
-          map.setFilter(layer.id, filtroAtual ? ['all', filtroAtual, semIlhas] : semIlhas);
-        }
-      });
-
-      // 2) Aplica a lista de rótulos intrusos (rotulos_intrusos.json) em state_label e place_label
+      
+      // Filtra APENAS rótulos administrativos intrusos dentro da camada state_label (nunca toca em rios, lagos, ilhas ou cidades)
       fetch('./rotulos_intrusos.json?v=' + Date.now())
         .then(r => r.ok ? r.json() : null)
         .then(intrusosPorLevel => {
           if (!intrusosPorLevel || typeof intrusosPorLevel !== 'object') return;
 
-          const todosIntrusos = [];
           const condicoesSubdivisoes = [];
-
           Object.entries(intrusosPorLevel).forEach(([lvlStr, lista]) => {
             const lvlNum = Number(lvlStr);
-            if (!Array.isArray(lista) || !lista.length) return;
-            lista.forEach(n => todosIntrusos.push(n));
-
-            if (lvlNum && lvlNum !== 20) {
-              condicoesSubdivisoes.push([
-                'any',
-                ['!=', ['to-number', ['coalesce', ['get', 'admin_level'], 0]], lvlNum],
-                [
-                  'all',
-                  ['!', ['in', ['coalesce', ['get', 'name:pt'], ''], ['literal', lista]]],
-                  ['!', ['in', ['coalesce', ['get', 'name_pt'], ''], ['literal', lista]]],
-                  ['!', ['in', ['coalesce', ['get', 'name'], ''], ['literal', lista]]],
-                  ['!', ['in', ['coalesce', ['get', 'name:en'], ''], ['literal', lista]]]
-                ]
-              ]);
-            }
+            if (!lvlNum || lvlNum === 20 || !Array.isArray(lista) || !lista.length) return;
+            condicoesSubdivisoes.push([
+              'any',
+              ['!=', ['to-number', ['coalesce', ['get', 'admin_level'], 0]], lvlNum],
+              [
+                'all',
+                ['!', ['in', ['coalesce', ['get', 'name:pt'], ''], ['literal', lista]]],
+                ['!', ['in', ['coalesce', ['get', 'name_pt'], ''], ['literal', lista]]],
+                ['!', ['in', ['coalesce', ['get', 'name'], ''], ['literal', lista]]],
+                ['!', ['in', ['coalesce', ['get', 'name:en'], ''], ['literal', lista]]]
+              ]
+            ]);
           });
 
-          const bloquearPorNome = todosIntrusos.length ? [
-            'all',
-            ['!', ['in', ['coalesce', ['get', 'name:pt'], ''], ['literal', todosIntrusos]]],
-            ['!', ['in', ['coalesce', ['get', 'name_pt'], ''], ['literal', todosIntrusos]]],
-            ['!', ['in', ['coalesce', ['get', 'name'], ''], ['literal', todosIntrusos]]],
-            ['!', ['in', ['coalesce', ['get', 'name:en'], ''], ['literal', todosIntrusos]]]
-          ] : null;
+          if (!condicoesSubdivisoes.length) return;
+          const bloquearSubs = ['all', ...condicoesSubdivisoes];
 
           map.getStyle().layers.forEach(layer => {
-            if (layer.type !== 'symbol') return;
-            if (layer['source-layer'] === 'state_label' && condicoesSubdivisoes.length) {
-              const bloquearSubs = ['all', ...condicoesSubdivisoes];
+            if (layer.type === 'symbol' && layer['source-layer'] === 'state_label') {
               const filtroAtual = map.getFilter(layer.id);
               map.setFilter(layer.id, filtroAtual ? ['all', filtroAtual, bloquearSubs] : bloquearSubs);
-            } else if (layer['source-layer'] === 'place_label' && bloquearPorNome) {
-              const filtroAtual = map.getFilter(layer.id);
-              map.setFilter(layer.id, filtroAtual ? ['all', filtroAtual, bloquearPorNome] : bloquearPorNome);
             }
           });
         })
