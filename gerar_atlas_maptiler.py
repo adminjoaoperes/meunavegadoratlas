@@ -545,7 +545,7 @@ def executar():
             "lat": c["lat"],
         })
 
-    # 3) Nível 2 (Bolinha Laranja) — PPLA2 + sede principal de ADM2 quando supramunicipal (inclui Argentina)
+    # 3) Nível 2 (Bolinha Laranja) — PPLA2 + sede principal de ADM2 quando supramunicipal
     melhor_ppla2_por_cod2 = {}
     for cod2, lista_c in cidades_por_cod2.items():
         iso = cod2.split(".", 1)[0]
@@ -553,11 +553,39 @@ def executar():
             continue
         for c in lista_c:
             reg2_nome = c["regiao_adm2"] or c["nome"]
-            eh_ppla2 = 1 if c["fcode"] == "PPLA2" else 0
+            eh_sede = 1 if c["fcode"] in ("PPLA2", "PPLA") else 0
             mesmo_nome = 1 if normalizar(c["nome"]) == normalizar(reg2_nome) else 0
-            score = (eh_ppla2, mesmo_nome, c["pop"])
+            score = (mesmo_nome, eh_sede, c["pop"])
             if cod2 not in melhor_ppla2_por_cod2 or score > melhor_ppla2_por_cod2[cod2][0]:
                 melhor_ppla2_por_cod2[cod2] = (score, c)
+
+    # Garante sedes comunais/departamentais onde a cidade homônima foi rebaixada de Nível 1 (ex.: Ouidah no Benim)
+    suplemento_n2_sedes = [
+        ("BJ", "Benim", "Ouidah", "Ouidah", 6.3631, 2.0851),
+    ]
+    for iso_2, pais_2, reg_2, cap_2, lat_2, lng_2 in suplemento_n2_sedes:
+        # Remove eventual sede secundária errada dentro da mesma comuna (ex.: Pahou a ~14 km de Ouidah)
+        chaves_remover = [
+            k for k, (_, item_c) in melhor_ppla2_por_cod2.items()
+            if item_c["iso"] == iso_2 and (
+                normalizar(item_c["regiao_adm2"]) == normalizar(reg_2)
+                or distancia_km(item_c["lat"], item_c["lng"], lat_2, lng_2) < 20.0
+            )
+        ]
+        for k in chaves_remover:
+            del melhor_ppla2_por_cod2[k]
+
+        candidatos_brutos.append({
+            "iso": iso_2,
+            "nome": cap_2,
+            "regiao": reg_2,
+            "pais": pais_2,
+            "nivel": 2,
+            "capital": 3,
+            "fonte": "oficial_n2",
+            "lng": lng_2,
+            "lat": lat_2,
+        })
 
     for cod2, (_, c) in sorted(melhor_ppla2_por_cod2.items()):
         iso = c["iso"]
