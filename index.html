@@ -2656,13 +2656,24 @@ window.inicializarCamadaRotulosOficiais = async function() {
       const listaManuais = await respManuais.json();
       if (Array.isArray(listaManuais)) {
         const resolverFonte = (font, style) => {
-          const f = String(font || 'Eczar').trim();
-          const s = String(style || 'Semi Bold').trim();
-          const sCompacto = s.replace(/\s+/g, ''); // "SemiBold"
-          if (f.toLowerCase() === 'eczar') {
-            return [`Eczar ${sCompacto}`, `Eczar ${s}`, `Noto Sans ${sCompacto}`];
+          const f = String(font || 'Eczar').toLowerCase().trim();
+          const s = String(style || 'Semi Bold').toLowerCase().trim();
+          const ehNegrito = s.includes('bold');
+          const ehMedio = s.includes('medium');
+
+          if (f === 'eczar') {
+            if (ehNegrito) return ['Eczar Bold', 'Noto Sans Bold'];
+            if (ehMedio) return ['Eczar Medium', 'Noto Sans Medium'];
+            return ['Eczar Regular', 'Noto Sans Regular'];
           }
-          return [`${f} ${sCompacto}`, `${f} ${s}`, `Noto Sans ${sCompacto}`];
+          if (f === 'open sans') {
+            if (ehNegrito) return ['Open Sans Bold', 'Noto Sans Bold'];
+            if (ehMedio) return ['Open Sans Semibold', 'Noto Sans Medium'];
+            return ['Open Sans Regular', 'Noto Sans Regular'];
+          }
+          if (ehNegrito) return ['Noto Sans Bold', 'Open Sans Bold'];
+          if (ehMedio) return ['Noto Sans Medium', 'Open Sans Semibold'];
+          return ['Noto Sans Regular', 'Open Sans Regular'];
         };
 
         const featuresManuais = listaManuais
@@ -2709,11 +2720,6 @@ window.inicializarCamadaRotulosOficiais = async function() {
             id: 'rotulos-manuais-layer',
             type: 'symbol',
             source: 'rotulos-manuais-src',
-            filter: [
-              'all',
-              ['>=', ['zoom'], ['get', 'minzoom']],
-              ['<=', ['zoom'], ['get', 'maxzoom']]
-            ],
             layout: {
               'text-field': ['get', 'texto'],
               'text-font': ['get', 'font_stack'],
@@ -2725,7 +2731,15 @@ window.inicializarCamadaRotulosOficiais = async function() {
             },
             paint: {
               'text-color': ['get', 'color'],
-              'text-opacity': ['get', 'opacity'],
+              'text-opacity': [
+                'case',
+                ['any',
+                  ['<', ['zoom'], ['get', 'minzoom']],
+                  ['>', ['zoom'], ['get', 'maxzoom']]
+                ],
+                0,
+                ['get', 'opacity']
+              ],
               'text-halo-color': 'rgba(255, 255, 255, 0.92)',
               'text-halo-width': 1.6,
               'text-halo-blur': 0.4
