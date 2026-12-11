@@ -2684,22 +2684,44 @@ window.alternarVisibilidadeRotulosOficiais = function(visivel) {
       fetch('./rotulos_intrusos.json?v=' + Date.now())
         .then(r => r.ok ? r.json() : null)
         .then(intrusosPorLevel => {
-          if (!intrusosPorLevel) return;
-          const todosIntrusos = [...new Set(Object.values(intrusosPorLevel).flat().filter(Boolean))];
-          if (!todosIntrusos.length) return;
+          if (!intrusosPorLevel || typeof intrusosPorLevel !== 'object') return;
 
-          const camadasAlvo = new Set(['state_label', 'country_label', 'place_label', 'place']);
-          map.getStyle().layers.forEach(layer => {
-            if (layer.type === 'symbol' && camadasAlvo.has(layer['source-layer'])) {
-              const filtroAtual = map.getFilter(layer.id);
-              const bloquearIntrusos = [
+          const intrusosPais = Array.isArray(intrusosPorLevel['20']) ? intrusosPorLevel['20'] : [];
+          const condicoesPorNivel = [];
+
+          Object.entries(intrusosPorLevel).forEach(([lvlStr, lista]) => {
+            const lvlNum = Number(lvlStr);
+            if (!lvlNum || lvlNum === 20 || !Array.isArray(lista) || !lista.length) return;
+            condicoesPorNivel.push([
+              'any',
+              ['!=', ['to-number', ['coalesce', ['get', 'admin_level'], 0]], lvlNum],
+              [
                 'all',
-                ['!', ['in', ['coalesce', ['get', 'name:pt'], ''], ['literal', todosIntrusos]]],
-                ['!', ['in', ['coalesce', ['get', 'name_pt'], ''], ['literal', todosIntrusos]]],
-                ['!', ['in', ['coalesce', ['get', 'name'], ''], ['literal', todosIntrusos]]],
-                ['!', ['in', ['coalesce', ['get', 'name:en'], ''], ['literal', todosIntrusos]]]
-              ];
-              map.setFilter(layer.id, filtroAtual ? ['all', filtroAtual, bloquearIntrusos] : bloquearIntrusos);
+                ['!', ['in', ['coalesce', ['get', 'name:pt'], ''], ['literal', lista]]],
+                ['!', ['in', ['coalesce', ['get', 'name_pt'], ''], ['literal', lista]]],
+                ['!', ['in', ['coalesce', ['get', 'name'], ''], ['literal', lista]]],
+                ['!', ['in', ['coalesce', ['get', 'name:en'], ''], ['literal', lista]]]
+              ]
+            ]);
+          });
+
+          const bloquearSubdivisoes = condicoesPorNivel.length ? ['all', ...condicoesPorNivel] : null;
+          const bloquearPaisesExcedentes = intrusosPais.length ? [
+            'all',
+            ['!', ['in', ['coalesce', ['get', 'name:pt'], ''], ['literal', intrusosPais]]],
+            ['!', ['in', ['coalesce', ['get', 'name_pt'], ''], ['literal', intrusosPais]]],
+            ['!', ['in', ['coalesce', ['get', 'name'], ''], ['literal', intrusosPais]]],
+            ['!', ['in', ['coalesce', ['get', 'name:en'], ''], ['literal', intrusosPais]]]
+          ] : null;
+
+          map.getStyle().layers.forEach(layer => {
+            if (layer.type !== 'symbol') return;
+            if (layer['source-layer'] === 'state_label' && bloquearSubdivisoes) {
+              const filtroAtual = map.getFilter(layer.id);
+              map.setFilter(layer.id, filtroAtual ? ['all', filtroAtual, bloquearSubdivisoes] : bloquearSubdivisoes);
+            } else if (layer['source-layer'] === 'country_label' && bloquearPaisesExcedentes) {
+              const filtroAtual = map.getFilter(layer.id);
+              map.setFilter(layer.id, filtroAtual ? ['all', filtroAtual, bloquearPaisesExcedentes] : bloquearPaisesExcedentes);
             }
           });
         })
