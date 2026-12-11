@@ -494,7 +494,7 @@ def executar():
         if cod1 not in melhor_ppla_por_cod1 or score > melhor_ppla_por_cod1[cod1][0]:
             melhor_ppla_por_cod1[cod1] = (score, c)
 
-        for cod1, (_, c) in sorted(melhor_ppla_por_cod1.items()):
+    for cod1, (_, c) in sorted(melhor_ppla_por_cod1.items()):
         iso = c["iso"]
         reg_nome = c["regiao_adm1"] or c["nome"]
         reg_norm = normalizar(reg_nome)
