@@ -2655,12 +2655,14 @@ window.inicializarCamadaRotulosOficiais = async function() {
     if (respManuais && respManuais.ok) {
       const listaManuais = await respManuais.json();
       if (Array.isArray(listaManuais)) {
-        const mapaFontes = {
-          'regular': ['Noto Sans Regular'],
-          'medium': ['Noto Sans Medium'],
-          'semi bold': ['Noto Sans SemiBold'],
-          'semibold': ['Noto Sans SemiBold'],
-          'bold': ['Noto Sans Bold']
+        const resolverFonte = (font, style) => {
+          const f = String(font || 'Eczar').trim();
+          const s = String(style || 'Semi Bold').trim();
+          const sCompacto = s.replace(/\s+/g, ''); // "SemiBold"
+          if (f.toLowerCase() === 'eczar') {
+            return [`Eczar ${sCompacto}`, `Eczar ${s}`, `Noto Sans ${sCompacto}`];
+          }
+          return [`${f} ${sCompacto}`, `${f} ${s}`, `Noto Sans ${sCompacto}`];
         };
 
         const featuresManuais = listaManuais
@@ -2669,11 +2671,12 @@ window.inicializarCamadaRotulosOficiais = async function() {
             const textoBruto = String(item.name).trim();
             const transform = String(item.transform || 'None').toLowerCase();
             const textoFinal = transform === 'uppercase' ? textoBruto.toUpperCase() : textoBruto;
-            const fontKey = String(item.font || 'Semi Bold').toLowerCase().trim();
-            const fontStack = mapaFontes[fontKey] || ['Noto Sans SemiBold'];
+            const fontStack = resolverFonte(item.font, item.style || item.font);
             const sizeNum = Number(item.size) || 12;
             const colorHex = String(item.color || '#5862b0').trim();
             const opacityNum = item.opacity !== undefined && item.opacity !== null ? Number(item.opacity) : 1.0;
+            const minz = item.minzoom !== undefined && item.minzoom !== null ? Number(item.minzoom) : 0;
+            const maxz = item.maxzoom !== undefined && item.maxzoom !== null ? Number(item.maxzoom) : 22;
 
             return {
               type: 'Feature',
@@ -2683,7 +2686,9 @@ window.inicializarCamadaRotulosOficiais = async function() {
                 font_stack: fontStack,
                 size: sizeNum,
                 color: colorHex,
-                opacity: Number.isFinite(opacityNum) ? Math.max(0, Math.min(1, opacityNum)) : 1.0
+                opacity: Number.isFinite(opacityNum) ? Math.max(0, Math.min(1, opacityNum)) : 1.0,
+                minzoom: Number.isFinite(minz) ? minz : 0,
+                maxzoom: Number.isFinite(maxz) ? maxz : 22
               },
               geometry: {
                 type: 'Point',
@@ -2704,6 +2709,11 @@ window.inicializarCamadaRotulosOficiais = async function() {
             id: 'rotulos-manuais-layer',
             type: 'symbol',
             source: 'rotulos-manuais-src',
+            filter: [
+              'all',
+              ['>=', ['zoom'], ['get', 'minzoom']],
+              ['<=', ['zoom'], ['get', 'maxzoom']]
+            ],
             layout: {
               'text-field': ['get', 'texto'],
               'text-font': ['get', 'font_stack'],
