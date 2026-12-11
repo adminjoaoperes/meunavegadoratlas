@@ -1,0 +1,12 @@
+[
+  {
+    "name": "Província de Khánh Hòa",
+    "font": "Eczar",
+    "style":"Semi Bold",
+    "size": 12,
+    "transform": "Uppercase",
+    "color": "#0003B3",
+    "opacity": 0.6,
+    "coordinates": [109.02, 12.25]
+  }
+]
