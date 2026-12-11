@@ -218,7 +218,7 @@ def carregar_wikidata_n0_n1(isos_lista):
                 wdt:P150 ?sub .
           FILTER NOT EXISTS {{ ?sub wdt:P576 ?extinto . }}
           OPTIONAL {{
-            ?sub wdt:P36 ?cap .
+            ?sub (wdt:P36|wdt:P159) ?cap .
             ?cap wdt:P625 ?coord .
           }}
           OPTIONAL {{ ?sub wdt:P31 ?instancia . }}
