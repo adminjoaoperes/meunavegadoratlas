@@ -1,92 +1,616 @@
-// Carrega e renderiza rótulos personalizados do arquivo rotulos_manuais.json
-  try {
-    const respManuais = await fetch('./rotulos_manuais.json?v=' + Date.now()).catch(() => null);
-    if (respManuais && respManuais.ok) {
-      const listaManuais = await respManuais.json();
-      if (Array.isArray(listaManuais)) {
-        const resolverFonte = (font, style) => {
-          const f = String(font || 'Eczar').trim();
-          const s = String(style || 'Semi Bold').trim();
-          const sCompacto = s.replace(/\s+/g, ''); // "SemiBold"
-          if (f.toLowerCase() === 'eczar') {
-            return [`Eczar ${sCompacto}`, `Eczar ${s}`, `Noto Sans ${sCompacto}`];
-          }
-          return [`${f} ${sCompacto}`, `${f} ${s}`, `Noto Sans ${sCompacto}`];
-        };
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Editor Manual — Atlas Mundial para o Século XXI</title>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #10b981;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: #020617;
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 16px; letter-spacing: 0.4px; }
+    header a { color: #60a5fa; text-decoration: none; font-size: 13px; }
+    .container {
+      max-width: 1240px;
+      margin: 18px auto;
+      padding: 0 16px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 15px; color: #e2e8f0; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--muted);
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; margin-top: 10px; }
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 13px;
+    }
+    .color-row { display: flex; gap: 8px; align-items: center; }
+    .color-swatch {
+      width: 34px;
+      height: 34px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      background: #5862b0;
+    }
+    .btn {
+      margin-top: 14px;
+      width: 100%;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn-ok { background: var(--ok); color: #052e16; }
+    .btn-ok:hover { filter: brightness(1.08); }
+    .btn-sm {
+      padding: 5px 9px;
+      font-size: 12px;
+      border-radius: 5px;
+      border: none;
+      cursor: pointer;
+      background: var(--danger);
+      color: #fff;
+    }
+    #mini-map { height: 300px; border-radius: 8px; border: 1px solid var(--border); margin-top: 8px; }
+    .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .status {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      display: none;
+    }
+    .status.ok { display: block; background: rgba(16,185,129,0.18); border: 1px solid var(--ok); color: #6ee7b7; }
+    .status.err { display: block; background: rgba(239,68,68,0.18); border: 1px solid var(--danger); color: #fca5a5; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #000;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Editor Manual — Atlas Mundial para o Século XXI</h1>
+    <a href="./index.html">← Voltar ao Mapa Principal</a>
+  </header>
 
-        const featuresManuais = listaManuais
-          .filter((item) => item && item.name && Array.isArray(item.coordinates) && item.coordinates.length >= 2)
-          .map((item, idx) => {
-            const textoBruto = String(item.name).trim();
-            const transform = String(item.transform || 'None').toLowerCase();
-            const textoFinal = transform === 'uppercase' ? textoBruto.toUpperCase() : textoBruto;
-            const fontStack = resolverFonte(item.font, item.style || item.font);
-            const sizeNum = Number(item.size) || 12;
-            const colorHex = String(item.color || '#5862b0').trim();
-            const opacityNum = item.opacity !== undefined && item.opacity !== null ? Number(item.opacity) : 1.0;
-            const minz = item.minzoom !== undefined && item.minzoom !== null ? Number(item.minzoom) : 0;
-            const maxz = item.maxzoom !== undefined && item.maxzoom !== null ? Number(item.maxzoom) : 22;
+  <div class="container">
+    <!-- COLUNA ESQUERDA: CONEXÃO GITHUB + FORMULÁRIOS -->
+    <div>
+      <div class="card" style="margin-bottom: 16px;">
+        <h2>1. Conexão com o Repositório GitHub</h2>
+        <div class="grid-2">
+          <div>
+            <label>Usuário / Dono</label>
+            <input id="gh-owner" value="adminjoaoperes" />
+          </div>
+          <div>
+            <label>Repositório</label>
+            <input id="gh-repo" value="meunavegadoratlas" />
+          </div>
+        </div>
+        <label>GitHub Personal Access Token (salvo apenas neste navegador)</label>
+        <input id="gh-token" type="password" placeholder="github_pat_... ou ghp_..." />
+        <div class="hint">Permissão necessária: <b>Contents: Read and write</b> no repositório.</div>
+        <button class="btn" onclick="conectarECarregar()">Conectar e Carregar Dados Atuais do Repositório</button>
+        <div id="status-gh" class="status"></div>
+      </div>
 
-            return {
-              type: 'Feature',
-              properties: {
-                id: 'rotulo_manual_' + idx,
-                texto: textoFinal,
-                font_stack: fontStack,
-                size: sizeNum,
-                color: colorHex,
-                opacity: Number.isFinite(opacityNum) ? Math.max(0, Math.min(1, opacityNum)) : 1.0,
-                minzoom: Number.isFinite(minz) ? minz : 0,
-                maxzoom: Number.isFinite(maxz) ? maxz : 22
-              },
-              geometry: {
-                type: 'Point',
-                coordinates: [Number(item.coordinates[0]), Number(item.coordinates[1])]
-              }
-            };
-          });
+      <div class="card">
+        <h2>2. Adicionar Novo Registro Manual</h2>
+        <div class="tabs">
+          <button id="tab-rotulo" class="tab active" onclick="trocarAba('rotulo')">Rótulo Administrativo / Texto</button>
+          <button id="tab-capital" class="tab" onclick="trocarAba('capital')">Capital Manual (Ponto)</button>
+        </div>
 
-        const fcManuais = { type: 'FeatureCollection', features: featuresManuais };
-        if (map.getSource('rotulos-manuais-src')) {
-          map.getSource('rotulos-manuais-src').setData(fcManuais);
-        } else {
-          map.addSource('rotulos-manuais-src', { type: 'geojson', data: fcManuais });
+        <!-- FORMULÁRIO RÓTULO -->
+        <div id="form-rotulo">
+          <label>Name (Texto do Rótulo)</label>
+          <input id="r-name" placeholder="Ex.: Província de Khánh Hòa" />
+
+          <div class="grid-2">
+            <div>
+              <label>Font</label>
+              <select id="r-font">
+                <option value="Eczar" selected>Eczar</option>
+                <option value="Noto Sans">Noto Sans</option>
+                <option value="Open Sans">Open Sans</option>
+              </select>
+            </div>
+            <div>
+              <label>Style</label>
+              <select id="r-style">
+                <option value="Semi Bold" selected>Semi Bold</option>
+                <option value="Regular">Regular</option>
+                <option value="Medium">Medium</option>
+                <option value="Bold">Bold</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label>Size (px)</label>
+              <input id="r-size" type="number" step="0.5" value="12" />
+            </div>
+            <div>
+              <label>Transform</label>
+              <select id="r-transform">
+                <option value="Uppercase" selected>Uppercase</option>
+                <option value="None">None</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label>Color (código hex ou rgba)</label>
+              <div class="color-row">
+                <input id="r-color" type="text" value="#5862b0" placeholder="#5862b0" oninput="atualizarPreviewCor()" />
+                <div id="r-color-swatch" class="color-swatch"></div>
+              </div>
+            </div>
+            <div>
+              <label>Opacity (0 a 1)</label>
+              <input id="r-opacity" type="number" step="0.05" min="0" max="1" value="1.0" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label>Minzoom (zoom mínimo)</label>
+              <input id="r-minzoom" type="number" step="0.5" min="0" max="22" value="4" />
+            </div>
+            <div>
+              <label>Maxzoom (zoom máximo)</label>
+              <input id="r-maxzoom" type="number" step="0.5" min="0" max="22" value="12" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label>Longitude (clique no mapa ao lado)</label>
+              <input id="r-lng" type="number" step="0.00001" placeholder="109.0200" />
+            </div>
+            <div>
+              <label>Latitude</label>
+              <input id="r-lat" type="number" step="0.00001" placeholder="12.2500" />
+            </div>
+          </div>
+
+          <button class="btn" onclick="adicionarRotuloLista()">+ Adicionar Rótulo à Lista</button>
+        </div>
+
+        <!-- FORMULÁRIO CAPITAL -->
+        <div id="form-capital" style="display:none;">
+          <label>Nome da Cidade / Capital</label>
+          <input id="c-nome" placeholder="Ex.: Nha Trang" />
+
+          <div class="grid-2">
+            <div>
+              <label>Região / Divisão Administrativa</label>
+              <input id="c-regiao" placeholder="Ex.: Khánh Hòa" />
+            </div>
+            <div>
+              <label>País</label>
+              <input id="c-pais" placeholder="Ex.: Vietnã" />
+            </div>
+          </div>
+
+          <label>Hierarquia (Nível e Cor no Atlas)</label>
+          <select id="c-nivel">
+            <option value="0">Nível 0 — Capital Nacional (Bolinha Azul)</option>
+            <option value="1" selected>Nível 1 — Capital Estadual / Provincial (Bolinha Vermelha)</option>
+            <option value="2">Nível 2 — Sede Departamental / Regional (Bolinha Laranja)</option>
+            <option value="3">Nível 3 — Sede Sub-regional / Comunal (Bolinha Amarela)</option>
+          </select>
+
+          <div class="grid-2">
+            <div>
+              <label>Longitude (clique no mapa ao lado)</label>
+              <input id="c-lng" type="number" step="0.00001" placeholder="109.1959" />
+            </div>
+            <div>
+              <label>Latitude</label>
+              <input id="c-lat" type="number" step="0.00001" placeholder="12.2306" />
+            </div>
+          </div>
+
+          <button class="btn" onclick="adicionarCapitalLista()">+ Adicionar Capital à Lista</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- COLUNA DIREITA: SELETOR DE COORDENADAS + LISTAS + SALVAR -->
+    <div>
+      <div class="card" style="margin-bottom: 16px;">
+        <h2>3. Seletor Visual de Coordenadas</h2>
+        <div class="hint">Clique em qualquer ponto do mapa abaixo para preencher automaticamente Longitude e Latitude.</div>
+        <div id="mini-map"></div>
+      </div>
+
+      <div class="card">
+        <h2>4. Registros Salvos (Prontos para Enviar ao GitHub)</h2>
+
+        <h3 style="font-size:13px; color:#93c5fd; margin:10px 0 4px;">Rótulos Manuais (<span id="count-rotulos">0</span>)</h3>
+        <table>
+          <thead><tr><th>Texto</th><th>Tipografia / Zoom</th><th>Coords</th><th></th></tr></thead>
+          <tbody id="tbody-rotulos"></tbody>
+        </table>
+
+        <h3 style="font-size:13px; color:#fca5a5; margin:16px 0 4px;">Capitais Manuais (<span id="count-capitais">0</span>)</h3>
+        <table>
+          <thead><tr><th>Cidade (Região)</th><th>Nível</th><th>Coords</th><th></th></tr></thead>
+          <tbody id="tbody-capitais"></tbody>
+        </table>
+
+        <button class="btn btn-ok" onclick="salvarTudoNoGitHub()">Enviar e Salvar Tudo no GitHub</button>
+        <div id="status-save" class="status"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let abaAtual = 'rotulo';
+    let rotulosManuais = [];
+    let capitaisManuais = [];
+    let shaRotulos = null;
+    let shaCapitais = null;
+    let branchPadrao = 'main';
+
+    document.getElementById('gh-owner').value = localStorage.getItem('atlas_gh_owner') || 'adminjoaoperes';
+    document.getElementById('gh-repo').value = localStorage.getItem('atlas_gh_repo') || 'meunavegadoratlas';
+    document.getElementById('gh-token').value = localStorage.getItem('atlas_gh_token') || '';
+
+    function atualizarPreviewCor() {
+      const val = document.getElementById('r-color').value.trim();
+      document.getElementById('r-color-swatch').style.background = val || '#5862b0';
+    }
+
+    const miniMap = new maplibregl.Map({
+      container: 'mini-map',
+      style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
+      center: [15, 0],
+      zoom: 2
+    });
+    let marcador = null;
+
+    miniMap.on('click', (e) => {
+      const lng = Number(e.lngLat.lng.toFixed(5));
+      const lat = Number(e.lngLat.lat.toFixed(5));
+      if (!marcador) {
+        marcador = new maplibregl.Marker({ color: '#ef4444' }).setLngLat([lng, lat]).addTo(miniMap);
+      } else {
+        marcador.setLngLat([lng, lat]);
+      }
+      if (abaAtual === 'rotulo') {
+        document.getElementById('r-lng').value = lng;
+        document.getElementById('r-lat').value = lat;
+      } else {
+        document.getElementById('c-lng').value = lng;
+        document.getElementById('c-lat').value = lat;
+      }
+    });
+
+    function trocarAba(aba) {
+      abaAtual = aba;
+      document.getElementById('tab-rotulo').classList.toggle('active', aba === 'rotulo');
+      document.getElementById('tab-capital').classList.toggle('active', aba === 'capital');
+      document.getElementById('form-rotulo').style.display = aba === 'rotulo' ? 'block' : 'none';
+      document.getElementById('form-capital').style.display = aba === 'capital' ? 'block' : 'none';
+    }
+
+    function mostrarStatus(id, texto, ok) {
+      const el = document.getElementById(id);
+      el.textContent = texto;
+      el.className = 'status ' + (ok ? 'ok' : 'err');
+    }
+
+    function utf8ToB64(str) {
+      return btoa(unescape(encodeURIComponent(str)));
+    }
+    function b64ToUtf8(b64) {
+      return decodeURIComponent(escape(atob(b64.replace(/\n/g, ''))));
+    }
+
+    async function detectarBranchPadrao(owner, repo, token) {
+      const resp = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json'
         }
+      });
+      if (!resp.ok) {
+        throw new Error(`Repositório ${owner}/${repo} não acessível (HTTP ${resp.status}).`);
+      }
+      const info = await resp.json();
+      branchPadrao = info.default_branch || 'main';
+      return branchPadrao;
+    }
 
-        if (!map.getLayer('rotulos-manuais-layer')) {
-          map.addLayer({
-            id: 'rotulos-manuais-layer',
-            type: 'symbol',
-            source: 'rotulos-manuais-src',
-            filter: [
-              'all',
-              ['>=', ['zoom'], ['get', 'minzoom']],
-              ['<=', ['zoom'], ['get', 'maxzoom']]
-            ],
-            layout: {
-              'text-field': ['get', 'texto'],
-              'text-font': ['get', 'font_stack'],
-              'text-size': ['get', 'size'],
-              'text-letter-spacing': 0.08,
-              'text-max-width': 9,
-              'text-allow-overlap': true,
-              'text-ignore-placement': true
-            },
-            paint: {
-              'text-color': ['get', 'color'],
-              'text-opacity': ['get', 'opacity'],
-              'text-halo-color': 'rgba(255, 255, 255, 0.92)',
-              'text-halo-width': 1.6,
-              'text-halo-blur': 0.4
-            }
-          });
+    async function lerArquivoGitHub(owner, repo, token, path) {
+      const url = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${branchPadrao}`;
+      const resp = await fetch(url, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json'
         }
+      });
+      if (resp.status === 404) return { sha: null, content: null };
+      if (!resp.ok) throw new Error(`Erro ao ler ${path}: HTTP ${resp.status}`);
+      const json = await resp.json();
+      const textoLimpo = b64ToUtf8(json.content || '').trim();
+      return { sha: json.sha, content: textoLimpo ? JSON.parse(textoLimpo) : null };
+    }
 
-        if (map.getLayer('capitais-oficiais-ponto')) {
-          map.moveLayer('rotulos-manuais-layer', 'capitais-oficiais-ponto');
-        }
+    async function gravarArquivoGitHub(owner, repo, token, path, objetoJson, shaAtual, mensagem) {
+      const url = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
+      const body = {
+        message: mensagem,
+        content: utf8ToB64(JSON.stringify(objetoJson, null, 2)),
+        branch: branchPadrao
+      };
+      if (shaAtual) body.sha = shaAtual;
+
+      const resp = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      });
+      if (!resp.ok) {
+        const errTxt = await resp.text();
+        throw new Error(`Falha ao gravar ${path}: ${resp.status} — ${errTxt}`);
+      }
+      const resJson = await resp.json();
+      return resJson.content.sha;
+    }
+
+    async function conectarECarregar() {
+      const owner = document.getElementById('gh-owner').value.trim();
+      const repo = document.getElementById('gh-repo').value.trim();
+      const token = document.getElementById('gh-token').value.trim();
+      if (!owner || !repo || !token) {
+        mostrarStatus('status-gh', 'Preencha usuário, repositório e token do GitHub.', false);
+        return;
+      }
+      localStorage.setItem('atlas_gh_owner', owner);
+      localStorage.setItem('atlas_gh_repo', repo);
+      localStorage.setItem('atlas_gh_token', token);
+
+      try {
+        await detectarBranchPadrao(owner, repo, token);
+        const r1 = await lerArquivoGitHub(owner, repo, token, 'rotulos_manuais.json');
+        shaRotulos = r1.sha;
+        rotulosManuais = Array.isArray(r1.content) ? r1.content : [];
+
+        const r2 = await lerArquivoGitHub(owner, repo, token, 'capitais_manuais.json');
+        shaCapitais = r2.sha;
+        capitaisManuais = (r2.content && Array.isArray(r2.content.features)) ? r2.content.features : [];
+
+        renderizarTabelas();
+        mostrarStatus('status-gh', `Conectado! Carregados ${rotulosManuais.length} rótulos e ${capitaisManuais.length} capitais manuais.`, true);
+      } catch (e) {
+        mostrarStatus('status-gh', e.message, false);
       }
     }
-  } catch (errManuais) {
-    console.warn('Aviso ao carregar rotulos_manuais.json:', errManuais);
-  }
+
+    function adicionarRotuloLista() {
+      const name = document.getElementById('r-name').value.trim();
+      const font = document.getElementById('r-font').value;
+      const style = document.getElementById('r-style').value;
+      const size = Number(document.getElementById('r-size').value) || 12;
+      const transform = document.getElementById('r-transform').value;
+      const color = document.getElementById('r-color').value.trim() || '#5862b0';
+      const opacity = Number(document.getElementById('r-opacity').value);
+      const minzoom = Number(document.getElementById('r-minzoom').value);
+      const maxzoom = Number(document.getElementById('r-maxzoom').value);
+      const lng = Number(document.getElementById('r-lng').value);
+      const lat = Number(document.getElementById('r-lat').value);
+
+      if (!name || !Number.isFinite(lng) || !Number.isFinite(lat)) {
+        alert('Preencha o Name e clique no mapa (ou digite Longitude e Latitude).');
+        return;
+      }
+
+      rotulosManuais.push({
+        name,
+        font,
+        style,
+        size,
+        transform,
+        color,
+        opacity: Number.isFinite(opacity) ? opacity : 1.0,
+        minzoom: Number.isFinite(minzoom) ? minzoom : 0,
+        maxzoom: Number.isFinite(maxzoom) ? maxzoom : 22,
+        coordinates: [lng, lat]
+      });
+      document.getElementById('r-name').value = '';
+      renderizarTabelas();
+    }
+
+    function adicionarCapitalLista() {
+      const nome = document.getElementById('c-nome').value.trim();
+      const regiao = document.getElementById('c-regiao').value.trim() || nome;
+      const pais = document.getElementById('c-pais').value.trim() || '';
+      const nivel = Number(document.getElementById('c-nivel').value);
+      const lng = Number(document.getElementById('c-lng').value);
+      const lat = Number(document.getElementById('c-lat').value);
+
+      if (!nome || !Number.isFinite(lng) || !Number.isFinite(lat)) {
+        alert('Preencha o Nome da Capital e clique no mapa (ou digite Longitude e Latitude).');
+        return;
+      }
+
+      capitaisManuais.push({
+        type: 'Feature',
+        properties: {
+          id: 'cap_manual_' + Date.now(),
+          nome,
+          regiao,
+          pais,
+          nivel,
+          capital: nivel + 1,
+          fonte: 'manual_editor'
+        },
+        geometry: {
+          type: 'Point',
+          coordinates: [lng, lat]
+        }
+      });
+      document.getElementById('c-nome').value = '';
+      document.getElementById('c-regiao').value = '';
+      renderizarTabelas();
+    }
+
+    function removerRotulo(idx) {
+      rotulosManuais.splice(idx, 1);
+      renderizarTabelas();
+    }
+
+    function removerCapital(idx) {
+      capitaisManuais.splice(idx, 1);
+      renderizarTabelas();
+    }
+
+    function renderizarTabelas() {
+      document.getElementById('count-rotulos').textContent = rotulosManuais.length;
+      document.getElementById('tbody-rotulos').innerHTML = rotulosManuais.map((r, i) => `
+        <tr>
+          <td><span style="color:${r.color}; font-weight:700;">${r.name}</span></td>
+          <td>${r.font || 'Eczar'} ${r.style || ''} · ${r.size}px · z${r.minzoom ?? 0}–${r.maxzoom ?? 22}</td>
+          <td>${r.coordinates[0]}, ${r.coordinates[1]}</td>
+          <td><button class="btn-sm" onclick="removerRotulo(${i})">X</button></td>
+        </tr>
+      `).join('');
+
+      const coresNivel = {
+        0: ['#003da5', '#fff', 'Nível 0 (Azul)'],
+        1: ['#ff0000', '#fff', 'Nível 1 (Vermelho)'],
+        2: ['#FF8A05', '#000', 'Nível 2 (Laranja)'],
+        3: ['#ffe600', '#000', 'Nível 3 (Amarelo)']
+      };
+      document.getElementById('count-capitais').textContent = capitaisManuais.length;
+      document.getElementById('tbody-capitais').innerHTML = capitaisManuais.map((f, i) => {
+        const p = f.properties || {};
+        const [bg, fg, lbl] = coresNivel[p.nivel] || ['#999', '#000', 'Nível ' + p.nivel];
+        return `
+          <tr>
+            <td><b>${p.nome}</b> (${p.regiao || '-'})</td>
+            <td><span class="badge" style="background:${bg}; color:${fg};">${lbl}</span></td>
+            <td>${f.geometry.coordinates[0]}, ${f.geometry.coordinates[1]}</td>
+            <td><button class="btn-sm" onclick="removerCapital(${i})">X</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function salvarTudoNoGitHub() {
+      const owner = document.getElementById('gh-owner').value.trim();
+      const repo = document.getElementById('gh-repo').value.trim();
+      const token = document.getElementById('gh-token').value.trim();
+      if (!owner || !repo || !token) {
+        mostrarStatus('status-save', 'Conecte seu Token do GitHub no passo 1 antes de salvar.', false);
+        return;
+      }
+
+      try {
+        mostrarStatus('status-save', 'Gravando arquivos no repositório...', true);
+        await detectarBranchPadrao(owner, repo, token);
+        shaRotulos = await gravarArquivoGitHub(
+          owner, repo, token,
+          'rotulos_manuais.json',
+          rotulosManuais,
+          shaRotulos,
+          'Atualiza rotulos_manuais.json via Editor Web'
+        );
+
+        const fcCapitais = {
+          type: 'FeatureCollection',
+          features: capitaisManuais
+        };
+        shaCapitais = await gravarArquivoGitHub(
+          owner, repo, token,
+          'capitais_manuais.json',
+          fcCapitais,
+          shaCapitais,
+          'Atualiza capitais_manuais.json via Editor Web'
+        );
+
+        mostrarStatus('status-save', 'Salvo com sucesso no GitHub! Aguarde ~30s pelo deploy do Pages e recarregue o mapa.', true);
+      } catch (e) {
+        mostrarStatus('status-save', e.message, false);
+      }
+    }
+
+    if (document.getElementById('gh-token').value) {
+      conectarECarregar();
+    }
+  </script>
+</body>
+</html>
