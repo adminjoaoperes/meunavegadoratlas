@@ -107,7 +107,7 @@ def consultar_wikidata_sparql(query):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/57.0 (https://minjoaoperes.github.io; contact@minjoaoperes.github.io)",
+            "User-Agent": "AtlasMundialSeculoXXI/57.4 (https://minjoaoperes.github.io; contact@minjoaoperes.github.io)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -179,17 +179,20 @@ def carregar_wikidata_n0_n1(isos_lista):
         lote = isos_lista[i : i + lote_tam]
         valores_iso = " ".join(f'"{code}"' for code in lote)
         sparql_n1 = f"""
-        SELECT DISTINCT ?iso ?sub ?subLabelPt ?subLabelEn ?subLabelEs ?subLabelFr ?capLabel ?coord ?subCoord ?instancia ?rankP36 WHERE {{
+        SELECT DISTINCT ?iso ?sub ?subLabelPt ?subLabelEn ?subLabelEs ?subLabelFr ?capLabel ?coord ?subCoord ?instancia ?propCap ?rankCap ?inicioCap WHERE {{
           VALUES ?iso {{ {valores_iso} }}
           ?pais wdt:P297 ?iso ;
                 wdt:P150 ?sub .
           FILTER NOT EXISTS {{ ?sub wdt:P576 ?extinto . }}
           OPTIONAL {{
-            ?sub p:P36 ?stmtCap .
-            ?stmtCap ps:P36 ?cap ;
-                     wikibase:rank ?rankP36 .
-            FILTER(?rankP36 != wikibase:DeprecatedRank)
+            ?sub ?propCap ?stmtCap .
+            VALUES ?propCap {{ p:P36 p:P159 }}
+            ?stmtCap ?psProp ?cap ;
+                     wikibase:rank ?rankCap .
+            VALUES ?psProp {{ ps:P36 ps:P159 }}
+            FILTER(?rankCap != wikibase:DeprecatedRank)
             FILTER NOT EXISTS {{ ?stmtCap pq:P582 ?fimCap . }}
+            OPTIONAL {{ ?stmtCap pq:P580 ?inicioCap . }}
             ?cap wdt:P625 ?coord .
           }}
           OPTIONAL {{ ?sub wdt:P625 ?subCoord . }}
@@ -228,8 +231,13 @@ def carregar_wikidata_n0_n1(isos_lista):
 
             cap_lbl = b.get("capLabel", {}).get("value", "").strip()
             coords = parse_wkt_point(b.get("coord", {}).get("value", ""))
-            rank_uri = b.get("rankP36", {}).get("value", "")
+
+            prop_uri = b.get("propCap", {}).get("value", "")
+            rank_uri = b.get("rankCap", {}).get("value", "")
+            inicio_str = b.get("inicioCap", {}).get("value", "")[:10]
+
             eh_preferido = 1 if "PreferredRank" in rank_uri else 0
+            eh_p36 = 1 if prop_uri.endswith("/P36") else 0
 
             if (not cap_lbl or not coords) and regiao_nome and not re.match(r"^Q\d+$", regiao_nome):
                 sub_coords = parse_wkt_point(b.get("subCoord", {}).get("value", ""))
@@ -245,9 +253,10 @@ def carregar_wikidata_n0_n1(isos_lista):
             if chave_sub in vistos_n1:
                 continue
 
-            # Prioriza PreferredRank (ex.: Allada no Departamento do Atlantique) sobre NormalRank antigo
-            if chave_sub not in melhor_por_sub or eh_preferido > melhor_por_sub[chave_sub][0]:
-                melhor_por_sub[chave_sub] = (eh_preferido, {
+            # Prioriza: 1) PreferredRank, 2) data de início mais recente (ex.: Allada 2016 > Ouidah), 3) P36 > P159
+            score_cap = (eh_preferido, inicio_str, eh_p36)
+            if chave_sub not in melhor_por_sub or score_cap > melhor_por_sub[chave_sub][0]:
+                melhor_por_sub[chave_sub] = (score_cap, {
                     "iso": iso,
                     "pais": pais_nome_wd.get(iso, iso),
                     "regiao": regiao_nome if regiao_nome and not re.match(r"^Q\d+$", regiao_nome) else cap_lbl,
@@ -259,7 +268,7 @@ def carregar_wikidata_n0_n1(isos_lista):
         for chave_sub, (_, item_n1) in melhor_por_sub.items():
             vistos_n1.add(chave_sub)
             capitais_n1.append(item_n1)
-            
+
         time.sleep(0.25)
 
     print(f"Wikidata Nível 1 carregado: {len(capitais_n1)} capitais de 1ª subdivisão.", flush=True)
@@ -290,21 +299,27 @@ def carregar_geonames_completo():
             nomes_admin1[partes[0].strip()] = partes[1].strip()
 
     nomes_admin2 = {}
+    total_adm2_oficiais_por_iso = defaultdict(int)
     txt_admin2 = baixar_com_fallback(GEONAMES_URLS["admin2"]).decode("utf-8", errors="replace")
     for linha in txt_admin2.splitlines():
         partes = linha.split("\t")
         if len(partes) >= 2:
-            nomes_admin2[partes[0].strip()] = partes[1].strip()
+            cod = partes[0].strip()
+            nomes_admin2[cod] = partes[1].strip()
+            iso_c = cod.split(".", 1)[0].upper()
+            if len(iso_c) == 2:
+                total_adm2_oficiais_por_iso[iso_c] += 1
 
     zip_raw = baixar_com_fallback(GEONAMES_URLS["cities500"], timeout=120)
     if not zip_raw or zip_raw[:2] != b"PK":
         raise RuntimeError("Falha ao baixar cities500.zip do GeoNames.")
 
     sedes_gn = []
+    cidades_por_cod2 = defaultdict(list)
     qtd_ppla2_por_iso = defaultdict(int)
     qtd_ppla3_por_iso = defaultdict(int)
     qtd_ppla4_por_iso = defaultdict(int)
-    localidades_por_adm2 = defaultdict(set)
+    cidades_reais_por_iso = defaultdict(int)
 
     with zipfile.ZipFile(io.BytesIO(zip_raw)) as zf:
         txt_nome = next(n for n in zf.namelist() if n.endswith(".txt"))
@@ -313,11 +328,11 @@ def carregar_geonames_completo():
             for row in leitor:
                 if len(row) < 15:
                     continue
-                geonameid = row[0].strip()
                 fcode = row[7].strip()
                 iso = row[8].strip().upper()
                 adm1 = row[10].strip()
                 adm2 = row[11].strip()
+                adm3 = row[12].strip()
 
                 if iso:
                     if fcode == "PPLA2":
@@ -327,11 +342,10 @@ def carregar_geonames_completo():
                     elif fcode == "PPLA4":
                         qtd_ppla4_por_iso[iso] += 1
 
-                    # Conta cidades/municípios reais (exclui bairros PPLX) agrupados dentro de cada ADM2
-                    if adm1 and adm2 and fcode.startswith("PPL") and fcode != "PPLX":
-                        localidades_por_adm2[(iso, f"{adm1}.{adm2}")].add(geonameid)
+                    if fcode.startswith("PPL") and fcode != "PPLX":
+                        cidades_reais_por_iso[iso] += 1
 
-                if fcode not in ("PPLC", "PPLA", "PPLA2", "PPLA3"):
+                if not (fcode in ("PPLC", "PPLA", "PPLA2", "PPLA3") or (fcode == "PPL" and adm1 and adm2)):
                     continue
 
                 try:
@@ -340,11 +354,10 @@ def carregar_geonames_completo():
                     pop = int(row[14] or 0)
                 except Exception:
                     continue
-                adm3 = row[12].strip()
                 nome_cidade = row[1].strip()
                 cod1 = f"{iso}.{adm1}"
                 cod2 = f"{iso}.{adm1}.{adm2}"
-                sedes_gn.append({
+                registro = {
                     "nome": nome_cidade,
                     "fcode": fcode,
                     "iso": iso,
@@ -358,32 +371,35 @@ def carregar_geonames_completo():
                     "lat": lat,
                     "lng": lng,
                     "pop": pop,
-                })
+                }
+                if fcode in ("PPLC", "PPLA", "PPLA2", "PPLA3"):
+                    sedes_gn.append(registro)
+                if adm1 and adm2 and fcode != "PPLX":
+                    cidades_por_cod2[cod2].append(registro)
 
-    soma_loc_adm2 = defaultdict(int)
-    qtd_unidades_adm2 = defaultdict(int)
-    for (iso, _), ids in localidades_por_adm2.items():
-        soma_loc_adm2[iso] += len(ids)
-        qtd_unidades_adm2[iso] += 1
-
-    # Mantém exatamente a regra da v57.0 e adiciona países onde cada ADM2 agrupa >= 3.0 cidades/municípios reais (caso da Argentina, sem ativar Brasil)
+    # Mantém a regra exata da v57.0 e inclui países onde o total de cidades reais (sem PPLX)
+    # é pelo menos ~2x o total de divisões ADM2 do país (cobre Argentina ~2.2 cidades/ADM2 sem ativar Brasil ~1.17)
     adm2_eh_supramunicipal = {}
     adm3_eh_supramunicipal = {}
     for iso in isos_todos:
-        media_loc_adm2 = (soma_loc_adm2[iso] / qtd_unidades_adm2[iso]) if qtd_unidades_adm2[iso] else 0.0
-        agrupa_cidades_adm2 = (qtd_ppla2_por_iso[iso] >= 5) and (media_loc_adm2 >= 3.0)
-        adm2_eh_supramunicipal[iso] = (qtd_ppla3_por_iso[iso] >= 5) or (qtd_ppla4_por_iso[iso] >= 5) or agrupa_cidades_adm2
+        base_adm2 = max(total_adm2_oficiais_por_iso[iso], qtd_ppla2_por_iso[iso], 1)
+        razao_cidades_adm2 = (cidades_reais_por_iso[iso] / base_adm2) if total_adm2_oficiais_por_iso[iso] >= 10 else 0.0
+        adm2_eh_supramunicipal[iso] = (
+            (qtd_ppla3_por_iso[iso] >= 5)
+            or (qtd_ppla4_por_iso[iso] >= 5)
+            or (razao_cidades_adm2 >= 1.95)
+        )
         adm3_eh_supramunicipal[iso] = (qtd_ppla4_por_iso[iso] >= 5)
 
     print(f"GeoNames carregado: {len(sedes_gn)} sedes administrativas (PPLC/PPLA/PPLA2/PPLA3).", flush=True)
     if len(sedes_gn) < 1000:
         raise RuntimeError("Quantidade insuficiente de sedes administrativas retornadas pelo GeoNames.")
 
-    return sorted(set(isos_todos)), pais_gn_por_iso, sedes_gn, adm2_eh_supramunicipal, adm3_eh_supramunicipal
+    return sorted(set(isos_todos)), pais_gn_por_iso, sedes_gn, cidades_por_cod2, adm2_eh_supramunicipal, adm3_eh_supramunicipal
 
 
 def executar():
-    isos_todos, pais_gn_por_iso, sedes_gn, adm2_eh_supramunicipal, adm3_eh_supramunicipal = carregar_geonames_completo()
+    isos_todos, pais_gn_por_iso, sedes_gn, cidades_por_cod2, adm2_eh_supramunicipal, adm3_eh_supramunicipal = carregar_geonames_completo()
     wd_n0, wd_n1, pais_nome_wd = carregar_wikidata_n0_n1(isos_todos)
 
     def nome_pais_oficial(iso):
@@ -425,17 +441,22 @@ def executar():
                 "lat": c["lat"],
             })
 
-    # 2) Nível 1 (Bolinha Vermelha) — Wikidata wdt:P150 + divisões recentes oficiais + GeoNames PPLA
+    # 2) Nível 1 (Bolinha Vermelha) — Wikidata + divisões recentes oficiais + GeoNames PPLA
     vistos_n1_wd = set()
     for item in wd_n1:
         iso = item["iso"]
-        chave = (iso, normalizar(item["regiao"]), normalizar(item["nome"]))
+        reg_norm = normalizar(item["regiao"])
+        cap_norm = normalizar(item["nome"])
+        chave = (iso, reg_norm, cap_norm)
         if chave in vistos_n1_wd:
+            continue
+        # Evita duplicar a mesma subdivisão caso venha em dois idiomas distintos
+        if any(r["regiao_norm"] == reg_norm for r in n1_por_iso[iso]):
             continue
         vistos_n1_wd.add(chave)
         n1_por_iso[iso].append({
-            "regiao_norm": normalizar(item["regiao"]),
-            "cap_norm": normalizar(item["nome"]),
+            "regiao_norm": reg_norm,
+            "cap_norm": cap_norm,
             "lat": item["lat"],
             "lng": item["lng"],
         })
@@ -451,8 +472,11 @@ def executar():
             "lat": item["lat"],
         })
 
-    # Divisões de 1º nível recém-criadas cuja propriedade P36 ainda não foi atualizada nas bases globais
+    # Suplemento de capitais oficiais recentes onde Wikidata/GeoNames ainda divergem ou estão em transição
     suplemento_n1_recentes = [
+        ("BJ", "Benim", "Atlântico", "Allada", 6.6655, 2.1514),
+        ("AO", "Angola", "Cuando", "Mavinga", -15.8333, 20.3500),
+        ("AO", "Angola", "Cubango", "Menongue", -14.6585, 17.6910),
         ("AO", "Angola", "Moxico Leste", "Cazombo", -11.8833, 22.9000),
         ("AO", "Angola", "Icolo e Bengo", "Catete", -9.1167, 13.7000),
         ("CG", "República do Congo", "Pointe-Noire", "Pointe-Noire", -4.7761, 11.8635),
@@ -528,18 +552,19 @@ def executar():
             "lat": c["lat"],
         })
 
-    # 3) Nível 2 (Bolinha Laranja) — PPLA2 quando o país possui nível municipal abaixo (ex.: Províncias do Chile, Departamentos da França)
+    # 3) Nível 2 (Bolinha Laranja) — PPLA2 + sede principal de ADM2 quando supramunicipal (inclui Argentina)
     melhor_ppla2_por_cod2 = {}
-    for c in sedes_gn:
-        if c["fcode"] != "PPLA2" or not c["iso"] or not c["adm1"]:
+    for cod2, lista_c in cidades_por_cod2.items():
+        iso = cod2.split(".", 1)[0]
+        if not adm2_eh_supramunicipal.get(iso, False):
             continue
-        if not adm2_eh_supramunicipal.get(c["iso"], False):
-            continue
-        cod2 = c["cod2"] if c["adm2"] else f"{c['cod1']}.{normalizar(c['nome'])}"
-        reg2_nome = c["regiao_adm2"] or c["nome"]
-        score = (1 if normalizar(c["nome"]) == normalizar(reg2_nome) else 0, c["pop"])
-        if cod2 not in melhor_ppla2_por_cod2 or score > melhor_ppla2_por_cod2[cod2][0]:
-            melhor_ppla2_por_cod2[cod2] = (score, c)
+        for c in lista_c:
+            reg2_nome = c["regiao_adm2"] or c["nome"]
+            eh_ppla2 = 1 if c["fcode"] == "PPLA2" else 0
+            mesmo_nome = 1 if normalizar(c["nome"]) == normalizar(reg2_nome) else 0
+            score = (eh_ppla2, mesmo_nome, c["pop"])
+            if cod2 not in melhor_ppla2_por_cod2 or score > melhor_ppla2_por_cod2[cod2][0]:
+                melhor_ppla2_por_cod2[cod2] = (score, c)
 
     for cod2, (_, c) in sorted(melhor_ppla2_por_cod2.items()):
         iso = c["iso"]
@@ -556,7 +581,7 @@ def executar():
             "lat": c["lat"],
         })
 
-    # 4) Nível 3 (Bolinha Amarela) — PPLA3 quando o país possui nível comunal abaixo (ex.: Arrondissements da França)
+    # 4) Nível 3 (Bolinha Amarela) — PPLA3 quando o país possui 4 níveis reais (ex.: França)
     melhor_ppla3_por_cod3 = {}
     for c in sedes_gn:
         if c["fcode"] != "PPLA3" or not c["iso"] or not c["adm1"]:
