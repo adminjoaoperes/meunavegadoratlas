@@ -2639,6 +2639,89 @@ window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
 window.inicializarCamadaRotulosOficiais = async function() {
   if (!map) return;
 
+  // Carrega e renderiza rótulos personalizados do arquivo rotulos_manuais.json
+  try {
+    const respManuais = await fetch('./rotulos_manuais.json?v=' + Date.now()).catch(() => null);
+    if (respManuais && respManuais.ok) {
+      const listaManuais = await respManuais.json();
+      if (Array.isArray(listaManuais)) {
+        const mapaFontes = {
+          'regular': ['Noto Sans Regular'],
+          'medium': ['Noto Sans Medium'],
+          'semi bold': ['Noto Sans SemiBold'],
+          'semibold': ['Noto Sans SemiBold'],
+          'bold': ['Noto Sans Bold']
+        };
+
+        const featuresManuais = listaManuais
+          .filter((item) => item && item.name && Array.isArray(item.coordinates) && item.coordinates.length >= 2)
+          .map((item, idx) => {
+            const textoBruto = String(item.name).trim();
+            const transform = String(item.transform || 'None').toLowerCase();
+            const textoFinal = transform === 'uppercase' ? textoBruto.toUpperCase() : textoBruto;
+            const fontKey = String(item.font || 'Semi Bold').toLowerCase().trim();
+            const fontStack = mapaFontes[fontKey] || ['Noto Sans SemiBold'];
+            const sizeNum = Number(item.size) || 12;
+            const colorHex = String(item.color || '#5862b0').trim();
+            const opacityNum = item.opacity !== undefined && item.opacity !== null ? Number(item.opacity) : 1.0;
+
+            return {
+              type: 'Feature',
+              properties: {
+                id: 'rotulo_manual_' + idx,
+                texto: textoFinal,
+                font_stack: fontStack,
+                size: sizeNum,
+                color: colorHex,
+                opacity: Number.isFinite(opacityNum) ? Math.max(0, Math.min(1, opacityNum)) : 1.0
+              },
+              geometry: {
+                type: 'Point',
+                coordinates: [Number(item.coordinates[0]), Number(item.coordinates[1])]
+              }
+            };
+          });
+
+        const fcManuais = { type: 'FeatureCollection', features: featuresManuais };
+        if (map.getSource('rotulos-manuais-src')) {
+          map.getSource('rotulos-manuais-src').setData(fcManuais);
+        } else {
+          map.addSource('rotulos-manuais-src', { type: 'geojson', data: fcManuais });
+        }
+
+        if (!map.getLayer('rotulos-manuais-layer')) {
+          map.addLayer({
+            id: 'rotulos-manuais-layer',
+            type: 'symbol',
+            source: 'rotulos-manuais-src',
+            layout: {
+              'text-field': ['get', 'texto'],
+              'text-font': ['get', 'font_stack'],
+              'text-size': ['get', 'size'],
+              'text-letter-spacing': 0.08,
+              'text-max-width': 9,
+              'text-allow-overlap': true,
+              'text-ignore-placement': true
+            },
+            paint: {
+              'text-color': ['get', 'color'],
+              'text-opacity': ['get', 'opacity'],
+              'text-halo-color': 'rgba(255, 255, 255, 0.92)',
+              'text-halo-width': 1.6,
+              'text-halo-blur': 0.4
+            }
+          });
+        }
+
+        if (map.getLayer('capitais-oficiais-ponto')) {
+          map.moveLayer('rotulos-manuais-layer', 'capitais-oficiais-ponto');
+        }
+      }
+    }
+  } catch (errManuais) {
+    console.warn('Aviso ao carregar rotulos_manuais.json:', errManuais);
+  }
+
   const normTexto = (txt) => String(txt || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
