@@ -179,13 +179,17 @@ def carregar_wikidata_n0_n1(isos_lista):
         lote = isos_lista[i : i + lote_tam]
         valores_iso = " ".join(f'"{code}"' for code in lote)
         sparql_n1 = f"""
-        SELECT DISTINCT ?iso ?sub ?subLabelPt ?subLabelEn ?subLabelEs ?subLabelFr ?capLabel ?coord ?subCoord ?instancia WHERE {{
+        SELECT DISTINCT ?iso ?sub ?subLabelPt ?subLabelEn ?subLabelEs ?subLabelFr ?capLabel ?coord ?subCoord ?instancia ?rankP36 WHERE {{
           VALUES ?iso {{ {valores_iso} }}
           ?pais wdt:P297 ?iso ;
                 wdt:P150 ?sub .
           FILTER NOT EXISTS {{ ?sub wdt:P576 ?extinto . }}
           OPTIONAL {{
-            ?sub (wdt:P36|wdt:P159) ?cap .
+            ?sub p:P36 ?stmtCap .
+            ?stmtCap ps:P36 ?cap ;
+                     wikibase:rank ?rankP36 .
+            FILTER(?rankP36 != wikibase:DeprecatedRank)
+            FILTER NOT EXISTS {{ ?stmtCap pq:P582 ?fimCap . }}
             ?cap wdt:P625 ?coord .
           }}
           OPTIONAL {{ ?sub wdt:P625 ?subCoord . }}
@@ -203,6 +207,8 @@ def carregar_wikidata_n0_n1(isos_lista):
 
         bindings = res_n1.get("results", {}).get("bindings", [])
         inst_por_sub = defaultdict(set)
+        melhor_por_sub = {}
+
         for b in bindings:
             su = b.get("sub", {}).get("value", "")
             if su and "instancia" in b:
@@ -222,6 +228,8 @@ def carregar_wikidata_n0_n1(isos_lista):
 
             cap_lbl = b.get("capLabel", {}).get("value", "").strip()
             coords = parse_wkt_point(b.get("coord", {}).get("value", ""))
+            rank_uri = b.get("rankP36", {}).get("value", "")
+            eh_preferido = 1 if "PreferredRank" in rank_uri else 0
 
             if (not cap_lbl or not coords) and regiao_nome and not re.match(r"^Q\d+$", regiao_nome):
                 sub_coords = parse_wkt_point(b.get("subCoord", {}).get("value", ""))
@@ -236,17 +244,22 @@ def carregar_wikidata_n0_n1(isos_lista):
             chave_sub = (iso, sub_uri)
             if chave_sub in vistos_n1:
                 continue
+
+            # Prioriza PreferredRank (ex.: Allada no Departamento do Atlantique) sobre NormalRank antigo
+            if chave_sub not in melhor_por_sub or eh_preferido > melhor_por_sub[chave_sub][0]:
+                melhor_por_sub[chave_sub] = (eh_preferido, {
+                    "iso": iso,
+                    "pais": pais_nome_wd.get(iso, iso),
+                    "regiao": regiao_nome if regiao_nome and not re.match(r"^Q\d+$", regiao_nome) else cap_lbl,
+                    "nome": cap_lbl,
+                    "lng": coords[0],
+                    "lat": coords[1],
+                })
+
+        for chave_sub, (_, item_n1) in melhor_por_sub.items():
             vistos_n1.add(chave_sub)
-
-            capitais_n1.append({
-                "iso": iso,
-                "pais": pais_nome_wd.get(iso, iso),
-                "regiao": regiao_nome if regiao_nome and not re.match(r"^Q\d+$", regiao_nome) else cap_lbl,
-                "nome": cap_lbl,
-                "lng": coords[0],
-                "lat": coords[1],
-            })
-
+            capitais_n1.append(item_n1)
+            
         time.sleep(0.25)
 
     print(f"Wikidata Nível 1 carregado: {len(capitais_n1)} capitais de 1ª subdivisão.", flush=True)
@@ -481,7 +494,7 @@ def executar():
         if cod1 not in melhor_ppla_por_cod1 or score > melhor_ppla_por_cod1[cod1][0]:
             melhor_ppla_por_cod1[cod1] = (score, c)
 
-    for cod1, (_, c) in sorted(melhor_ppla_por_cod1.items()):
+        for cod1, (_, c) in sorted(melhor_ppla_por_cod1.items()):
         iso = c["iso"]
         reg_nome = c["regiao_adm1"] or c["nome"]
         reg_norm = normalizar(reg_nome)
@@ -490,7 +503,8 @@ def executar():
         ja_existe = any(
             reg_exist["regiao_norm"] == reg_norm
             or reg_exist["cap_norm"] == cap_norm
-            or distancia_km(reg_exist["lat"], reg_exist["lng"], c["lat"], c["lng"]) < 25.0
+            or (reg_norm and reg_exist["regiao_norm"] and (reg_norm in reg_exist["regiao_norm"] or reg_exist["regiao_norm"] in reg_norm))
+            or distancia_km(reg_exist["lat"], reg_exist["lng"], c["lat"], c["lng"]) < 45.0
             for reg_exist in n1_por_iso[iso]
         )
         if ja_existe:
