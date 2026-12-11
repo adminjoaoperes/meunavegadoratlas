@@ -107,7 +107,7 @@ def consultar_wikidata_sparql(query):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "AtlasMundialSeculoXXI/57.0 (https://minjoaoperes.github.io; contact@minjoaoperes.github.io)",
+            "User-Agent": "AtlasMundialSeculoXXI/59.0 (https://minjoaoperes.github.io; contact@minjoaoperes.github.io)",
             "Accept": "application/sparql-results+json",
         },
     )
@@ -277,11 +277,16 @@ def carregar_geonames_completo():
             nomes_admin1[partes[0].strip()] = partes[1].strip()
 
     nomes_admin2 = {}
+    total_adm2_oficiais_por_iso = defaultdict(int)
     txt_admin2 = baixar_com_fallback(GEONAMES_URLS["admin2"]).decode("utf-8", errors="replace")
     for linha in txt_admin2.splitlines():
         partes = linha.split("\t")
         if len(partes) >= 2:
-            nomes_admin2[partes[0].strip()] = partes[1].strip()
+            cod = partes[0].strip()
+            nomes_admin2[cod] = partes[1].strip()
+            iso_c = cod.split(".", 1)[0].upper()
+            if len(iso_c) == 2:
+                total_adm2_oficiais_por_iso[iso_c] += 1
 
     zip_raw = baixar_com_fallback(GEONAMES_URLS["cities500"], timeout=120)
     if not zip_raw or zip_raw[:2] != b"PK":
@@ -291,6 +296,8 @@ def carregar_geonames_completo():
     qtd_ppla2_por_iso = defaultdict(int)
     qtd_ppla3_por_iso = defaultdict(int)
     qtd_ppla4_por_iso = defaultdict(int)
+    # Contabiliza localidades distintas (excluindo bairros PPLX) agrupadas por unidade ADM3 em cada país
+    localidades_por_adm3 = defaultdict(set)
 
     with zipfile.ZipFile(io.BytesIO(zip_raw)) as zf:
         txt_nome = next(n for n in zf.namelist() if n.endswith(".txt"))
@@ -299,8 +306,12 @@ def carregar_geonames_completo():
             for row in leitor:
                 if len(row) < 15:
                     continue
+                geonameid = row[0].strip()
                 fcode = row[7].strip()
                 iso = row[8].strip().upper()
+                adm1 = row[10].strip()
+                adm2 = row[11].strip()
+                adm3 = row[12].strip()
 
                 if iso:
                     if fcode == "PPLA2":
@@ -309,6 +320,10 @@ def carregar_geonames_completo():
                         qtd_ppla3_por_iso[iso] += 1
                     elif fcode == "PPLA4":
                         qtd_ppla4_por_iso[iso] += 1
+
+                    # Mede quantas localidades reais (exclui bairros/subdivisões urbanas PPLX) existem dentro de cada ADM3
+                    if adm1 and adm2 and adm3 and fcode.startswith("PPL") and fcode != "PPLX":
+                        localidades_por_adm3[(iso, f"{adm1}.{adm2}.{adm3}")].add(geonameid)
 
                 if fcode not in ("PPLC", "PPLA", "PPLA2", "PPLA3"):
                     continue
@@ -319,9 +334,6 @@ def carregar_geonames_completo():
                     pop = int(row[14] or 0)
                 except Exception:
                     continue
-                adm1 = row[10].strip()
-                adm2 = row[11].strip()
-                adm3 = row[12].strip()
                 nome_cidade = row[1].strip()
                 cod1 = f"{iso}.{adm1}"
                 cod2 = f"{iso}.{adm1}.{adm2}"
@@ -341,17 +353,34 @@ def carregar_geonames_completo():
                     "pop": pop,
                 })
 
-    # Regra hierárquica pura (sem listas fechadas de países e imune a bairros PPLX):
-    # - ADM2 (PPLA2) é subdivisão supramunicipal se o país possui um nível municipal/comunal de sedes abaixo dele (PPLA3 ou PPLA4).
-    #   Exemplos:
-    #     * Brasil, EUA, Itália, Espanha, Portugal, Alemanha: PPLA2 é o último nível de sede (PPLA3=0, PPLA4=0) -> PPLA2 é município local -> NÃO entra.
-    #     * Chile: PPLA2 = Província (56) e PPLA3 = Comuna (346) -> PPLA2 tem nível abaixo -> ENTRA no Nível 2 (laranja).
-    #     * França: PPLA2 = Departamento (101), PPLA3 = Arrondissement (333), PPLA4 = Comuna -> PPLA2 ENTRA no Nível 2 e PPLA3 ENTRA no Nível 3.
+    soma_loc_adm3 = defaultdict(int)
+    qtd_unidades_adm3 = defaultdict(int)
+    for (iso, _), ids in localidades_por_adm3.items():
+        soma_loc_adm3[iso] += len(ids)
+        qtd_unidades_adm3[iso] += 1
+
+    # Regras hierárquicas proporcionais globais (v59.0 — zero listas fechadas de países):
+    # 1) Nível 2 (ADM2 / PPLA2): entra quando o país tem um nível municipal/comunal sistemático abaixo dele
+    #    (sedes PPLA3/PPLA4 >= 40% do total de ADM2 do país e >= 3 sedes, cobrindo países pequenos e grandes
+    #    sem deixar sobras isoladas como na Turquia ativarem marcadores parciais).
+    # 2) Nível 3 (ADM3 / PPLA3): entra quando o país é supramunicipal em ADM2 E:
+    #    (a) possui sedes PPLA4 sistemáticas (>= 40% de PPLA3, padrão França), OU
+    #    (b) cada ADM3 agrupa em média >= 2.5 localidades distintas (PPL/PPLA4, sem PPLX), provando que ADM3
+    #        é uma divisão intermediária (distrito/subdistrito/cantão) acima das vilas/comunas locais,
+    #        enquanto exclui comunas finais como as do Chile (onde cada ADM3 = 1 comuna).
     adm2_eh_supramunicipal = {}
     adm3_eh_supramunicipal = {}
     for iso in isos_todos:
-        adm2_eh_supramunicipal[iso] = (qtd_ppla3_por_iso[iso] >= 5) or (qtd_ppla4_por_iso[iso] >= 5)
-        adm3_eh_supramunicipal[iso] = (qtd_ppla4_por_iso[iso] >= 5)
+        base_adm2 = max(total_adm2_oficiais_por_iso[iso], qtd_ppla2_por_iso[iso], 1)
+        sedes_abaixo_adm2 = qtd_ppla3_por_iso[iso] + qtd_ppla4_por_iso[iso]
+        eh_n2 = (sedes_abaixo_adm2 >= 3) and (sedes_abaixo_adm2 >= 0.4 * base_adm2)
+        adm2_eh_supramunicipal[iso] = eh_n2
+
+        base_adm3 = max(qtd_ppla3_por_iso[iso], 1)
+        tem_ppla4_sistematico = (qtd_ppla4_por_iso[iso] >= 3) and (qtd_ppla4_por_iso[iso] >= 0.4 * base_adm3)
+        media_loc_adm3 = (soma_loc_adm3[iso] / qtd_unidades_adm3[iso]) if qtd_unidades_adm3[iso] else 0.0
+        agrupa_localidades_adm3 = (qtd_ppla3_por_iso[iso] >= 3) and (media_loc_adm3 >= 2.5)
+        adm3_eh_supramunicipal[iso] = eh_n2 and (tem_ppla4_sistematico or agrupa_localidades_adm3)
 
     print(f"GeoNames carregado: {len(sedes_gn)} sedes administrativas (PPLC/PPLA/PPLA2/PPLA3).", flush=True)
     if len(sedes_gn) < 1000:
@@ -429,7 +458,6 @@ def executar():
             "lat": item["lat"],
         })
 
-    # Divisões de 1º nível recém-criadas cuja propriedade P36 ainda não foi atualizada nas bases globais
     suplemento_n1_recentes = [
         ("AO", "Angola", "Moxico Leste", "Cazombo", -11.8833, 22.9000),
         ("AO", "Angola", "Icolo e Bengo", "Catete", -9.1167, 13.7000),
@@ -505,7 +533,7 @@ def executar():
             "lat": c["lat"],
         })
 
-    # 3) Nível 2 (Bolinha Laranja) — PPLA2 quando o país possui nível municipal abaixo (ex.: Províncias do Chile, Departamentos da França)
+    # 3) Nível 2 (Bolinha Laranja) — PPLA2 quando ADM2 é subdivisão supramunicipal
     melhor_ppla2_por_cod2 = {}
     for c in sedes_gn:
         if c["fcode"] != "PPLA2" or not c["iso"] or not c["adm1"]:
@@ -533,7 +561,7 @@ def executar():
             "lat": c["lat"],
         })
 
-    # 4) Nível 3 (Bolinha Amarela) — PPLA3 quando o país possui nível comunal abaixo (ex.: Arrondissements da França)
+    # 4) Nível 3 (Bolinha Amarela) — PPLA3 quando ADM3 também é subdivisão supramunicipal
     melhor_ppla3_por_cod3 = {}
     for c in sedes_gn:
         if c["fcode"] != "PPLA3" or not c["iso"] or not c["adm1"]:
