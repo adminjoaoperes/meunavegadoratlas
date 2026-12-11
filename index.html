@@ -2514,6 +2514,95 @@ window.inicializarCamadaCapitaisOficiais = function() {
   map.on('mouseleave', 'capitais-oficiais-ponto', () => {
     map.getCanvas().style.cursor = '';
   });
+
+  if (!window._alinhadorCapitaisAtivo) {
+    window._alinhadorCapitaisAtivo = true;
+
+    const normCidade = (s) =>
+      String(s || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s*\([^)]*\)/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+
+    const alinharCapitaisComRotulosMapTiler = () => {
+      const srcCapitais = map.getSource('capitais-oficiais-src');
+      if (!srcCapitais || typeof srcCapitais.serialize !== 'function') return;
+
+      const serializado = srcCapitais.serialize();
+      const geojson = serializado && serializado.data;
+      if (!geojson || !Array.isArray(geojson.features) || !geojson.features.length) return;
+
+      const style = map.getStyle();
+      if (!style || !style.layers) return;
+
+      const camadasCidade = style.layers.filter(
+        (l) => l.type === 'symbol' && (l['source-layer'] === 'place_label' || l['source-layer'] === 'place')
+      );
+      if (!camadasCidade.length) return;
+
+      const fontesVistas = new Set();
+      const pontosMapa = [];
+
+      for (const camada of camadasCidade) {
+        const chaveSrc = `${camada.source}::${camada['source-layer']}`;
+        if (fontesVistas.has(chaveSrc)) continue;
+        fontesVistas.add(chaveSrc);
+
+        const feats = map.querySourceFeatures(camada.source, { sourceLayer: camada['source-layer'] }) || [];
+        for (const f of feats) {
+          if (!f.geometry || f.geometry.type !== 'Point') continue;
+          const p = f.properties || {};
+          const cls = String(p.class || '');
+          if (cls && !['city', 'town', 'village', 'capital', 'state_capital', 'region_capital', 'settlement'].includes(cls)) {
+            continue;
+          }
+          const nomes = [p.name, p['name:pt'], p['name:en'], p['name:es'], p['name:fr'], p.name_en, p.name_int]
+            .filter(Boolean)
+            .map(normCidade);
+          if (!nomes.length) continue;
+          pontosMapa.push({ nomes, coords: f.geometry.coordinates });
+        }
+      }
+
+      if (!pontosMapa.length) return;
+
+      let alterou = false;
+      for (const cap of geojson.features) {
+        if (!cap || !cap.geometry || cap._alinhadaMapTiler) continue;
+        const nomeCap = normCidade(cap.properties && cap.properties.nome);
+        if (!nomeCap) continue;
+
+        const [lng1, lat1] = cap.geometry.coordinates;
+        let melhor = null;
+        let menorDist = Infinity;
+
+        for (const pm of pontosMapa) {
+          if (!pm.nomes.includes(nomeCap)) continue;
+          const [lng2, lat2] = pm.coords;
+          const d = Math.hypot(lng2 - lng1, lat2 - lat1); // ~0.12 graus ≈ 13 km
+          if (d < 0.12 && d < menorDist) {
+            menorDist = d;
+            melhor = pm.coords;
+          }
+        }
+
+        if (melhor) {
+          cap.geometry.coordinates = [melhor[0], melhor[1]];
+          cap._alinhadaMapTiler = true;
+          alterou = true;
+        }
+      }
+
+      if (alterou) {
+        srcCapitais.setData(geojson);
+      }
+    };
+
+    map.on('idle', alinharCapitaisComRotulosMapTiler);
+    setTimeout(alinharCapitaisComRotulosMapTiler, 1500);
+  }
 };
 
 window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
