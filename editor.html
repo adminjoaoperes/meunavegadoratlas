@@ -3,614 +3,484 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Editor Manual — Atlas Mundial para o Século XXI</title>
-  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <title>Editor de Rótulos Manuais — Atlas Mundial</title>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
   <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --ok: #10b981;
-      --danger: #ef4444;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
-    header {
-      background: #020617;
-      border-bottom: 1px solid var(--border);
-      padding: 14px 20px;
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
+      height: 100vh;
+      overflow: hidden;
+      background: #f3f4f6;
+      color: #111827;
     }
-    header h1 { margin: 0; font-size: 16px; letter-spacing: 0.4px; }
-    header a { color: #60a5fa; text-decoration: none; font-size: 13px; }
-    .container {
-      max-width: 1240px;
-      margin: 18px auto;
-      padding: 0 16px;
+    #sidebar {
+      width: 390px;
+      max-width: 100%;
+      background: #ffffff;
+      border-right: 1px solid #e5e7eb;
+      padding: 18px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 10;
+    }
+    h1 {
+      font-size: 16px;
+      margin: 0 0 4px 0;
+      color: #1e3a8a;
+    }
+    .sub {
+      font-size: 12px;
+      color: #4b5563;
+      margin: 0 0 6px 0;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .row {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 18px;
+      gap: 10px;
     }
-    @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px;
-    }
-    .card h2 { margin: 0 0 12px; font-size: 15px; color: #e2e8f0; }
-    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
-    .tab {
-      flex: 1;
-      padding: 10px;
-      border: 1px solid var(--border);
-      background: #0f172a;
-      color: var(--muted);
-      border-radius: 8px;
-      cursor: pointer;
+    label {
+      font-size: 12px;
       font-weight: 600;
-      font-size: 13px;
+      color: #374151;
     }
-    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; margin-top: 10px; }
-    input, select {
+    input, select, textarea {
       width: 100%;
       padding: 8px 10px;
+      border: 1px solid #d1d5db;
       border-radius: 6px;
-      border: 1px solid var(--border);
-      background: #0f172a;
-      color: var(--text);
       font-size: 13px;
+      font-family: inherit;
+      background: #fff;
     }
-    .color-row { display: flex; gap: 8px; align-items: center; }
-    .color-swatch {
-      width: 34px;
-      height: 34px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      flex-shrink: 0;
-      background: #5862b0;
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
     }
-    .btn {
-      margin-top: 14px;
-      width: 100%;
-      padding: 10px 14px;
+    .color-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .color-row input[type="color"] {
+      width: 44px;
+      height: 36px;
+      padding: 2px;
+      cursor: pointer;
+    }
+    .btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    button {
+      padding: 10px 12px;
       border: none;
-      border-radius: 8px;
+      border-radius: 6px;
+      font-size: 13px;
       font-weight: 600;
-      font-size: 14px;
       cursor: pointer;
-      background: var(--accent);
-      color: #fff;
+      transition: background 0.15s;
     }
-    .btn:hover { background: var(--accent-hover); }
-    .btn-ok { background: var(--ok); color: #052e16; }
-    .btn-ok:hover { filter: brightness(1.08); }
-    .btn-sm {
-      padding: 5px 9px;
+    #btn-gerar {
+      background: #1d4ed8;
+      color: #ffffff;
+      grid-column: span 2;
+    }
+    #btn-gerar:hover { background: #1e40af; }
+    #btn-copiar {
+      background: #059669;
+      color: #ffffff;
+    }
+    #btn-copiar:hover { background: #047857; }
+    #btn-limpar {
+      background: #e5e7eb;
+      color: #1f2937;
+      border: 1px solid #d1d5db;
+    }
+    #btn-limpar:hover { background: #d1d5db; }
+    textarea {
+      font-family: 'Fira Code', monospace;
       font-size: 12px;
-      border-radius: 5px;
-      border: none;
-      cursor: pointer;
-      background: var(--danger);
-      color: #fff;
+      min-height: 155px;
+      resize: vertical;
+      background: #f9fafb;
     }
-    #mini-map { height: 300px; border-radius: 8px; border: 1px solid var(--border); margin-top: 8px; }
-    .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
-    .status {
-      margin-top: 10px;
-      padding: 9px 12px;
-      border-radius: 6px;
+    #status {
       font-size: 12px;
-      display: none;
+      color: #059669;
+      min-height: 16px;
+      font-weight: 500;
     }
-    .status.ok { display: block; background: rgba(16,185,129,0.18); border: 1px solid var(--ok); color: #6ee7b7; }
-    .status.err { display: block; background: rgba(239,68,68,0.18); border: 1px solid var(--danger); color: #fca5a5; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
-    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; }
-    .badge {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      color: #000;
+    #map {
+      flex: 1;
+      height: 100%;
+    }
+    @media (max-width: 768px) {
+      body { flex-direction: column; }
+      #sidebar { width: 100%; height: 55vh; border-right: none; border-bottom: 1px solid #e5e7eb; }
+      #map { height: 45vh; }
     }
   </style>
 </head>
 <body>
-  <header>
-    <h1>Editor Manual — Atlas Mundial para o Século XXI</h1>
-    <a href="./index.html">← Voltar ao Mapa Principal</a>
-  </header>
-
-  <div class="container">
-    <!-- COLUNA ESQUERDA: CONEXÃO GITHUB + FORMULÁRIOS -->
+  <div id="sidebar">
     <div>
-      <div class="card" style="margin-bottom: 16px;">
-        <h2>1. Conexão com o Repositório GitHub</h2>
-        <div class="grid-2">
-          <div>
-            <label>Usuário / Dono</label>
-            <input id="gh-owner" value="adminjoaoperes" />
-          </div>
-          <div>
-            <label>Repositório</label>
-            <input id="gh-repo" value="meunavegadoratlas" />
-          </div>
-        </div>
-        <label>GitHub Personal Access Token (salvo apenas neste navegador)</label>
-        <input id="gh-token" type="password" placeholder="github_pat_... ou ghp_..." />
-        <div class="hint">Permissão necessária: <b>Contents: Read and write</b> no repositório.</div>
-        <button class="btn" onclick="conectarECarregar()">Conectar e Carregar Dados Atuais do Repositório</button>
-        <div id="status-gh" class="status"></div>
+      <h1>Editor de Rótulos Manuais</h1>
+      <p class="sub">Clique no mapa para definir as coordenadas e gere o bloco para o <code>rotulos_manuais.json</code>.</p>
+    </div>
+
+    <div class="field">
+      <label for="rotulo-name">Nome do rótulo</label>
+      <input type="text" id="rotulo-name" placeholder="Ex.: Província de Khánh Hòa" />
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="rotulo-font">Font</label>
+        <select id="rotulo-font">
+          <option value="Eczar" selected>Eczar</option>
+          <option value="Open Sans">Open Sans</option>
+          <option value="Noto Sans">Noto Sans</option>
+        </select>
       </div>
-
-      <div class="card">
-        <h2>2. Adicionar Novo Registro Manual</h2>
-        <div class="tabs">
-          <button id="tab-rotulo" class="tab active" onclick="trocarAba('rotulo')">Rótulo Administrativo / Texto</button>
-          <button id="tab-capital" class="tab" onclick="trocarAba('capital')">Capital Manual (Ponto)</button>
-        </div>
-
-        <!-- FORMULÁRIO RÓTULO -->
-        <div id="form-rotulo">
-          <label>Name (Texto do Rótulo)</label>
-          <input id="r-name" placeholder="Ex.: Província de Khánh Hòa" />
-
-          <div class="grid-2">
-            <div>
-              <label>Font</label>
-              <select id="r-font">
-                <option value="Eczar" selected>Eczar</option>
-                <option value="Noto Sans">Noto Sans</option>
-                <option value="Open Sans">Open Sans</option>
-              </select>
-            </div>
-            <div>
-              <label>Style</label>
-              <select id="r-style">
-                <option value="Semi Bold" selected>Semi Bold</option>
-                <option value="Regular">Regular</option>
-                <option value="Medium">Medium</option>
-                <option value="Bold">Bold</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div>
-              <label>Size (px)</label>
-              <input id="r-size" type="number" step="0.5" value="12" />
-            </div>
-            <div>
-              <label>Transform</label>
-              <select id="r-transform">
-                <option value="Uppercase" selected>Uppercase</option>
-                <option value="None">None</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div>
-              <label>Color (código hex ou rgba)</label>
-              <div class="color-row">
-                <input id="r-color" type="text" value="#5862b0" placeholder="#5862b0" oninput="atualizarPreviewCor()" />
-                <div id="r-color-swatch" class="color-swatch"></div>
-              </div>
-            </div>
-            <div>
-              <label>Opacity (0 a 1)</label>
-              <input id="r-opacity" type="number" step="0.05" min="0" max="1" value="1.0" />
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div>
-              <label>Minzoom (zoom mínimo)</label>
-              <input id="r-minzoom" type="number" step="0.5" min="0" max="22" value="4" />
-            </div>
-            <div>
-              <label>Maxzoom (zoom máximo)</label>
-              <input id="r-maxzoom" type="number" step="0.5" min="0" max="22" value="12" />
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div>
-              <label>Longitude (clique no mapa ao lado)</label>
-              <input id="r-lng" type="number" step="0.00001" placeholder="109.0200" />
-            </div>
-            <div>
-              <label>Latitude</label>
-              <input id="r-lat" type="number" step="0.00001" placeholder="12.2500" />
-            </div>
-          </div>
-
-          <button class="btn" onclick="adicionarRotuloLista()">+ Adicionar Rótulo à Lista</button>
-        </div>
-
-        <!-- FORMULÁRIO CAPITAL -->
-        <div id="form-capital" style="display:none;">
-          <label>Nome da Cidade / Capital</label>
-          <input id="c-nome" placeholder="Ex.: Nha Trang" />
-
-          <div class="grid-2">
-            <div>
-              <label>Região / Divisão Administrativa</label>
-              <input id="c-regiao" placeholder="Ex.: Khánh Hòa" />
-            </div>
-            <div>
-              <label>País</label>
-              <input id="c-pais" placeholder="Ex.: Vietnã" />
-            </div>
-          </div>
-
-          <label>Hierarquia (Nível e Cor no Atlas)</label>
-          <select id="c-nivel">
-            <option value="0">Nível 0 — Capital Nacional (Bolinha Azul)</option>
-            <option value="1" selected>Nível 1 — Capital Estadual / Provincial (Bolinha Vermelha)</option>
-            <option value="2">Nível 2 — Sede Departamental / Regional (Bolinha Laranja)</option>
-            <option value="3">Nível 3 — Sede Sub-regional / Comunal (Bolinha Amarela)</option>
-          </select>
-
-          <div class="grid-2">
-            <div>
-              <label>Longitude (clique no mapa ao lado)</label>
-              <input id="c-lng" type="number" step="0.00001" placeholder="109.1959" />
-            </div>
-            <div>
-              <label>Latitude</label>
-              <input id="c-lat" type="number" step="0.00001" placeholder="12.2306" />
-            </div>
-          </div>
-
-          <button class="btn" onclick="adicionarCapitalLista()">+ Adicionar Capital à Lista</button>
-        </div>
+      <div class="field">
+        <label for="rotulo-style">Style</label>
+        <select id="rotulo-style">
+          <option value="Semi Bold" selected>Semi Bold</option>
+          <option value="Bold">Bold</option>
+          <option value="Medium">Medium</option>
+          <option value="Regular">Regular</option>
+        </select>
       </div>
     </div>
 
-    <!-- COLUNA DIREITA: SELETOR DE COORDENADAS + LISTAS + SALVAR -->
-    <div>
-      <div class="card" style="margin-bottom: 16px;">
-        <h2>3. Seletor Visual de Coordenadas</h2>
-        <div class="hint">Clique em qualquer ponto do mapa abaixo para preencher automaticamente Longitude e Latitude.</div>
-        <div id="mini-map"></div>
+    <div class="row">
+      <div class="field">
+        <label for="rotulo-size">Size (px)</label>
+        <input type="number" id="rotulo-size" value="13" min="6" max="48" step="1" />
       </div>
-
-      <div class="card">
-        <h2>4. Registros Salvos (Prontos para Enviar ao GitHub)</h2>
-
-        <h3 style="font-size:13px; color:#93c5fd; margin:10px 0 4px;">Rótulos Manuais (<span id="count-rotulos">0</span>)</h3>
-        <table>
-          <thead><tr><th>Texto</th><th>Tipografia / Zoom</th><th>Coords</th><th></th></tr></thead>
-          <tbody id="tbody-rotulos"></tbody>
-        </table>
-
-        <h3 style="font-size:13px; color:#fca5a5; margin:16px 0 4px;">Capitais Manuais (<span id="count-capitais">0</span>)</h3>
-        <table>
-          <thead><tr><th>Cidade (Região)</th><th>Nível</th><th>Coords</th><th></th></tr></thead>
-          <tbody id="tbody-capitais"></tbody>
-        </table>
-
-        <button class="btn btn-ok" onclick="salvarTudoNoGitHub()">Enviar e Salvar Tudo no GitHub</button>
-        <div id="status-save" class="status"></div>
+      <div class="field">
+        <label for="rotulo-transform">Transform</label>
+        <select id="rotulo-transform">
+          <option value="Uppercase" selected>Uppercase</option>
+          <option value="None">None</option>
+        </select>
       </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="rotulo-color">Color</label>
+        <div class="color-row">
+          <input type="color" id="rotulo-color-picker" value="#0003B3" />
+          <input type="text" id="rotulo-color" value="#0003B3" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="rotulo-opacity">Opacity (0 a 1 ou %)</label>
+        <input type="text" id="rotulo-opacity" value="0.6" placeholder="0.6 ou 60%" />
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="rotulo-overlap">Overlap</label>
+      <select id="rotulo-overlap">
+        <option value="Never" selected>Never (esconde se colidir)</option>
+        <option value="Cooperative">Cooperative (não deixa sobrepor)</option>
+        <option value="Always">Always (sempre visível)</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="rotulo-minzoom">Min Zoom</label>
+        <input type="number" id="rotulo-minzoom" value="5" min="0" max="22" step="0.5" />
+      </div>
+      <div class="field">
+        <label for="rotulo-maxzoom">Max Zoom</label>
+        <input type="number" id="rotulo-maxzoom" value="22" min="0" max="22" step="0.5" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="rotulo-lng">Longitude</label>
+        <input type="number" id="rotulo-lng" step="0.00001" placeholder="108.89294" />
+      </div>
+      <div class="field">
+        <label for="rotulo-lat">Latitude</label>
+        <input type="number" id="rotulo-lat" step="0.00001" placeholder="12.02485" />
+      </div>
+    </div>
+
+    <div class="btns">
+      <button type="button" id="btn-gerar">Gerar JSON e Pré-visualizar</button>
+      <button type="button" id="btn-copiar">Copiar JSON</button>
+      <button type="button" id="btn-limpar">Limpar informações</button>
+    </div>
+
+    <div id="status"></div>
+
+    <div class="field">
+      <label for="rotulo-json-output">Saída JSON (cole dentro de rotulos_manuais.json)</label>
+      <textarea id="rotulo-json-output" readonly placeholder="O objeto JSON aparecerá aqui..."></textarea>
     </div>
   </div>
 
+  <div id="map"></div>
+
   <script>
-    let abaAtual = 'rotulo';
-    let rotulosManuais = [];
-    let capitaisManuais = [];
-    let shaRotulos = null;
-    let shaCapitais = null;
-    let branchPadrao = 'main';
+    const MAPTILER_KEY = 'ioli7P5LedAxlBu2ayny'; // Substitua pela sua chave MapTiler caso use estilo privado
+    const STYLE_URL = 'https://api.maptiler.com/maps/01a236a5-c330-7750-ac7a-b7880efc4bfc/style.json?key=ioli7P5LedAxlBu2ayny';
 
-    document.getElementById('gh-owner').value = localStorage.getItem('atlas_gh_owner') || 'adminjoaoperes';
-    document.getElementById('gh-repo').value = localStorage.getItem('atlas_gh_repo') || 'meunavegadoratlas';
-    document.getElementById('gh-token').value = localStorage.getItem('atlas_gh_token') || '';
-
-    function atualizarPreviewCor() {
-      const val = document.getElementById('r-color').value.trim();
-      document.getElementById('r-color-swatch').style.background = val || '#5862b0';
-    }
-
-    const miniMap = new maplibregl.Map({
-      container: 'mini-map',
-      style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
-      center: [15, 0],
-      zoom: 2
-    });
-    let marcador = null;
-
-    miniMap.on('click', (e) => {
-      const lng = Number(e.lngLat.lng.toFixed(5));
-      const lat = Number(e.lngLat.lat.toFixed(5));
-      if (!marcador) {
-        marcador = new maplibregl.Marker({ color: '#ef4444' }).setLngLat([lng, lat]).addTo(miniMap);
-      } else {
-        marcador.setLngLat([lng, lat]);
-      }
-      if (abaAtual === 'rotulo') {
-        document.getElementById('r-lng').value = lng;
-        document.getElementById('r-lat').value = lat;
-      } else {
-        document.getElementById('c-lng').value = lng;
-        document.getElementById('c-lat').value = lat;
-      }
+    const map = new maplibregl.Map({
+      container: 'map',
+      style: STYLE_URL,
+      center: [108.89294, 12.02485],
+      zoom: 6.5
     });
 
-    function trocarAba(aba) {
-      abaAtual = aba;
-      document.getElementById('tab-rotulo').classList.toggle('active', aba === 'rotulo');
-      document.getElementById('tab-capital').classList.toggle('active', aba === 'capital');
-      document.getElementById('form-rotulo').style.display = aba === 'rotulo' ? 'block' : 'none';
-      document.getElementById('form-capital').style.display = aba === 'capital' ? 'block' : 'none';
-    }
+    map.addControl(new maplibregl.NavigationControl(), 'top-right');
 
-    function mostrarStatus(id, texto, ok) {
-      const el = document.getElementById(id);
-      el.textContent = texto;
-      el.className = 'status ' + (ok ? 'ok' : 'err');
-    }
+    let marker = null;
 
-    function utf8ToB64(str) {
-      return btoa(unescape(encodeURIComponent(str)));
-    }
-    function b64ToUtf8(b64) {
-      return decodeURIComponent(escape(atob(b64.replace(/\n/g, ''))));
-    }
+    const elName = document.getElementById('rotulo-name');
+    const elFont = document.getElementById('rotulo-font');
+    const elStyle = document.getElementById('rotulo-style');
+    const elSize = document.getElementById('rotulo-size');
+    const elTransform = document.getElementById('rotulo-transform');
+    const elColor = document.getElementById('rotulo-color');
+    const elColorPicker = document.getElementById('rotulo-color-picker');
+    const elOpacity = document.getElementById('rotulo-opacity');
+    const elOverlap = document.getElementById('rotulo-overlap');
+    const elMinZoom = document.getElementById('rotulo-minzoom');
+    const elMaxZoom = document.getElementById('rotulo-maxzoom');
+    const elLng = document.getElementById('rotulo-lng');
+    const elLat = document.getElementById('rotulo-lat');
+    const elOutput = document.getElementById('rotulo-json-output');
+    const elStatus = document.getElementById('status');
 
-    async function detectarBranchPadrao(owner, repo, token) {
-      const resp = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Accept': 'application/vnd.github+json'
-        }
-      });
-      if (!resp.ok) {
-        throw new Error(`Repositório ${owner}/${repo} não acessível (HTTP ${resp.status}).`);
+    elColorPicker.addEventListener('input', () => {
+      elColor.value = elColorPicker.value.toUpperCase();
+      atualizarPreview();
+    });
+
+    elColor.addEventListener('input', () => {
+      if (/^#[0-9A-Fa-f]{6}$/.test(elColor.value.trim())) {
+        elColorPicker.value = elColor.value.trim();
       }
-      const info = await resp.json();
-      branchPadrao = info.default_branch || 'main';
-      return branchPadrao;
+      atualizarPreview();
+    });
+
+    function parseOpacity(val) {
+      const raw = String(val !== undefined && val !== null ? val : 1).replace('%', '').trim();
+      let num = Number(raw);
+      if (!Number.isFinite(num)) return 1;
+      if (num > 1) num = num / 100;
+      return Math.max(0, Math.min(1, Number(num.toFixed(2))));
     }
 
-    async function lerArquivoGitHub(owner, repo, token, path) {
-      const url = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${branchPadrao}`;
-      const resp = await fetch(url, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Accept': 'application/vnd.github+json'
-        }
-      });
-      if (resp.status === 404) return { sha: null, content: null };
-      if (!resp.ok) throw new Error(`Erro ao ler ${path}: HTTP ${resp.status}`);
-      const json = await resp.json();
-      const textoLimpo = b64ToUtf8(json.content || '').trim();
-      return { sha: json.sha, content: textoLimpo ? JSON.parse(textoLimpo) : null };
-    }
-
-    async function gravarArquivoGitHub(owner, repo, token, path, objetoJson, shaAtual, mensagem) {
-      const url = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
-      const body = {
-        message: mensagem,
-        content: utf8ToB64(JSON.stringify(objetoJson, null, 2)),
-        branch: branchPadrao
+    function construirObjetoRotulo() {
+      const lng = Number(elLng.value);
+      const lat = Number(elLat.value);
+      return {
+        name: elName.value.trim() || 'Novo Rótulo',
+        font: elFont.value,
+        style: elStyle.value,
+        size: Number(elSize.value) || 13,
+        transform: elTransform.value,
+        color: elColor.value.trim() || '#0003B3',
+        opacity: parseOpacity(elOpacity.value),
+        overlap: elOverlap.value || 'Never',
+        minzoom: Number(elMinZoom.value) || 0,
+        maxzoom: Number(elMaxZoom.value) || 22,
+        coordinates: [
+          Number.isFinite(lng) ? Number(lng.toFixed(5)) : 0,
+          Number.isFinite(lat) ? Number(lat.toFixed(5)) : 0
+        ]
       };
-      if (shaAtual) body.sha = shaAtual;
-
-      const resp = await fetch(url, {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Accept': 'application/vnd.github+json',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(body)
-      });
-      if (!resp.ok) {
-        const errTxt = await resp.text();
-        throw new Error(`Falha ao gravar ${path}: ${resp.status} — ${errTxt}`);
-      }
-      const resJson = await resp.json();
-      return resJson.content.sha;
     }
 
-    async function conectarECarregar() {
-      const owner = document.getElementById('gh-owner').value.trim();
-      const repo = document.getElementById('gh-repo').value.trim();
-      const token = document.getElementById('gh-token').value.trim();
-      if (!owner || !repo || !token) {
-        mostrarStatus('status-gh', 'Preencha usuário, repositório e token do GitHub.', false);
-        return;
-      }
-      localStorage.setItem('atlas_gh_owner', owner);
-      localStorage.setItem('atlas_gh_repo', repo);
-      localStorage.setItem('atlas_gh_token', token);
+    function atualizarPreview() {
+      if (!map.isStyleLoaded()) return;
+      const obj = construirObjetoRotulo();
+      const hasCoords = elLng.value !== '' && elLat.value !== '' && Number.isFinite(obj.coordinates[0]) && Number.isFinite(obj.coordinates[1]);
 
-      try {
-        await detectarBranchPadrao(owner, repo, token);
-        const r1 = await lerArquivoGitHub(owner, repo, token, 'rotulos_manuais.json');
-        shaRotulos = r1.sha;
-        rotulosManuais = Array.isArray(r1.content) ? r1.content : [];
-
-        const r2 = await lerArquivoGitHub(owner, repo, token, 'capitais_manuais.json');
-        shaCapitais = r2.sha;
-        capitaisManuais = (r2.content && Array.isArray(r2.content.features)) ? r2.content.features : [];
-
-        renderizarTabelas();
-        mostrarStatus('status-gh', `Conectado! Carregados ${rotulosManuais.length} rótulos e ${capitaisManuais.length} capitais manuais.`, true);
-      } catch (e) {
-        mostrarStatus('status-gh', e.message, false);
-      }
-    }
-
-    function adicionarRotuloLista() {
-      const name = document.getElementById('r-name').value.trim();
-      const font = document.getElementById('r-font').value;
-      const style = document.getElementById('r-style').value;
-      const size = Number(document.getElementById('r-size').value) || 12;
-      const transform = document.getElementById('r-transform').value;
-      const color = document.getElementById('r-color').value.trim() || '#5862b0';
-      const opacity = Number(document.getElementById('r-opacity').value);
-      const minzoom = Number(document.getElementById('r-minzoom').value);
-      const maxzoom = Number(document.getElementById('r-maxzoom').value);
-      const lng = Number(document.getElementById('r-lng').value);
-      const lat = Number(document.getElementById('r-lat').value);
-
-      if (!name || !Number.isFinite(lng) || !Number.isFinite(lat)) {
-        alert('Preencha o Name e clique no mapa (ou digite Longitude e Latitude).');
-        return;
-      }
-
-      rotulosManuais.push({
-        name,
-        font,
-        style,
-        size,
-        transform,
-        color,
-        opacity: Number.isFinite(opacity) ? opacity : 1.0,
-        minzoom: Number.isFinite(minzoom) ? minzoom : 0,
-        maxzoom: Number.isFinite(maxzoom) ? maxzoom : 22,
-        coordinates: [lng, lat]
-      });
-      document.getElementById('r-name').value = '';
-      renderizarTabelas();
-    }
-
-    function adicionarCapitalLista() {
-      const nome = document.getElementById('c-nome').value.trim();
-      const regiao = document.getElementById('c-regiao').value.trim() || nome;
-      const pais = document.getElementById('c-pais').value.trim() || '';
-      const nivel = Number(document.getElementById('c-nivel').value);
-      const lng = Number(document.getElementById('c-lng').value);
-      const lat = Number(document.getElementById('c-lat').value);
-
-      if (!nome || !Number.isFinite(lng) || !Number.isFinite(lat)) {
-        alert('Preencha o Nome da Capital e clique no mapa (ou digite Longitude e Latitude).');
-        return;
-      }
-
-      capitaisManuais.push({
-        type: 'Feature',
-        properties: {
-          id: 'cap_manual_' + Date.now(),
-          nome,
-          regiao,
-          pais,
-          nivel,
-          capital: nivel + 1,
-          fonte: 'manual_editor'
-        },
-        geometry: {
-          type: 'Point',
-          coordinates: [lng, lat]
+      if (hasCoords) {
+        if (!marker) {
+          marker = new maplibregl.Marker({ draggable: true, color: '#dc2626' })
+            .setLngLat(obj.coordinates)
+            .addTo(map);
+          marker.on('dragend', () => {
+            const pos = marker.getLngLat();
+            elLng.value = pos.lng.toFixed(5);
+            elLat.value = pos.lat.toFixed(5);
+            gerarJSON();
+          });
+        } else {
+          marker.setLngLat(obj.coordinates);
         }
-      });
-      document.getElementById('c-nome').value = '';
-      document.getElementById('c-regiao').value = '';
-      renderizarTabelas();
-    }
+      }
 
-    function removerRotulo(idx) {
-      rotulosManuais.splice(idx, 1);
-      renderizarTabelas();
-    }
+      const textoFinal = obj.transform.toLowerCase() === 'uppercase' ? obj.name.toUpperCase() : obj.name;
+      const allowOverlap = obj.overlap === 'Always' || obj.overlap === 'Cooperative';
+      const ignorePlacement = obj.overlap === 'Always';
 
-    function removerCapital(idx) {
-      capitaisManuais.splice(idx, 1);
-      renderizarTabelas();
-    }
-
-    function renderizarTabelas() {
-      document.getElementById('count-rotulos').textContent = rotulosManuais.length;
-      document.getElementById('tbody-rotulos').innerHTML = rotulosManuais.map((r, i) => `
-        <tr>
-          <td><span style="color:${r.color}; font-weight:700;">${r.name}</span></td>
-          <td>${r.font || 'Eczar'} ${r.style || ''} · ${r.size}px · z${r.minzoom ?? 0}–${r.maxzoom ?? 22}</td>
-          <td>${r.coordinates[0]}, ${r.coordinates[1]}</td>
-          <td><button class="btn-sm" onclick="removerRotulo(${i})">X</button></td>
-        </tr>
-      `).join('');
-
-      const coresNivel = {
-        0: ['#003da5', '#fff', 'Nível 0 (Azul)'],
-        1: ['#ff0000', '#fff', 'Nível 1 (Vermelho)'],
-        2: ['#FF8A05', '#000', 'Nível 2 (Laranja)'],
-        3: ['#ffe600', '#000', 'Nível 3 (Amarelo)']
+      const fc = {
+        type: 'FeatureCollection',
+        features: hasCoords ? [{
+          type: 'Feature',
+          properties: {
+            texto: textoFinal,
+            size: obj.size,
+            color: obj.color,
+            opacity: obj.opacity,
+            minzoom: obj.minzoom,
+            maxzoom: obj.maxzoom
+          },
+          geometry: {
+            type: 'Point',
+            coordinates: obj.coordinates
+          }
+        }] : []
       };
-      document.getElementById('count-capitais').textContent = capitaisManuais.length;
-      document.getElementById('tbody-capitais').innerHTML = capitaisManuais.map((f, i) => {
-        const p = f.properties || {};
-        const [bg, fg, lbl] = coresNivel[p.nivel] || ['#999', '#000', 'Nível ' + p.nivel];
-        return `
-          <tr>
-            <td><b>${p.nome}</b> (${p.regiao || '-'})</td>
-            <td><span class="badge" style="background:${bg}; color:${fg};">${lbl}</span></td>
-            <td>${f.geometry.coordinates[0]}, ${f.geometry.coordinates[1]}</td>
-            <td><button class="btn-sm" onclick="removerCapital(${i})">X</button></td>
-          </tr>
-        `;
-      }).join('');
-    }
 
-    async function salvarTudoNoGitHub() {
-      const owner = document.getElementById('gh-owner').value.trim();
-      const repo = document.getElementById('gh-repo').value.trim();
-      const token = document.getElementById('gh-token').value.trim();
-      if (!owner || !repo || !token) {
-        mostrarStatus('status-save', 'Conecte seu Token do GitHub no passo 1 antes de salvar.', false);
-        return;
+      if (map.getSource('preview-rotulo-src')) {
+        map.getSource('preview-rotulo-src').setData(fc);
+      } else {
+        map.addSource('preview-rotulo-src', { type: 'geojson', data: fc });
       }
 
+      // Dentro de atualizarPreview() no editor.html:
+  const fontMap = {
+    'Eczar': {
+      'Semi Bold': ['Eczar Semi Bold', 'Noto Sans Semi Bold'],
+      'Bold': ['Eczar Bold', 'Noto Sans Bold'],
+      'Medium': ['Eczar Medium', 'Noto Sans Medium'],
+      'Regular': ['Eczar Regular', 'Noto Sans Regular']
+    },
+    'Open Sans': {
+      'Semi Bold': ['Open Sans Semibold', 'Noto Sans Semi Bold'],
+      'Bold': ['Open Sans Bold', 'Noto Sans Bold'],
+      'Medium': ['Open Sans Semibold', 'Noto Sans Semi Bold'],
+      'Regular': ['Open Sans Regular', 'Noto Sans Regular']
+    },
+    'Noto Sans': {
+      'Semi Bold': ['Noto Sans Semi Bold'],
+      'Bold': ['Noto Sans Bold'],
+      'Medium': ['Noto Sans Medium'],
+      'Regular': ['Noto Sans Regular']
+    }
+  };
+  const fontPreview = (fontMap[obj.font] && fontMap[obj.font][obj.style]) || ['Eczar Semi Bold', 'Noto Sans Semi Bold'];
+      
+      if (!map.getLayer('preview-rotulo-layer')) {
+        map.addLayer({
+          id: 'preview-rotulo-layer',
+          type: 'symbol',
+          source: 'preview-rotulo-src',
+          filter: [
+            'all',
+            ['>=', ['zoom'], ['get', 'minzoom']],
+            ['<=', ['zoom'], ['get', 'maxzoom']]
+          ],
+          layout: {
+            'text-field': ['get', 'texto'],
+            'text-font': fontPreview,
+            'text-size': ['get', 'size'],
+            'text-letter-spacing': 0.08,
+            'text-max-width': 9,
+            'text-allow-overlap': allowOverlap,
+            'text-ignore-placement': ignorePlacement
+          },
+          paint: {
+            'text-color': ['get', 'color'],
+            'text-opacity': ['get', 'opacity'],
+            'text-halo-width': 0
+          }
+        });
+      } else {
+        map.setLayoutProperty('preview-rotulo-layer', 'text-font', fontPreview);
+        map.setLayoutProperty('preview-rotulo-layer', 'text-allow-overlap', allowOverlap);
+        map.setLayoutProperty('preview-rotulo-layer', 'text-ignore-placement', ignorePlacement);
+      }
+    }
+
+    function gerarJSON() {
+      const obj = construirObjetoRotulo();
+      elOutput.value = JSON.stringify(obj, null, 2);
+      atualizarPreview();
+      elStatus.textContent = 'JSON atualizado!';
+      setTimeout(() => { elStatus.textContent = ''; }, 2000);
+    }
+
+    map.on('click', (e) => {
+      elLng.value = e.lngLat.lng.toFixed(5);
+      elLat.value = e.lngLat.lat.toFixed(5);
+      gerarJSON();
+    });
+
+    [elName, elFont, elStyle, elSize, elTransform, elOpacity, elOverlap, elMinZoom, elMaxZoom, elLng, elLat].forEach((el) => {
+      el.addEventListener('input', atualizarPreview);
+      el.addEventListener('change', atualizarPreview);
+    });
+
+    document.getElementById('btn-gerar').addEventListener('click', gerarJSON);
+
+    document.getElementById('btn-copiar').addEventListener('click', async () => {
+      if (!elOutput.value) gerarJSON();
       try {
-        mostrarStatus('status-save', 'Gravando arquivos no repositório...', true);
-        await detectarBranchPadrao(owner, repo, token);
-        shaRotulos = await gravarArquivoGitHub(
-          owner, repo, token,
-          'rotulos_manuais.json',
-          rotulosManuais,
-          shaRotulos,
-          'Atualiza rotulos_manuais.json via Editor Web'
-        );
-
-        const fcCapitais = {
-          type: 'FeatureCollection',
-          features: capitaisManuais
-        };
-        shaCapitais = await gravarArquivoGitHub(
-          owner, repo, token,
-          'capitais_manuais.json',
-          fcCapitais,
-          shaCapitais,
-          'Atualiza capitais_manuais.json via Editor Web'
-        );
-
-        mostrarStatus('status-save', 'Salvo com sucesso no GitHub! Aguarde ~30s pelo deploy do Pages e recarregue o mapa.', true);
-      } catch (e) {
-        mostrarStatus('status-save', e.message, false);
+        await navigator.clipboard.writeText(elOutput.value);
+        elStatus.textContent = 'JSON copiado para a área de transferência!';
+      } catch {
+        elOutput.select();
+        document.execCommand('copy');
+        elStatus.textContent = 'JSON selecionado e copiado!';
       }
-    }
+      setTimeout(() => { elStatus.textContent = ''; }, 2500);
+    });
 
-    if (document.getElementById('gh-token').value) {
-      conectarECarregar();
-    }
+    document.getElementById('btn-limpar').addEventListener('click', () => {
+      elName.value = '';
+      elFont.value = 'Eczar';
+      elStyle.value = 'Semi Bold';
+      elSize.value = '13';
+      elTransform.value = 'Uppercase';
+      elColor.value = '#0003B3';
+      elColorPicker.value = '#0003B3';
+      elOpacity.value = '0.6';
+      elOverlap.value = 'Never';
+      elMinZoom.value = '5';
+      elMaxZoom.value = '22';
+      elLng.value = '';
+      elLat.value = '';
+      elOutput.value = '';
+
+      if (marker) {
+        marker.remove();
+        marker = null;
+      }
+
+      if (map.getSource('preview-rotulo-src')) {
+        map.getSource('preview-rotulo-src').setData({ type: 'FeatureCollection', features: [] });
+      }
+
+      elStatus.textContent = 'Informações limpas!';
+      setTimeout(() => { elStatus.textContent = ''; }, 2000);
+    });
   </script>
 </body>
 </html>
