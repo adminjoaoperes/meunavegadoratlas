@@ -2938,6 +2938,58 @@ window.alternarVisibilidadeRotulosOficiais = function(visivel) {
     if (visivel) map.moveLayer('rotulos-admin-texto');
   }
 };
+
+// Carrega e aplica dinamicamente apenas as camadas Nature (vegetação/solo) de nature_style.json
+window.aplicarCamadasNature = async function(beforeLayerId) {
+  if (!map) return;
+  try {
+    const resp = await fetch('./nature_style.json', { cache: 'no-cache' });
+    if (!resp.ok) return;
+    const estiloNature = await resp.json();
+
+    // 1. Registra as fontes vetoriais do estilo Nature (caso ainda não existam)
+    if (estiloNature.sources) {
+      for (const [sourceId, sourceDef] of Object.entries(estiloNature.sources)) {
+        if (!map.getSource(sourceId)) {
+          map.addSource(sourceId, sourceDef);
+        }
+      }
+    }
+
+    // 2. Filtra e adiciona apenas as camadas de vegetação/cobertura do solo (landcover / landuse)
+    const camadasNature = (estiloNature.layers || []).filter((layer) => {
+      const id = (layer.id || '').toLowerCase();
+      const srcLayer = (layer['source-layer'] || '').toLowerCase();
+      return (
+        srcLayer === 'landcover' ||
+        srcLayer === 'landuse' ||
+        id.includes('landcover') ||
+        id.includes('landuse') ||
+        id.includes('nature') ||
+        id.includes('forest') ||
+        id.includes('wood')
+      );
+    });
+
+    for (const layer of camadasNature) {
+      const novoId = `nature-ext-${layer.id}`;
+      if (map.getLayer(novoId)) continue;
+
+      const novaCamada = JSON.parse(JSON.stringify(layer));
+      novaCamada.id = novoId;
+      if (novaCamada.paint && novaCamada.paint['fill-pattern']) {
+        delete novaCamada.paint['fill-pattern'];
+        if (!novaCamada.paint['fill-color']) {
+          novaCamada.paint['fill-color'] = '#cbe0b8';
+        }
+      }
+
+      map.addLayer(novaCamada, beforeLayerId);
+    }
+  } catch (err) {
+    console.warn('Não foi possível aplicar camadas Nature:', err);
+  }
+};
     
     map.on('load', () => {
       map.setProjection({ type: 'globe' });
@@ -2981,7 +3033,7 @@ window.alternarVisibilidadeRotulosOficiais = function(visivel) {
         }
       }, camadaAgua || firstSymbolId);
 
-      map.addLayer({
+        map.addLayer({
         id: 'atlas-relevo-sombra',
         type: 'hillshade',
         source: 'maptiler-terrain',
@@ -2992,6 +3044,9 @@ window.alternarVisibilidadeRotulosOficiais = function(visivel) {
           'hillshade-exaggeration': 0.45
         }
       }, camadaAgua || firstSymbolId);
+
+        // Insere a cobertura vegetal Nature logo abaixo do sombreado do relevo
+        window.aplicarCamadasNature('atlas-relevo-sombra');
 
         window._geoJsonTematicoDK = gerarPoligonosTematicos();
         map.addSource('atlas-tematico-src', {
