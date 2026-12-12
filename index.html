@@ -2806,7 +2806,7 @@ window.inicializarCamadaRotulosOficiais = async function() {
 
   try {
     const [respAdmin, respIntrusos] = await Promise.all([
-      fetch('./rotulos_admin.geojson),
+      fetch('./rotulos_admin.geojson', { cache: 'no-cache' }).catch(() => null),
       fetch('./rotulos_intrusos.json', { cache: 'no-cache' }).catch(() => null)
     ]);
     if (!respAdmin || !respAdmin.ok) return;
