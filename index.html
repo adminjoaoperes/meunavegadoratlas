@@ -5965,6 +5965,16 @@ document.addEventListener('click', (ev) => {
     }, true);
   }
 })();
+
+  // Carrega os rótulos manuais uma única vez após o mapa estabilizar
+if (typeof map !== 'undefined' && map && !window._rotulosManuaisIniciados) {
+  window._rotulosManuaisIniciados = true;
+  map.once('idle', () => {
+    if (typeof window.inicializarCamadaRotulosOficiais === 'function') {
+      window.inicializarCamadaRotulosOficiais();
+    }
+  });
+}
 </script>
     <button id="btn-mostrar-info-regiao" type="button" style="
   display: none;
