@@ -2970,28 +2970,38 @@ window.aplicarCamadasNature = function(beforeLayerId) {
       type: 'fill',
       source: fontePlanetId,
       'source-layer': 'landcover',
-      paint: {
-        'fill-color': [
-          'match',
-          ['get', 'class'],
-          ['wood', 'forest'], '#c6dfb1',
-          ['grass', 'meadow'], '#e2ecd1',
-          'scrub', '#d4e3bc',
-          ['ice', 'glacier'], '#f0f6fa',
-          'sand', '#f3ead5',
-          'wetland', '#cde3d4',
-          '#dce8c8'
-        ],
-        'fill-opacity': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          2, 0.90,
-          6, 0.90,
-          12, 0.5
-        ],
-        'fill-antialias': false
-      }
+    'minzoom': 0,
+    'paint': {
+    'fill-color': [
+        'match', ['get', 'class'],
+        // Florestas densas e matas (verde DK profundo e rico)
+        ['wood', 'forest'], '#9ec488',
+        // Pradarias, savanas e vegetação aberta (verde-oliva dourado típico DK)
+        ['grass', 'grassland', 'meadow', 'scrub'], '#cbe0a8',
+        // Tundra e estepes frias (verde-acinzentado pálido)
+        'tundra', '#d7e0cf',
+        // Desertos e areias (ocre/areia quente bem visível)
+        ['sand', 'desert', 'dune', 'beach'], '#ebd39e',
+        // Áreas úmidas e pantanais (turquesa suave)
+        ['wetland', 'marsh', 'bog', 'swamp'], '#a9d6cc',
+        // Gelo e neve permanente (branco azulado nítido)
+        ['ice', 'glacier', 'snow'], '#eef6fa',
+        // Rocha exposta e cordilheiras áridas (cinza-arenito)
+        ['rock', 'scree', 'bare_rock'], '#d9d2c5',
+        // Fallback para outras classes naturais
+        '#cbe0a8'
+    ],
+      'fill-opacity': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        0, 0.85,
+        3, 0.88,
+        6, 0.78,
+        12, 0.55
+    ],
+      'fill-antialias': false
+}
     }, beforeLayerId);
   }
 
