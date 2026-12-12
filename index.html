@@ -2696,7 +2696,9 @@ window.inicializarCamadaRotulosOficiais = async function() {
                 const textoFinal = transform === 'uppercase' ? textoBruto.toUpperCase() : textoBruto;
                 const sizeNum = Number(item.size) || 12;
                 const colorHex = String(item.color || '#5862b0').trim();
-                const opacityNum = item.opacity !== undefined && item.opacity !== null ? Number(item.opacity) : 1.0;
+                const rawOpacity = String(item.opacity !== undefined && item.opacity !== null ? item.opacity : 1.0).replace('%', '').trim();
+                let opacityNum = Number(rawOpacity);
+                if (Number.isFinite(opacityNum) && opacityNum > 1) opacityNum = opacityNum / 100;
 
                 return {
                   type: 'Feature',
@@ -2751,7 +2753,8 @@ window.inicializarCamadaRotulosOficiais = async function() {
                 },
                 paint: {
                   'text-color': ['get', 'color'],
-                  'text-opacity': ['get', 'opacity'],
+                  'text-opacity': ['get', 'opacity']
+                }
                   'text-halo-color': 'rgba(255, 255, 255, 0.92)',
                   'text-halo-width': 1.6,
                   'text-halo-blur': 0.4
