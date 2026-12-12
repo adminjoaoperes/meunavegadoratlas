@@ -3029,6 +3029,7 @@ window.aplicarCamadasNature = function(beforeLayerId) {
         }
       }
 
+      window.aplicarCamadasNature(camadaAgua || firstSymbolId);
       map.addSource('maptiler-terrain', {
         type: 'raster-dem',
         url: `https://api.maptiler.com/tiles/terrain-rgb-v2/tiles.json?key=${apiKey}`,
