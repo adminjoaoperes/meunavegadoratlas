@@ -1,24 +1,4 @@
 {
   "type": "FeatureCollection",
-  "features": [
-    {
-      "type": "Feature",
-      "properties": {
-        "id": "cap_manual_1797114656967",
-        "nome": "Oxford",
-        "regiao": "Oxfordshire",
-        "pais": "Inglaterra",
-        "nivel": 2,
-        "capital": 3,
-        "fonte": "manual_editor"
-      },
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -1.25798,
-          51.74975
-        ]
-      }
-    }
-  ]
+  "features": []
 }
