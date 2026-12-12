@@ -6,7 +6,7 @@
     "size": 13,
     "transform": "Uppercase",
     "color": "#0003B3",
-    "opacity": 1,
+    "opacity": 0.6,
     "minzoom": 5,
     "maxzoom": 22,
     "coordinates": [
