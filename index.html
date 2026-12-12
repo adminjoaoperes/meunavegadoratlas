@@ -2939,59 +2939,62 @@ window.alternarVisibilidadeRotulosOficiais = function(visivel) {
   }
 };
 
-// Carrega e aplica dinamicamente apenas as camadas Nature (vegetação/solo) de nature_style.json
-window.aplicarCamadasNature = async function(beforeLayerId) {
+// Aplica a cobertura vegetal estilo swisstopo usando a fonte vetorial JÁ carregada no mapa (zero tráfego extra)
+window.aplicarCamadasNature = function(beforeLayerId) {
   if (!map) return;
-  try {
-    const resp = await fetch('./nature_style.json', { cache: 'no-cache' });
-    if (!resp.ok) return;
-    let textoJson = await resp.text();
-    
-    // Substitui o placeholder {key} pela sua chave real da API do MapTiler
-    textoJson = textoJson.replace(/\{key\}/g, apiKey);
-    const estiloNature = JSON.parse(textoJson);
 
-    // 1. Registra as fontes vetoriais do estilo Nature (caso ainda não existam)
-    if (estiloNature.sources) {
-      for (const [sourceId, sourceDef] of Object.entries(estiloNature.sources)) {
-        if (!map.getSource(sourceId)) {
-          map.addSource(sourceId, sourceDef);
-        }
+  // Descobre automaticamente o nome da fonte vetorial principal já ativa no mapa (ex: openmaptiles ou maptiler_planet)
+  const estiloAtual = map.getStyle();
+  const fontes = estiloAtual.sources || {};
+  const fonteVetorialId = Object.keys(fontes).find((id) => fontes[id].type === 'vector');
+  if (!fonteVetorialId) return;
+
+  // 1. Camada principal de cobertura natural (florestas, campos, geleiras, areia)
+  if (!map.getLayer('atlas-nature-landcover')) {
+    map.addLayer({
+      id: 'atlas-nature-landcover',
+      type: 'fill',
+      source: fonteVetorialId,
+      'source-layer': 'landcover',
+      paint: {
+        'fill-color': [
+          'match',
+          ['get', 'class'],
+          ['wood', 'forest'], '#c6dfb1',
+          ['grass', 'meadow'], '#e2ecd1',
+          'scrub', '#d4e3bc',
+          ['ice', 'glacier'], '#f0f6fa',
+          'sand', '#f3ead5',
+          'wetland', '#cde3d4',
+          '#dce8c8'
+        ],
+        'fill-opacity': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          2, 0.45,
+          6, 0.65,
+          12, 0.55
+        ],
+        'fill-antialias': false
       }
-    }
+    }, beforeLayerId);
+  }
 
-    // 2. Filtra e adiciona apenas as camadas de vegetação/cobertura do solo (landcover / landuse)
-    const camadasNature = (estiloNature.layers || []).filter((layer) => {
-      const id = (layer.id || '').toLowerCase();
-      const srcLayer = (layer['source-layer'] || '').toLowerCase();
-      return (
-        srcLayer === 'landcover' ||
-        srcLayer === 'landuse' ||
-        id.includes('landcover') ||
-        id.includes('landuse') ||
-        id.includes('nature') ||
-        id.includes('forest') ||
-        id.includes('wood')
-      );
-    });
-
-    for (const layer of camadasNature) {
-      const novoId = `nature-ext-${layer.id}`;
-      if (map.getLayer(novoId)) continue;
-
-      const novaCamada = JSON.parse(JSON.stringify(layer));
-      novaCamada.id = novoId;
-      if (novaCamada.paint && novaCamada.paint['fill-pattern']) {
-        delete novaCamada.paint['fill-pattern'];
-        if (!novaCamada.paint['fill-color']) {
-          novaCamada.paint['fill-color'] = '#cbe0b8';
-        }
+  // 2. Camada complementar de parques, reservas e áreas verdes (landuse)
+  if (!map.getLayer('atlas-nature-landuse')) {
+    map.addLayer({
+      id: 'atlas-nature-landuse',
+      type: 'fill',
+      source: fonteVetorialId,
+      'source-layer': 'landuse',
+      filter: ['in', ['get', 'class'], ['literal', ['park', 'wood', 'forest', 'grass', 'meadow', 'nature_reserve', 'national_park']]],
+      paint: {
+        'fill-color': '#cbe0b8',
+        'fill-opacity': 0.5,
+        'fill-antialias': false
       }
-
-      map.addLayer(novaCamada, beforeLayerId);
-    }
-  } catch (err) {
-    console.warn('Não foi possível aplicar camadas Nature:', err);
+    }, beforeLayerId);
   }
 };
     
