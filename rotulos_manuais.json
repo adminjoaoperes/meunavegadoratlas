@@ -7,6 +7,7 @@
     "transform": "Uppercase",
     "color": "#0003B3",
     "opacity": 0.6,
+    "overlap": "Never",
     "minzoom": 5,
     "maxzoom": 22,
     "coordinates": [
