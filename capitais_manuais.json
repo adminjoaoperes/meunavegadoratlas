@@ -4,10 +4,10 @@
     {
       "type": "Feature",
       "properties": {
-        "id": "cap_manual_1797117451592",
-        "nome": "Jammu",
-        "regiao": "Jammu e Caxemira",
-        "pais": "Índia",
+        "id": "cap_manual_1797117826688",
+        "nome": "Messaad",
+        "regiao": "Messaad",
+        "pais": "Argélia",
         "nivel": 1,
         "capital": 2,
         "fonte": "manual_editor"
@@ -15,8 +15,65 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          74.86233,
-          32.71141
+          3.4978,
+          34.14651
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797117903647",
+        "nome": "Bou Saada",
+        "regiao": "Bou Saada",
+        "pais": "Argélia",
+        "nivel": 1,
+        "capital": 2,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          4.18086,
+          35.20935
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797117949006",
+        "nome": "Barika",
+        "regiao": "Barika",
+        "pais": "Argélia",
+        "nivel": 1,
+        "capital": 2,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          5.37905,
+          35.36972
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797118115802",
+        "nome": "El Kantara",
+        "regiao": "El Kantara",
+        "pais": "Argélia",
+        "nivel": 1,
+        "capital": 2,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          5.70778,
+          35.21572
         ]
       }
     }
