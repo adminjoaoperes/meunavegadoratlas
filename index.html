@@ -2527,6 +2527,19 @@ if (!window._alinhadorCapitaisAtivo) {
         .toLowerCase()
         .replace(/[^a-z0-9]/g, '');
 
+// Função leve de ponto-dentro-de-polígono (Ray-Casting) — roda apenas 1x no carregamento
+    const pontoDentroPoligono = (pt, anel) => {
+      const [x, y] = pt;
+      let dentro = false;
+      for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
+        const [xi, yi] = anel[i];
+        const [xj, yj] = anel[j];
+        const intersecta = ((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-12) + xi);
+        if (intersecta) dentro = !dentro;
+      }
+      return dentro;
+    };
+
     const garantirDadosCapitais = async () => {
       if (window._dadosCapitaisOficiais && Array.isArray(window._dadosCapitaisOficiais.features)) {
         return window._dadosCapitaisOficiais;
@@ -2536,14 +2549,33 @@ if (!window._alinhadorCapitaisAtivo) {
       }
       window._carregandoCapitaisPromise = Promise.all([
         fetch('./capitais.geojson', { cache: 'no-cache' }).then((r) => r.json()),
-        fetch('./capitais_manuais.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null)
+        fetch('./capitais_manuais.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null),
+        fetch('./capitais_ocultas.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null)
       ])
-        .then(([oficiais, manuais]) => {
+        .then(([oficiais, manuais, ocultas]) => {
           const listaOficiais = Array.isArray(oficiais && oficiais.features) ? oficiais.features : [];
           const listaManuais = Array.isArray(manuais && manuais.features) ? manuais.features : [];
+          const zonas = Array.isArray(ocultas && ocultas.features) ? ocultas.features : [];
+
+          const filtradas = [...listaOficiais, ...listaManuais].filter((feat) => {
+            if (!zonas.length || !feat.geometry || feat.geometry.type !== 'Point') return true;
+            const nivelFeat = Number((feat.properties || {}).nivel);
+            const coords = feat.geometry.coordinates;
+
+            for (const z of zonas) {
+              const nivelZona = Number((z.properties || {}).nivel);
+              if (nivelFeat !== nivelZona) continue;
+              const anel = z.geometry && z.geometry.coordinates && z.geometry.coordinates[0];
+              if (Array.isArray(anel) && pontoDentroPoligono(coords, anel)) {
+                return false; // Oculta apenas este nível dentro deste polígono
+              }
+            }
+            return true;
+          });
+
           const combinado = {
             type: 'FeatureCollection',
-            features: [...listaOficiais, ...listaManuais]
+            features: filtradas
           };
           window._dadosCapitaisOficiais = combinado;
           const src = map.getSource('capitais-oficiais-src');
@@ -2553,7 +2585,7 @@ if (!window._alinhadorCapitaisAtivo) {
         .catch(() => null);
       return window._carregandoCapitaisPromise;
     };
-
+  
     const alinharCapitaisComRotulosMapTiler = async () => {
       const srcCapitais = map.getSource('capitais-oficiais-src');
       if (!srcCapitais) return;
