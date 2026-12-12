@@ -2443,32 +2443,11 @@ window.inicializarCamadaCapitaisOficiais = function() {
   }
 
   const filtroCapitaisPorZoom = [
-    'all',
-    [
-      'any',
-      ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.5]],
-      ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.5]],
-      ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5]],
-      ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.5]]
-    ],
-    // Bloqueia APENAS pontos de Nível 1 (vermelhos) dentro dessa área, liberando o Nível 2 (laranja) de Oxford
-    ['!', [
-      'all',
-      ['==', ['get', 'nivel'], 1],
-      [
-        'within',
-        {
-          type: 'Polygon',
-          coordinates: [[
-            [-1.50, 51.45],
-            [-0.95, 51.45],
-            [-0.95, 51.90],
-            [-1.50, 51.90],
-            [-1.50, 51.45]
-          ]]
-        }
-      ]
-    ]]
+    'any',
+    ['all', ['==', ['get', 'nivel'], 0], ['>=', ['zoom'], 3.5]],
+    ['all', ['==', ['get', 'nivel'], 1], ['>=', ['zoom'], 4.5]],
+    ['all', ['==', ['get', 'nivel'], 2], ['>=', ['zoom'], 6.5]],
+    ['all', ['==', ['get', 'nivel'], 3], ['>=', ['zoom'], 8.5]]
   ];
 
   if (!map.getLayer('capitais-oficiais-ponto')) {
