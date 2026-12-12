@@ -1,1 +1,25 @@
-
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "oculta_oxfordshire_1",
+        "rotulo": "Ponto vermelho fantasma (Oxfordshire)",
+        "nivel": 1
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-1.50, 51.45],
+            [-0.95, 51.45],
+            [-0.95, 51.90],
+            [-1.50, 51.90],
+            [-1.50, 51.45]
+          ]
+        ]
+      }
+    }
+  ]
+}
