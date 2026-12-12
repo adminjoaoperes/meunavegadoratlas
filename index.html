@@ -2649,7 +2649,7 @@ window.alternarVisibilidadeCapitaisOficiais = function(visivel) {
 window.inicializarCamadaRotulosOficiais = async function() {
   if (!map) return;
 
-  // Carrega e renderiza rótulos personalizados do arquivo rotulos_manuais.json
+// Carrega e renderiza rótulos personalizados do arquivo rotulos_manuais.json
   try {
     const respManuais = await fetch('./rotulos_manuais.json?v=' + Date.now()).catch(() => null);
     if (respManuais && respManuais.ok) {
@@ -2677,84 +2677,88 @@ window.inicializarCamadaRotulosOficiais = async function() {
         };
 
         const atualizarRotulosManuaisPorZoom = () => {
-          const zoomAtual = map.getZoom();
-          const featuresVisiveis = listaManuais
-            .filter((item) => {
-              if (!item || !item.name || !Array.isArray(item.coordinates) || item.coordinates.length < 2) return false;
-              const minz = item.minzoom !== undefined && item.minzoom !== null ? Number(item.minzoom) : 0;
-              const maxz = item.maxzoom !== undefined && item.maxzoom !== null ? Number(item.maxzoom) : 22;
-              return zoomAtual >= minz && zoomAtual <= maxz;
-            })
-            .map((item, idx) => {
-              const textoBruto = String(item.name).trim();
-              const transform = String(item.transform || 'None').toLowerCase();
-              const textoFinal = transform === 'uppercase' ? textoBruto.toUpperCase() : textoBruto;
-              const fontStack = resolverFonte(item.font, item.style || item.font);
-              const sizeNum = Number(item.size) || 12;
-              const colorHex = String(item.color || '#5862b0').trim();
-              const opacityNum = item.opacity !== undefined && item.opacity !== null ? Number(item.opacity) : 1.0;
+          try {
+            if (!map || !map.isStyleLoaded()) return;
+            const zoomAtual = map.getZoom();
+            const featuresVisiveis = listaManuais
+              .filter((item) => {
+                if (!item || !item.name || !Array.isArray(item.coordinates) || item.coordinates.length < 2) return false;
+                const minz = item.minzoom !== undefined && item.minzoom !== null ? Number(item.minzoom) : 0;
+                const maxz = item.maxzoom !== undefined && item.maxzoom !== null ? Number(item.maxzoom) : 22;
+                return zoomAtual >= minz && zoomAtual <= maxz;
+              })
+              .map((item, idx) => {
+                const textoBruto = String(item.name).trim();
+                const transform = String(item.transform || 'None').toLowerCase();
+                const textoFinal = transform === 'uppercase' ? textoBruto.toUpperCase() : textoBruto;
+                const sizeNum = Number(item.size) || 12;
+                const colorHex = String(item.color || '#5862b0').trim();
+                const opacityNum = item.opacity !== undefined && item.opacity !== null ? Number(item.opacity) : 1.0;
 
-              return {
-                type: 'Feature',
-                properties: {
-                  id: 'rotulo_manual_' + idx,
-                  texto: textoFinal,
-                  font_key: resolverFonteKey(item.font, item.style || item.font),
-                  size: sizeNum,
-                  color: colorHex,
-                  opacity: Number.isFinite(opacityNum) ? Math.max(0, Math.min(1, opacityNum)) : 1.0
+                return {
+                  type: 'Feature',
+                  properties: {
+                    id: 'rotulo_manual_' + idx,
+                    texto: textoFinal,
+                    font_key: resolverFonteKey(item.font, item.style || item.font),
+                    size: sizeNum,
+                    color: colorHex,
+                    opacity: Number.isFinite(opacityNum) ? Math.max(0, Math.min(1, opacityNum)) : 1.0
+                  },
+                  geometry: {
+                    type: 'Point',
+                    coordinates: [Number(item.coordinates[0]), Number(item.coordinates[1])]
+                  }
+                };
+              });
+
+            const fcManuais = { type: 'FeatureCollection', features: featuresVisiveis };
+            if (map.getSource('rotulos-manuais-src')) {
+              map.getSource('rotulos-manuais-src').setData(fcManuais);
+            } else {
+              map.addSource('rotulos-manuais-src', { type: 'geojson', data: fcManuais });
+            }
+
+            if (!map.getLayer('rotulos-manuais-layer')) {
+              map.addLayer({
+                id: 'rotulos-manuais-layer',
+                type: 'symbol',
+                source: 'rotulos-manuais-src',
+                layout: {
+                  'text-field': ['get', 'texto'],
+                  'text-font': [
+                    'case',
+                    ['==', ['get', 'font_key'], 'eczar_bold'], ['literal', ['Eczar Bold', 'Noto Sans Bold']],
+                    ['==', ['get', 'font_key'], 'eczar_medium'], ['literal', ['Eczar Medium', 'Noto Sans Medium']],
+                    ['==', ['get', 'font_key'], 'eczar_regular'], ['literal', ['Eczar Regular', 'Noto Sans Regular']],
+                    ['==', ['get', 'font_key'], 'opensans_bold'], ['literal', ['Open Sans Bold', 'Noto Sans Bold']],
+                    ['==', ['get', 'font_key'], 'opensans_medium'], ['literal', ['Open Sans Semibold', 'Noto Sans Medium']],
+                    ['==', ['get', 'font_key'], 'opensans_regular'], ['literal', ['Open Sans Regular', 'Noto Sans Regular']],
+                    ['==', ['get', 'font_key'], 'notosans_bold'], ['literal', ['Noto Sans Bold', 'Open Sans Bold']],
+                    ['==', ['get', 'font_key'], 'notosans_medium'], ['literal', ['Noto Sans Medium', 'Open Sans Semibold']],
+                    ['literal', ['Noto Sans Regular', 'Open Sans Regular']]
+                  ],
+                  'text-size': ['get', 'size'],
+                  'text-letter-spacing': 0.08,
+                  'text-max-width': 9,
+                  'text-allow-overlap': true,
+                  'text-ignore-placement': true
                 },
-                geometry: {
-                  type: 'Point',
-                  coordinates: [Number(item.coordinates[0]), Number(item.coordinates[1])]
+                paint: {
+                  'text-color': ['get', 'color'],
+                  'text-opacity': ['get', 'opacity'],
+                  'text-halo-color': 'rgba(255, 255, 255, 0.92)',
+                  'text-halo-width': 1.6,
+                  'text-halo-blur': 0.4
                 }
-              };
-            });
+              });
+            }
 
-          const fcManuais = { type: 'FeatureCollection', features: featuresVisiveis };
-          if (map.getSource('rotulos-manuais-src')) {
-            map.getSource('rotulos-manuais-src').setData(fcManuais);
-          } else {
-            map.addSource('rotulos-manuais-src', { type: 'geojson', data: fcManuais });
-          }
-
-if (!map.getLayer('rotulos-manuais-layer')) {
-            map.addLayer({
-              id: 'rotulos-manuais-layer',
-              type: 'symbol',
-              source: 'rotulos-manuais-src',
-              layout: {
-                'text-field': ['get', 'texto'],
-                'text-font': [
-                  'case',
-                  ['==', ['get', 'font_key'], 'eczar_bold'], ['literal', ['Eczar Bold', 'Noto Sans Bold']],
-                  ['==', ['get', 'font_key'], 'eczar_medium'], ['literal', ['Eczar Medium', 'Noto Sans Medium']],
-                  ['==', ['get', 'font_key'], 'eczar_regular'], ['literal', ['Eczar Regular', 'Noto Sans Regular']],
-                  ['==', ['get', 'font_key'], 'opensans_bold'], ['literal', ['Open Sans Bold', 'Noto Sans Bold']],
-                  ['==', ['get', 'font_key'], 'opensans_medium'], ['literal', ['Open Sans Semibold', 'Noto Sans Medium']],
-                  ['==', ['get', 'font_key'], 'opensans_regular'], ['literal', ['Open Sans Regular', 'Noto Sans Regular']],
-                  ['==', ['get', 'font_key'], 'notosans_bold'], ['literal', ['Noto Sans Bold', 'Open Sans Bold']],
-                  ['==', ['get', 'font_key'], 'notosans_medium'], ['literal', ['Noto Sans Medium', 'Open Sans Semibold']],
-                  ['literal', ['Noto Sans Regular', 'Open Sans Regular']]
-                ],
-                'text-size': ['get', 'size'],
-                'text-letter-spacing': 0.08,
-                'text-max-width': 9,
-                'text-allow-overlap': true,
-                'text-ignore-placement': true
-              },
-              paint: {
-                'text-color': ['get', 'color'],
-                'text-opacity': ['get', 'opacity'],
-                'text-halo-color': 'rgba(255, 255, 255, 0.92)',
-                'text-halo-width': 1.6,
-                'text-halo-blur': 0.4
-              }
-            });
-          }
-
-          if (map.getLayer('capitais-oficiais-ponto')) {
-            map.moveLayer('rotulos-manuais-layer', 'capitais-oficiais-ponto');
+            if (map.getLayer('capitais-oficiais-ponto')) {
+              map.moveLayer('rotulos-manuais-layer', 'capitais-oficiais-ponto');
+            }
+          } catch (eZoom) {
+            console.warn('Aviso ao atualizar rótulos manuais no zoom:', eZoom);
           }
         };
 
@@ -5959,32 +5963,6 @@ document.addEventListener('click', (ev) => {
         ev.stopPropagation();
       }
     }, true);
-  }
-})();
-    
-     // Inicializa rótulos manuais e oficiais automaticamente ao carregar o mapa e ao trocar de tema
-(function agendarInicializacaoRotulosManuais() {
-  const iniciar = () => {
-    if (typeof window.inicializarCamadaRotulosOficiais === 'function') {
-      window.inicializarCamadaRotulosOficiais();
-    }
-  };
-  if (typeof map !== 'undefined' && map) {
-    if (map.loaded() || map.isStyleLoaded()) {
-      iniciar();
-    }
-    map.on('load', iniciar);
-    map.on('style.load', iniciar);
-  } else {
-    window.addEventListener('load', () => {
-      setTimeout(() => {
-        if (typeof map !== 'undefined' && map) {
-          iniciar();
-          map.on('load', iniciar);
-          map.on('style.load', iniciar);
-        }
-      }, 800);
-    });
   }
 })();
 </script>
