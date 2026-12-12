@@ -5951,6 +5951,31 @@ document.addEventListener('click', (ev) => {
   }
 })();
 </script>
+  // Inicializa rótulos manuais e oficiais automaticamente ao carregar o mapa e ao trocar de tema
+(function agendarInicializacaoRotulosManuais() {
+  const iniciar = () => {
+    if (typeof window.inicializarCamadaRotulosOficiais === 'function') {
+      window.inicializarCamadaRotulosOficiais();
+    }
+  };
+  if (typeof map !== 'undefined' && map) {
+    if (map.loaded() || map.isStyleLoaded()) {
+      iniciar();
+    }
+    map.on('load', iniciar);
+    map.on('style.load', iniciar);
+  } else {
+    window.addEventListener('load', () => {
+      setTimeout(() => {
+        if (typeof map !== 'undefined' && map) {
+          iniciar();
+          map.on('load', iniciar);
+          map.on('style.load', iniciar);
+        }
+      }, 800);
+    });
+  }
+})();
     <button id="btn-mostrar-info-regiao" type="button" style="
   display: none;
   position: fixed;
