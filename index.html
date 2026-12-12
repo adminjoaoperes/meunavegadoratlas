@@ -2945,7 +2945,11 @@ window.aplicarCamadasNature = async function(beforeLayerId) {
   try {
     const resp = await fetch('./nature_style.json', { cache: 'no-cache' });
     if (!resp.ok) return;
-    const estiloNature = await resp.json();
+    let textoJson = await resp.text();
+    
+    // Substitui o placeholder {key} pela sua chave real da API do MapTiler
+    textoJson = textoJson.replace(/\{key\}/g, apiKey);
+    const estiloNature = JSON.parse(textoJson);
 
     // 1. Registra as fontes vetoriais do estilo Nature (caso ainda não existam)
     if (estiloNature.sources) {
