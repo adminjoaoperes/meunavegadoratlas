@@ -3687,16 +3687,8 @@ map.on('mousemove', (e) => {
         ? 'Estado / Província / Divisão Administrativa'
         : isRotuloAdmin
           ? ({
-              0: 'País Soberano',
-              4: 'Região Especial / Território Autônomo',
-              1: 'Estado / Província / Nível 1',
-              2: 'Região Administrativa Nível 2',
-              3: 'Região Administrativa Nível 3'
             }[nivelAdmin] || 'Divisão Administrativa')
           : ({
-              pais: 'País Soberano',
-              estado: 'Estado / Província / Divisão Administrativa',
-              cidade: 'Cidade / Município',
               continente: 'Continente',
               agua: 'Corpo d\'Água',
               outro: 'Região // Localidade'
