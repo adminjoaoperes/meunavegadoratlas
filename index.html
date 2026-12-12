@@ -2655,25 +2655,25 @@ window.inicializarCamadaRotulosOficiais = async function() {
     if (respManuais && respManuais.ok) {
       const listaManuais = await respManuais.json();
       if (Array.isArray(listaManuais)) {
-        const resolverFonte = (font, style) => {
+        const resolverFonteKey = (font, style) => {
           const f = String(font || 'Eczar').toLowerCase().trim();
           const s = String(style || 'Semi Bold').toLowerCase().trim();
           const ehNegrito = s.includes('bold');
           const ehMedio = s.includes('medium');
 
           if (f === 'eczar') {
-            if (ehNegrito) return ['Eczar Bold', 'Noto Sans Bold'];
-            if (ehMedio) return ['Eczar Medium', 'Noto Sans Medium'];
-            return ['Eczar Regular', 'Noto Sans Regular'];
+            if (ehNegrito) return 'eczar_bold';
+            if (ehMedio) return 'eczar_medium';
+            return 'eczar_regular';
           }
           if (f === 'open sans') {
-            if (ehNegrito) return ['Open Sans Bold', 'Noto Sans Bold'];
-            if (ehMedio) return ['Open Sans Semibold', 'Noto Sans Medium'];
-            return ['Open Sans Regular', 'Noto Sans Regular'];
+            if (ehNegrito) return 'opensans_bold';
+            if (ehMedio) return 'opensans_medium';
+            return 'opensans_regular';
           }
-          if (ehNegrito) return ['Noto Sans Bold', 'Open Sans Bold'];
-          if (ehMedio) return ['Noto Sans Medium', 'Open Sans Semibold'];
-          return ['Noto Sans Regular', 'Open Sans Regular'];
+          if (ehNegrito) return 'notosans_bold';
+          if (ehMedio) return 'notosans_medium';
+          return 'notosans_regular';
         };
 
         const atualizarRotulosManuaisPorZoom = () => {
@@ -2699,7 +2699,7 @@ window.inicializarCamadaRotulosOficiais = async function() {
                 properties: {
                   id: 'rotulo_manual_' + idx,
                   texto: textoFinal,
-                  font_stack: fontStack,
+                  font_key: resolverFonteKey(item.font, item.style || item.font),
                   size: sizeNum,
                   color: colorHex,
                   opacity: Number.isFinite(opacityNum) ? Math.max(0, Math.min(1, opacityNum)) : 1.0
@@ -2718,14 +2718,25 @@ window.inicializarCamadaRotulosOficiais = async function() {
             map.addSource('rotulos-manuais-src', { type: 'geojson', data: fcManuais });
           }
 
-          if (!map.getLayer('rotulos-manuais-layer')) {
+if (!map.getLayer('rotulos-manuais-layer')) {
             map.addLayer({
               id: 'rotulos-manuais-layer',
               type: 'symbol',
               source: 'rotulos-manuais-src',
               layout: {
                 'text-field': ['get', 'texto'],
-                'text-font': ['get', 'font_stack'],
+                'text-font': [
+                  'case',
+                  ['==', ['get', 'font_key'], 'eczar_bold'], ['literal', ['Eczar Bold', 'Noto Sans Bold']],
+                  ['==', ['get', 'font_key'], 'eczar_medium'], ['literal', ['Eczar Medium', 'Noto Sans Medium']],
+                  ['==', ['get', 'font_key'], 'eczar_regular'], ['literal', ['Eczar Regular', 'Noto Sans Regular']],
+                  ['==', ['get', 'font_key'], 'opensans_bold'], ['literal', ['Open Sans Bold', 'Noto Sans Bold']],
+                  ['==', ['get', 'font_key'], 'opensans_medium'], ['literal', ['Open Sans Semibold', 'Noto Sans Medium']],
+                  ['==', ['get', 'font_key'], 'opensans_regular'], ['literal', ['Open Sans Regular', 'Noto Sans Regular']],
+                  ['==', ['get', 'font_key'], 'notosans_bold'], ['literal', ['Noto Sans Bold', 'Open Sans Bold']],
+                  ['==', ['get', 'font_key'], 'notosans_medium'], ['literal', ['Noto Sans Medium', 'Open Sans Semibold']],
+                  ['literal', ['Noto Sans Regular', 'Open Sans Regular']]
+                ],
                 'text-size': ['get', 'size'],
                 'text-letter-spacing': 0.08,
                 'text-max-width': 9,
