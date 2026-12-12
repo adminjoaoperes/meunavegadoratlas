@@ -3453,6 +3453,171 @@ function atualizarCamadasTextoCache() {
 map.on('style.load', atualizarCamadasTextoCache);
 if (map.isStyleLoaded()) atualizarCamadasTextoCache();
 
+const SUBCAMADAS_MANUAIS_HOVER = [
+  'rotulos-manuais-never',
+  'rotulos-manuais-cooperative',
+  'rotulos-manuais-always'
+];
+
+const cacheDadosRegiaoExact = new Map();
+
+async function buscarDadosExatosRegiao(nome, categoriaMapa, coordAtual) {
+  const resultado = {
+    nomePt: nome,
+    area: null,
+    populacao: null,
+    foto: null
+  };
+  if (!nome) return resultado;
+
+  const lat = Number(coordAtual?.lat);
+  const lng = Number(coordAtual?.lng);
+  const chaveCache = `${nome.toLowerCase()}|${categoriaMapa}|${Math.round(lat * 2)}|${Math.round(lng * 2)}`;
+  if (cacheDadosRegiaoExact.has(chaveCache)) {
+    return cacheDadosRegiaoExact.get(chaveCache);
+  }
+
+  const limparPrefixoAdmin = (txt) => String(txt || '')
+    .replace(/^(Província de|Provincia de|Estado de|Estado do|Estado da|Região de|Departamento de|Distrito de|Município de|City of|Province of)\s+/i, '')
+    .trim();
+
+  const nomeSemPrefixo = limparPrefixoAdmin(nome);
+
+  const distanciaKm = (lat1, lon1, lat2, lon2) => {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  };
+
+  try {
+    const termos = nomeSemPrefixo.toLowerCase() !== nome.toLowerCase()
+      ? [nome, nomeSemPrefixo]
+      : [nome];
+    let candidatosIds = [];
+
+    for (const lang of ['pt', 'en']) {
+      for (const termo of termos) {
+        const urlSearch = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(termo)}&language=${lang}&limit=6&format=json&origin=*`;
+        const resp = await fetch(urlSearch).catch(() => null);
+        if (resp && resp.ok) {
+          const data = await resp.json();
+          if (Array.isArray(data.search)) {
+            candidatosIds.push(...data.search.map((s) => s.id));
+          }
+        }
+      }
+      if (candidatosIds.length > 0) break;
+    }
+
+    candidatosIds = [...new Set(candidatosIds)].slice(0, 10);
+    if (candidatosIds.length === 0) {
+      cacheDadosRegiaoExact.set(chaveCache, resultado);
+      return resultado;
+    }
+
+    const urlEntities = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${candidatosIds.join('|')}&props=claims|sitelinks|labels&languages=pt|en&format=json&origin=*`;
+    const respEnt = await fetch(urlEntities).catch(() => null);
+    if (!respEnt || !respEnt.ok) return resultado;
+    const entData = await respEnt.json();
+    const entities = entData.entities || {};
+
+    // Raio máximo conforme escala da feição
+    const raioMaxKm = categoriaMapa === 'continente' ? 4500
+      : categoriaMapa === 'pais' ? 2200
+      : categoriaMapa === 'agua' ? 1200
+      : 320;
+
+    let melhorEntidade = null;
+    let menorDistancia = Infinity;
+
+    for (const id of candidatosIds) {
+      const ent = entities[id];
+      if (!ent || !ent.claims) continue;
+
+      const coordClaim = ent.claims.P625?.[0]?.mainsnak?.datavalue?.value;
+      if (coordClaim && Number.isFinite(lat) && Number.isFinite(lng)) {
+        const dist = distanciaKm(lat, lng, coordClaim.latitude, coordClaim.longitude);
+        if (dist <= raioMaxKm && dist < menorDistancia) {
+          menorDistancia = dist;
+          melhorEntidade = ent;
+        }
+      } else if (!melhorEntidade && (ent.claims.P2046 || ent.claims.P1082)) {
+        melhorEntidade = ent;
+      }
+    }
+
+    if (!melhorEntidade) {
+      cacheDadosRegiaoExact.set(chaveCache, resultado);
+      return resultado;
+    }
+
+    // Nome em português (mantém o rótulo original se já tiver prefixo como "Província de...")
+    const labelPt = melhorEntidade.labels?.pt?.value;
+    if (labelPt && !/^(Província de|Estado d|Região d)/i.test(nome)) {
+      resultado.nomePt = labelPt;
+    }
+
+    // Área (P2046)
+    const areaClaims = melhorEntidade.claims.P2046;
+    if (Array.isArray(areaClaims) && areaClaims.length > 0) {
+      const ultimoArea = areaClaims[areaClaims.length - 1]?.mainsnak?.datavalue?.value;
+      if (ultimoArea && ultimoArea.amount) {
+        let valorArea = Math.abs(Number(ultimoArea.amount));
+        const unit = String(ultimoArea.unit || '');
+        if (unit.endsWith('Q25343')) valorArea = valorArea / 1e6;       // m² -> km²
+        else if (unit.endsWith('Q35852')) valorArea = valorArea / 100;  // ha -> km²
+        if (Number.isFinite(valorArea) && valorArea > 0) {
+          resultado.area = valorArea.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km²';
+        }
+      }
+    }
+
+    // População (P1082)
+    const popClaims = melhorEntidade.claims.P1082;
+    if (Array.isArray(popClaims) && popClaims.length > 0) {
+      const ultimoPop = popClaims[popClaims.length - 1]?.mainsnak?.datavalue?.value;
+      if (ultimoPop && ultimoPop.amount) {
+        const valorPop = Math.round(Math.abs(Number(ultimoPop.amount)));
+        if (Number.isFinite(valorPop) && valorPop > 0) {
+          resultado.populacao = valorPop.toLocaleString('pt-BR') + ' hab.';
+        }
+      }
+    }
+
+    // Foto (P18 Commons ou thumbnail da Wikipédia)
+    const imgClaim = melhorEntidade.claims.P18?.[0]?.mainsnak?.datavalue?.value;
+    if (imgClaim) {
+      const nomeArquivo = encodeURIComponent(String(imgClaim).replace(/ /g, '_'));
+      resultado.foto = `https://commons.wikimedia.org/wiki/Special:FilePath/${nomeArquivo}?width=400`;
+    } else {
+      const tituloWiki = melhorEntidade.sitelinks?.ptwiki?.title || melhorEntidade.sitelinks?.enwiki?.title;
+      const wikiLang = melhorEntidade.sitelinks?.ptwiki ? 'pt' : 'en';
+      if (tituloWiki) {
+        const urlWiki = `https://${wikiLang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(tituloWiki)}&prop=pageimages&pithumbsize=400&format=json&origin=*`;
+        const respWiki = await fetch(urlWiki).catch(() => null);
+        if (respWiki && respWiki.ok) {
+          const wData = await respWiki.json();
+          const pages = wData.query?.pages || {};
+          const page = Object.values(pages)[0];
+          if (page?.thumbnail?.source) {
+            resultado.foto = page.thumbnail.source;
+          }
+        }
+      }
+    }
+
+    cacheDadosRegiaoExact.set(chaveCache, resultado);
+  } catch (err) {
+    console.warn('Aviso na busca exata de região:', err);
+  }
+
+  return resultado;
+}
+
 // Mousemove otimizado com throttle (executa no máximo a cada 60ms para economizar CPU/GPU)
 let ultimoRotuloHover = '';
 let timerHoverWeb = null;
@@ -3470,39 +3635,53 @@ map.on('mousemove', (e) => {
   ultimoTickMouse = agora;
 
   if (camadasTextoCache.length === 0) atualizarCamadasTextoCache();
-  const sobMouse = map.queryRenderedFeatures(e.point, { layers: camadasTextoCache });
+
+  // Garante que as subcamadas de rótulos manuais ativas sejam sempre consultadas com prioridade
+  const manuaisAtivas = SUBCAMADAS_MANUAIS_HOVER.filter((id) => map.getLayer(id));
+  const camadasConsulta = [...new Set([...manuaisAtivas, ...camadasTextoCache])];
+
+  const sobMouse = map.queryRenderedFeatures(e.point, { layers: camadasConsulta });
 
   if (sobMouse.length > 0) {
     const feat = sobMouse[0];
     const props = feat.properties || {};
-    const nomeVisivel = props['nome'] || props['name:pt'] || props['name:latin'] || props['name:en'] || props['name'];
+    const isRotuloManual = feat.layer.id.startsWith('rotulos-manuais-');
     const isRotuloAdmin = feat.layer.id === 'rotulos-admin-texto';
+
+    const nomeVisivel = isRotuloManual
+      ? (props['texto'] || props['name'])
+      : (props['nome'] || props['name:pt'] || props['name:latin'] || props['name:en'] || props['name']);
+
     const nivelAdmin = isRotuloAdmin ? Number(props.nivel) : null;
 
-    const categoriaMapa = isRotuloAdmin
-      ? (nivelAdmin === 0 ? 'pais' : nivelAdmin === 1 ? 'estado' : 'outro')
-      : detectarCategoriaCamada(feat.layer.id, props);
+    const categoriaMapa = isRotuloManual
+      ? 'estado'
+      : isRotuloAdmin
+        ? (nivelAdmin === 0 ? 'pais' : nivelAdmin === 1 ? 'estado' : 'outro')
+        : detectarCategoriaCamada(feat.layer.id, props);
 
     const chaveHover = `${nomeVisivel}|${categoriaMapa}|${nivelAdmin ?? ''}`;
 
     if (nomeVisivel) {
       map.getCanvas().style.cursor = 'pointer';
-      const tipoInicial = isRotuloAdmin
-        ? ({
-            0: 'País Soberano',
-            4: 'Região Especial / Território Autônomo',
-            1: 'Estado / Província / Nível 1',
-            2: 'Região Administrativa Nível 2',
-            3: 'Região Administrativa Nível 3'
-          }[nivelAdmin] || 'Divisão Administrativa')
-        : ({
-            pais: 'País / Território Soberano',
-            estado: 'Estado / Província / Divisão Administrativa',
-            cidade: 'Cidade / Município',
-            continente: 'Continente',
-            agua: 'Corpo d\'Água',
-            outro: 'Região / Localidade'
-          }[categoriaMapa] || 'Região / Localidade');
+      const tipoInicial = isRotuloManual
+        ? 'Estado / Província / Divisão Administrativa'
+        : isRotuloAdmin
+          ? ({
+              0: 'País Soberano',
+              4: 'Região Especial / Território Autônomo',
+              1: 'Estado / Província / Nível 1',
+              2: 'Região Administrativa Nível 2',
+              3: 'Região Administrativa Nível 3'
+            }[nivelAdmin] || 'Divisão Administrativa')
+          : ({
+              pais: 'País / Território Soberano',
+              estado: 'Estado / Província / Divisão Administrativa',
+              cidade: 'Cidade / Município',
+              continente: 'Continente',
+              agua: 'Corpo d\'Água',
+              outro: 'Região / Localidade'
+            }[categoriaMapa] || 'Região / Localidade');
 
       if (ultimoRotuloHover !== chaveHover) {
         ultimoRotuloHover = chaveHover;
@@ -3515,18 +3694,31 @@ map.on('mousemove', (e) => {
 
         clearTimeout(timerHoverWeb);
         timerHoverWeb = setTimeout(async () => {
-          const dadosWeb = await consultarDadosWebRegiao(nomeVisivel, categoriaMapa, coordAtual);
-          const tipoExibido = (isRotuloAdmin && nivelAdmin >= 2) ? tipoInicial : dadosWeb.tipo;
+          const dadosWeb = await buscarDadosExatosRegiao(nomeVisivel, categoriaMapa, coordAtual);
           if (ultimoRotuloHover === chaveHover) {
+            const htmlArea = dadosWeb.area
+              ? `<div style="color:#e2e8f0; font-size:11px; margin-top:4px;"><b>Área:</b> ${dadosWeb.area}</div>`
+              : '';
+            const htmlPop = dadosWeb.populacao
+              ? `<div style="color:#e2e8f0; font-size:11px; margin-top:2px;"><b>População:</b> ${dadosWeb.populacao}</div>`
+              : '';
+            const htmlFoto = dadosWeb.foto
+              ? `<div style="margin-top:6px; border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.16);">
+                   <img src="${dadosWeb.foto}" alt="${dadosWeb.nomePt}" style="width:100%; max-width:220px; height:105px; object-fit:cover; display:block;" onerror="this.parentElement.style.display='none'" />
+                 </div>`
+              : '';
+
             dicaRotulo.innerHTML = `
               <div style="font-weight:700; font-size:13px; color:#ffffff;">${dadosWeb.nomePt}</div>
-              <div style="color:#cbd5e1; font-size:11px;">Tipo: ${tipoExibido}</div>
-              ${dadosWeb.capital ? `<div style="color:#93c5fd; font-size:11px; margin-top:2px;">★ Capital: <strong>${dadosWeb.capital}</strong></div>` : ''}
+              <div style="color:#cbd5e1; font-size:11px;">Tipo: ${tipoInicial}</div>
+              ${htmlArea}
+              ${htmlPop}
+              ${htmlFoto}
             `;
           }
-        }, 80);
+        }, 120);
       }
-      
+
       dicaRotulo.style.left = `${e.originalEvent.clientX + 14}px`;
       dicaRotulo.style.top = `${e.originalEvent.clientY + 14}px`;
       dicaRotulo.style.display = 'block';
