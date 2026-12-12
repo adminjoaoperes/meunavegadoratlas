@@ -3707,7 +3707,7 @@ map.on('mousemove', (e) => {
               cidade: 'Cidade / Município',
               continente: 'Continente',
               agua: 'Corpo d\'Água',
-              outro: 'Região / Localidade'
+              outro: 'Região // Localidade'
             }[categoriaMapa] || 'Região / Localidade');
 
       const montarHTMLQuadro = (dadosWeb) => {
@@ -3717,7 +3717,6 @@ map.on('mousemove', (e) => {
             <div style="color:#cbd5e1; font-size:11px;">Tipo: ${tipoInicial}</div>
           `;
         }
-        const tipoFinal = dadosWeb.tipoCorrigido || tipoInicial;
         const htmlArea = dadosWeb.area
           ? `<div style="color:#e2e8f0; font-size:11px; margin-top:4px;"><b>Área:</b> ${dadosWeb.area}</div>`
           : '';
@@ -3732,7 +3731,6 @@ map.on('mousemove', (e) => {
 
         return `
           <div style="font-weight:700; font-size:13px; color:#ffffff;">${dadosWeb.nomePt}</div>
-          <div style="color:#cbd5e1; font-size:11px;">Tipo: ${tipoFinal}</div>
           ${htmlArea}
           ${htmlPop}
           ${htmlBandeira}
