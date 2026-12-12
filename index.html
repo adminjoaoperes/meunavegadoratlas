@@ -3570,14 +3570,6 @@ async function buscarDadosExatosRegiao(nome, categoriaMapa, coordAtual) {
       return resultado;
     }
 
-    // Verifica se a entidade é País Soberano pelo P31 do Wikidata
-    const instanciasMelhor = (melhorEntidade.claims.P31 || [])
-      .map((c) => c?.mainsnak?.datavalue?.value?.id)
-      .filter(Boolean);
-    if (instanciasMelhor.some((qid) => WIKIDATA_IDS_PAIS.has(qid))) {
-      resultado.tipoCorrigido = 'País Soberano';
-    }
-
     // Nome em português (mantém o rótulo original se já tiver prefixo como "Província de...")
     const labelPt = melhorEntidade.labels?.pt?.value;
     if (labelPt && !/^(Província de|Estado d|Região d)/i.test(nome)) {
