@@ -17,7 +17,6 @@
       --accent-hover: #2563eb;
       --ok: #10b981;
       --danger: #ef4444;
-      --warn: #f59e0b;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); }
@@ -123,6 +122,17 @@
       cursor: pointer;
       background: var(--danger);
       color: #fff;
+    }
+    .tag-salvo {
+      display: inline-block;
+      padding: 3px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #6ee7b7;
+      user-select: none;
     }
     #mini-map { height: 340px; border-radius: 8px; border: 1px solid var(--border); margin-top: 8px; }
     .hint { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
@@ -360,27 +370,28 @@
       </div>
 
       <div class="card">
-        <h2>4. Registros Salvos (Prontos para Enviar ao GitHub)</h2>
+        <h2>4. Registros no Repositório e Novos Pendentes</h2>
+        <div class="hint" style="margin-bottom:8px;">Registros já salvos no GitHub ficam protegidos (<span class="tag-salvo">Salvo</span>). Apenas novos registros pendentes desta sessão exibem o botão <b>X</b>.</div>
 
         <h3 style="font-size:13px; color:#93c5fd; margin:10px 0 4px;">Rótulos Manuais (<span id="count-rotulos">0</span>)</h3>
         <table>
-          <thead><tr><th>Texto</th><th>Tipografia / Zoom / Overlap</th><th>Coords</th><th></th></tr></thead>
+          <thead><tr><th>Texto</th><th>Tipografia / Zoom / Overlap</th><th>Coords</th><th>Status</th></tr></thead>
           <tbody id="tbody-rotulos"></tbody>
         </table>
 
         <h3 style="font-size:13px; color:#fca5a5; margin:16px 0 4px;">Capitais Manuais (<span id="count-capitais">0</span>)</h3>
         <table>
-          <thead><tr><th>Cidade (Região)</th><th>Nível</th><th>Coords</th><th></th></tr></thead>
+          <thead><tr><th>Cidade (Região)</th><th>Nível</th><th>Coords</th><th>Status</th></tr></thead>
           <tbody id="tbody-capitais"></tbody>
         </table>
 
         <h3 style="font-size:13px; color:#fdba74; margin:16px 0 4px;">Zonas de Ocultação de Capitais (<span id="count-ocultas">0</span>)</h3>
         <table>
-          <thead><tr><th>Área / Descrição</th><th>Nível Oculto</th><th>Vértices</th><th></th></tr></thead>
+          <thead><tr><th>Área / Descrição</th><th>Nível Oculto</th><th>Vértices</th><th>Status</th></tr></thead>
           <tbody id="tbody-ocultas"></tbody>
         </table>
 
-        <button class="btn btn-ok" onclick="salvarTudoNoGitHub()">Enviar e Salvar Tudo no GitHub</button>
+        <button class="btn btn-ok" onclick="salvarTudoNoGitHub()">Enviar e Salvar Novos Registros no GitHub</button>
         <div id="status-save" class="status"></div>
       </div>
     </div>
@@ -388,10 +399,11 @@
 
   <script>
     let abaAtual = 'rotulo';
+    // Cada item carrega a flag interna _jaSalvo (true = veio do GitHub, não exibe botão X; false = novo pendente, exibe X)
     let rotulosManuais = [];
     let capitaisManuais = [];
-    let zonasOcultas = []; // Array de GeoJSON Features (Polygon)
-    let verticesPoligonoAtual = []; // [[lng, lat], ...]
+    let zonasOcultas = [];
+    let verticesPoligonoAtual = [];
 
     let shaRotulos = null;
     let shaCapitais = null;
@@ -416,7 +428,6 @@
     let marcador = null;
 
     miniMap.on('load', () => {
-      // Camada para visualizar o polígono em desenho + polígonos já salvos
       miniMap.addSource('poligonos-ocultos-src', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] }
@@ -463,11 +474,11 @@
       if (!src) return;
 
       const features = zonasOcultas.map(f => ({
-        ...f,
-        properties: { ...(f.properties || {}), rascunho: false }
+        type: 'Feature',
+        properties: { ...(f.properties || {}), rascunho: false },
+        geometry: f.geometry
       }));
 
-      // Adiciona vértices e polígono em rascunho
       verticesPoligonoAtual.forEach((coord) => {
         features.push({
           type: 'Feature',
@@ -569,7 +580,7 @@
     }
 
     async function lerArquivoGitHub(owner, repo, token, path) {
-      const url = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${branchPadrao}`;
+      const url = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${branchPadrao}&t=${Date.now()}`;
       const resp = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -623,21 +634,38 @@
 
       try {
         await detectarBranchPadrao(owner, repo, token);
+
         const r1 = await lerArquivoGitHub(owner, repo, token, 'rotulos_manuais.json');
         shaRotulos = r1.sha;
-        rotulosManuais = Array.isArray(r1.content) ? r1.content : [];
+        const listaR1 = Array.isArray(r1.content) ? r1.content : [];
+        // Mantém pendentes locais que ainda não foram salvos e marca os lidos como _jaSalvo: true
+        const pendentesRotulos = rotulosManuais.filter(r => !r._jaSalvo);
+        rotulosManuais = [
+          ...listaR1.map(r => ({ ...r, _jaSalvo: true })),
+          ...pendentesRotulos
+        ];
 
         const r2 = await lerArquivoGitHub(owner, repo, token, 'capitais_manuais.json');
         shaCapitais = r2.sha;
-        capitaisManuais = (r2.content && Array.isArray(r2.content.features)) ? r2.content.features : [];
+        const listaR2 = (r2.content && Array.isArray(r2.content.features)) ? r2.content.features : [];
+        const pendentesCapitais = capitaisManuais.filter(c => !c._jaSalvo);
+        capitaisManuais = [
+          ...listaR2.map(c => ({ ...c, _jaSalvo: true })),
+          ...pendentesCapitais
+        ];
 
         const r3 = await lerArquivoGitHub(owner, repo, token, 'capitais_ocultas.json');
         shaOcultas = r3.sha;
-        zonasOcultas = (r3.content && Array.isArray(r3.content.features)) ? r3.content.features : [];
+        const listaR3 = (r3.content && Array.isArray(r3.content.features)) ? r3.content.features : [];
+        const pendentesOcultas = zonasOcultas.filter(z => !z._jaSalvo);
+        zonasOcultas = [
+          ...listaR3.map(z => ({ ...z, _jaSalvo: true })),
+          ...pendentesOcultas
+        ];
 
         renderizarTabelas();
         atualizarDesenhoPoligonoNoMapa();
-        mostrarStatus('status-gh', `Conectado! ${rotulosManuais.length} rótulos, ${capitaisManuais.length} capitais e ${zonasOcultas.length} zonas de ocultação.`, true);
+        mostrarStatus('status-gh', `Conectado! ${listaR1.length} rótulos, ${listaR2.length} capitais e ${listaR3.length} zonas carregados (protegidos).`, true);
       } catch (e) {
         mostrarStatus('status-gh', e.message, false);
       }
@@ -710,7 +738,8 @@
         overlap,
         minzoom: Number.isFinite(minzoom) ? minzoom : 5,
         maxzoom: Number.isFinite(maxzoom) ? maxzoom : 22,
-        coordinates: [lng, lat]
+        coordinates: [lng, lat],
+        _jaSalvo: false
       });
       document.getElementById('r-name').value = '';
       renderizarTabelas();
@@ -743,7 +772,8 @@
         geometry: {
           type: 'Point',
           coordinates: [lng, lat]
-        }
+        },
+        _jaSalvo: false
       });
       document.getElementById('c-nome').value = '';
       document.getElementById('c-regiao').value = '';
@@ -769,7 +799,8 @@
         geometry: {
           type: 'Polygon',
           coordinates: [anelFechado]
-        }
+        },
+        _jaSalvo: false
       });
 
       document.getElementById('o-rotulo').value = '';
@@ -779,16 +810,19 @@
     }
 
     function removerRotulo(idx) {
+      if (rotulosManuais[idx] && rotulosManuais[idx]._jaSalvo) return;
       rotulosManuais.splice(idx, 1);
       renderizarTabelas();
     }
 
     function removerCapital(idx) {
+      if (capitaisManuais[idx] && capitaisManuais[idx]._jaSalvo) return;
       capitaisManuais.splice(idx, 1);
       renderizarTabelas();
     }
 
     function removerZonaOculta(idx) {
+      if (zonasOcultas[idx] && zonasOcultas[idx]._jaSalvo) return;
       zonasOcultas.splice(idx, 1);
       renderizarTabelas();
       atualizarDesenhoPoligonoNoMapa();
@@ -801,7 +835,7 @@
           <td><span style="color:${r.color}; font-weight:700;">${r.name}</span></td>
           <td>${r.font || 'Eczar'} ${r.style || ''} · ${r.size}px · z${r.minzoom ?? 0}–${r.maxzoom ?? 22} · ${r.overlap || 'Never'}</td>
           <td>${r.coordinates[0]}, ${r.coordinates[1]}</td>
-          <td><button class="btn-sm" onclick="removerRotulo(${i})">X</button></td>
+          <td>${r._jaSalvo ? '<span class="tag-salvo">Salvo</span>' : `<button class="btn-sm" onclick="removerRotulo(${i})">X</button>`}</td>
         </tr>
       `).join('');
 
@@ -820,7 +854,7 @@
             <td><b>${p.nome}</b> (${p.regiao || '-'})</td>
             <td><span class="badge" style="background:${bg}; color:${fg};">${lbl}</span></td>
             <td>${f.geometry.coordinates[0]}, ${f.geometry.coordinates[1]}</td>
-            <td><button class="btn-sm" onclick="removerCapital(${i})">X</button></td>
+            <td>${f._jaSalvo ? '<span class="tag-salvo">Salvo</span>' : `<button class="btn-sm" onclick="removerCapital(${i})">X</button>`}</td>
           </tr>
         `;
       }).join('');
@@ -837,7 +871,7 @@
             <td><b>${p.rotulo || '-'}</b></td>
             <td><span class="badge" style="background:${bg}; color:${fg};">${lbl}</span></td>
             <td>${totalVertices} pts</td>
-            <td><button class="btn-sm" onclick="removerZonaOculta(${i})">X</button></td>
+            <td>${f._jaSalvo ? '<span class="tag-salvo">Salvo</span>' : `<button class="btn-sm" onclick="removerZonaOculta(${i})">X</button>`}</td>
           </tr>
         `;
       }).join('');
@@ -852,35 +886,71 @@
         return;
       }
 
+      const novosRotulos = rotulosManuais.filter(r => !r._jaSalvo);
+      const novasCapitais = capitaisManuais.filter(c => !c._jaSalvo);
+      const novasOcultas = zonasOcultas.filter(z => !z._jaSalvo);
+
+      if (!novosRotulos.length && !novasCapitais.length && !novasOcultas.length) {
+        mostrarStatus('status-save', 'Não há nenhum registro novo pendente para salvar.', false);
+        return;
+      }
+
       try {
-        mostrarStatus('status-save', 'Gravando arquivos no repositório...', true);
+        mostrarStatus('status-save', 'Sincronizando com o repositório e salvando apenas os novos itens...', true);
         await detectarBranchPadrao(owner, repo, token);
 
-        shaRotulos = await gravarArquivoGitHub(
-          owner, repo, token,
-          'rotulos_manuais.json',
-          rotulosManuais,
-          shaRotulos,
-          'Atualiza rotulos_manuais.json via Editor Web'
-        );
+        // Só grava cada arquivo se houver itens novos daquela categoria, mesclando com o remoto atual
+        if (novosRotulos.length > 0) {
+          const remR = await lerArquivoGitHub(owner, repo, token, 'rotulos_manuais.json');
+          const baseR = Array.isArray(remR.content) ? remR.content : [];
+          const limposNovosR = novosRotulos.map(({ _jaSalvo, ...resto }) => resto);
+          const finalR = [...baseR, ...limposNovosR];
 
-        shaCapitais = await gravarArquivoGitHub(
-          owner, repo, token,
-          'capitais_manuais.json',
-          { type: 'FeatureCollection', features: capitaisManuais },
-          shaCapitais,
-          'Atualiza capitais_manuais.json via Editor Web'
-        );
+          shaRotulos = await gravarArquivoGitHub(
+            owner, repo, token,
+            'rotulos_manuais.json',
+            finalR,
+            remR.sha,
+            `Adiciona ${limposNovosR.length} rótulo(s) manual(is) via Editor Web`
+          );
+          rotulosManuais = finalR.map(r => ({ ...r, _jaSalvo: true }));
+        }
 
-        shaOcultas = await gravarArquivoGitHub(
-          owner, repo, token,
-          'capitais_ocultas.json',
-          { type: 'FeatureCollection', features: zonasOcultas },
-          shaOcultas,
-          'Atualiza capitais_ocultas.json via Editor Web'
-        );
+        if (novasCapitais.length > 0) {
+          const remC = await lerArquivoGitHub(owner, repo, token, 'capitais_manuais.json');
+          const baseC = (remC.content && Array.isArray(remC.content.features)) ? remC.content.features : [];
+          const limposNovosC = novasCapitais.map(({ _jaSalvo, ...resto }) => resto);
+          const finalC = [...baseC, ...limposNovosC];
 
-        mostrarStatus('status-save', 'Salvo com sucesso no GitHub! Aguarde ~30s pelo deploy do Pages e recarregue o mapa.', true);
+          shaCapitais = await gravarArquivoGitHub(
+            owner, repo, token,
+            'capitais_manuais.json',
+            { type: 'FeatureCollection', features: finalC },
+            remC.sha,
+            `Adiciona ${limposNovosC.length} capital(is) manual(is) via Editor Web`
+          );
+          capitaisManuais = finalC.map(c => ({ ...c, _jaSalvo: true }));
+        }
+
+        if (novasOcultas.length > 0) {
+          const remO = await lerArquivoGitHub(owner, repo, token, 'capitais_ocultas.json');
+          const baseO = (remO.content && Array.isArray(remO.content.features)) ? remO.content.features : [];
+          const limposNovosO = novasOcultas.map(({ _jaSalvo, ...resto }) => resto);
+          const finalO = [...baseO, ...limposNovosO];
+
+          shaOcultas = await gravarArquivoGitHub(
+            owner, repo, token,
+            'capitais_ocultas.json',
+            { type: 'FeatureCollection', features: finalO },
+            remO.sha,
+            `Adiciona ${limposNovosO.length} zona(s) de ocultação via Editor Web`
+          );
+          zonasOcultas = finalO.map(z => ({ ...z, _jaSalvo: true }));
+        }
+
+        renderizarTabelas();
+        atualizarDesenhoPoligonoNoMapa();
+        mostrarStatus('status-save', 'Salvo com sucesso no GitHub! Todos os novos itens agora estão marcados como Salvos e protegidos.', true);
       } catch (e) {
         mostrarStatus('status-save', e.message, false);
       }
