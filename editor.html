@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Editor de Rótulos Manuais — Atlas Mundial</title>
+  <title>Editor do Atlas — Rótulos e Capitais</title>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
   <style>
@@ -18,26 +18,46 @@
       color: #111827;
     }
     #sidebar {
-      width: 390px;
+      width: 400px;
       max-width: 100%;
       background: #ffffff;
       border-right: 1px solid #e5e7eb;
-      padding: 18px 20px;
+      padding: 16px 18px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 12px;
       z-index: 10;
     }
-    h1 {
-      font-size: 16px;
-      margin: 0 0 4px 0;
-      color: #1e3a8a;
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #f3f4f6;
+      padding: 4px;
+      border-radius: 8px;
     }
-    .sub {
-      font-size: 12px;
+    .tab-btn {
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: transparent;
       color: #4b5563;
-      margin: 0 0 6px 0;
+    }
+    .tab-btn.active {
+      background: #1d4ed8;
+      color: #ffffff;
+    }
+    .panel {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .panel.active {
+      display: flex;
     }
     .field {
       display: flex;
@@ -63,11 +83,6 @@
       font-family: inherit;
       background: #fff;
     }
-    input:focus, select:focus, textarea:focus {
-      outline: none;
-      border-color: #2563eb;
-      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
-    }
     .color-row {
       display: flex;
       gap: 8px;
@@ -85,36 +100,32 @@
       gap: 8px;
       margin-top: 4px;
     }
-    button {
+    button.action {
       padding: 10px 12px;
       border: none;
       border-radius: 6px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s;
     }
-    #btn-gerar {
+    .btn-primary {
       background: #1d4ed8;
       color: #ffffff;
       grid-column: span 2;
     }
-    #btn-gerar:hover { background: #1e40af; }
-    #btn-copiar {
+    .btn-copy {
       background: #059669;
       color: #ffffff;
     }
-    #btn-copiar:hover { background: #047857; }
-    #btn-limpar {
+    .btn-clear {
       background: #e5e7eb;
       color: #1f2937;
-      border: 1px solid #d1d5db;
+      border: 1px solid #d1d5db !important;
     }
-    #btn-limpar:hover { background: #d1d5db; }
     textarea {
       font-family: 'Fira Code', monospace;
       font-size: 12px;
-      min-height: 155px;
+      min-height: 145px;
       resize: vertical;
       background: #f9fafb;
     }
@@ -122,7 +133,7 @@
       font-size: 12px;
       color: #059669;
       min-height: 16px;
-      font-weight: 500;
+      font-weight: 600;
     }
     #map {
       flex: 1;
@@ -130,120 +141,178 @@
     }
     @media (max-width: 768px) {
       body { flex-direction: column; }
-      #sidebar { width: 100%; height: 55vh; border-right: none; border-bottom: 1px solid #e5e7eb; }
-      #map { height: 45vh; }
+      #sidebar { width: 100%; height: 56vh; border-right: none; border-bottom: 1px solid #e5e7eb; }
+      #map { height: 44vh; }
     }
   </style>
 </head>
 <body>
   <div id="sidebar">
-    <div>
-      <h1>Editor de Rótulos Manuais</h1>
-      <p class="sub">Clique no mapa para definir as coordenadas e gere o bloco para o <code>rotulos_manuais.json</code>.</p>
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="rotulos">Rótulos Manuais</button>
+      <button type="button" class="tab-btn" data-tab="capitais">Capitais</button>
     </div>
 
-    <div class="field">
-      <label for="rotulo-name">Nome do rótulo</label>
-      <input type="text" id="rotulo-name" placeholder="Ex.: Província de Khánh Hòa" />
-    </div>
+    <!-- ABA 1: RÓTULOS MANUAIS -->
+    <div id="panel-rotulos" class="panel active">
+      <div class="field">
+        <label for="rotulo-name">Nome do rótulo</label>
+        <input type="text" id="rotulo-name" placeholder="Ex.: Província de Khánh Hòa" />
+      </div>
 
-    <div class="row">
-      <div class="field">
-        <label for="rotulo-font">Font</label>
-        <select id="rotulo-font">
-          <option value="Eczar" selected>Eczar</option>
-          <option value="Open Sans">Open Sans</option>
-          <option value="Noto Sans">Noto Sans</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="rotulo-style">Style</label>
-        <select id="rotulo-style">
-          <option value="Semi Bold" selected>Semi Bold</option>
-          <option value="Bold">Bold</option>
-          <option value="Medium">Medium</option>
-          <option value="Regular">Regular</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="row">
-      <div class="field">
-        <label for="rotulo-size">Size (px)</label>
-        <input type="number" id="rotulo-size" value="13" min="6" max="48" step="1" />
-      </div>
-      <div class="field">
-        <label for="rotulo-transform">Transform</label>
-        <select id="rotulo-transform">
-          <option value="Uppercase" selected>Uppercase</option>
-          <option value="None">None</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="row">
-      <div class="field">
-        <label for="rotulo-color">Color</label>
-        <div class="color-row">
-          <input type="color" id="rotulo-color-picker" value="#0003B3" />
-          <input type="text" id="rotulo-color" value="#0003B3" />
+      <div class="row">
+        <div class="field">
+          <label for="rotulo-font">Font</label>
+          <select id="rotulo-font">
+            <option value="Eczar" selected>Eczar</option>
+            <option value="Open Sans">Open Sans</option>
+            <option value="Noto Sans">Noto Sans</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rotulo-style">Style</label>
+          <select id="rotulo-style">
+            <option value="Semi Bold" selected>Semi Bold</option>
+            <option value="Bold">Bold</option>
+            <option value="Medium">Medium</option>
+            <option value="Regular">Regular</option>
+          </select>
         </div>
       </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="rotulo-size">Size (px)</label>
+          <input type="number" id="rotulo-size" value="13" min="6" max="48" />
+        </div>
+        <div class="field">
+          <label for="rotulo-transform">Transform</label>
+          <select id="rotulo-transform">
+            <option value="Uppercase" selected>Uppercase</option>
+            <option value="None">None</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="rotulo-color">Color</label>
+          <div class="color-row">
+            <input type="color" id="rotulo-color-picker" value="#0003B3" />
+            <input type="text" id="rotulo-color" value="#0003B3" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="rotulo-opacity">Opacity (0 a 1 ou %)</label>
+          <input type="text" id="rotulo-opacity" value="0.6" />
+        </div>
+      </div>
+
       <div class="field">
-        <label for="rotulo-opacity">Opacity (0 a 1 ou %)</label>
-        <input type="text" id="rotulo-opacity" value="0.6" placeholder="0.6 ou 60%" />
+        <label for="rotulo-overlap">Overlap</label>
+        <select id="rotulo-overlap">
+          <option value="Never" selected>Never (esconde se colidir)</option>
+          <option value="Cooperative">Cooperative (não deixa sobrepor)</option>
+          <option value="Always">Always (sempre visível)</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="rotulo-minzoom">Min Zoom</label>
+          <input type="number" id="rotulo-minzoom" value="5" min="0" max="22" step="0.5" />
+        </div>
+        <div class="field">
+          <label for="rotulo-maxzoom">Max Zoom</label>
+          <input type="number" id="rotulo-maxzoom" value="22" min="0" max="22" step="0.5" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="rotulo-lng">Longitude</label>
+          <input type="number" id="rotulo-lng" step="0.00001" placeholder="108.89294" />
+        </div>
+        <div class="field">
+          <label for="rotulo-lat">Latitude</label>
+          <input type="number" id="rotulo-lat" step="0.00001" placeholder="12.02485" />
+        </div>
+      </div>
+
+      <div class="btns">
+        <button type="button" id="btn-gerar-rotulo" class="action btn-primary">Gerar JSON do Rótulo</button>
+        <button type="button" id="btn-copiar-rotulo" class="action btn-copy">Copiar JSON</button>
+        <button type="button" id="btn-limpar-rotulo" class="action btn-clear">Limpar informações</button>
+      </div>
+
+      <div class="field">
+        <label for="rotulo-json-output">Saída JSON (rotulos_manuais.json)</label>
+        <textarea id="rotulo-json-output" readonly></textarea>
       </div>
     </div>
 
-    <div class="field">
-      <label for="rotulo-overlap">Overlap</label>
-      <select id="rotulo-overlap">
-        <option value="Never" selected>Never (esconde se colidir)</option>
-        <option value="Cooperative">Cooperative (não deixa sobrepor)</option>
-        <option value="Always">Always (sempre visível)</option>
-      </select>
-    </div>
+    <!-- ABA 2: CAPITAIS -->
+    <div id="panel-capitais" class="panel">
+      <div class="field">
+        <label for="cap-nome">Nome da Capital</label>
+        <input type="text" id="cap-nome" placeholder="Ex.: Nha Trang" />
+      </div>
 
-    <div class="row">
-      <div class="field">
-        <label for="rotulo-minzoom">Min Zoom</label>
-        <input type="number" id="rotulo-minzoom" value="5" min="0" max="22" step="0.5" />
+      <div class="row">
+        <div class="field">
+          <label for="cap-tipo">Tipo / Categoria</label>
+          <select id="cap-tipo">
+            <option value="estadual" selected>Capital Estadual / Provincial</option>
+            <option value="nacional">Capital Nacional</option>
+            <option value="regional">Capital Regional / Secundária</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cap-pais">País / Território</label>
+          <input type="text" id="cap-pais" placeholder="Ex.: Vietname" />
+        </div>
       </div>
-      <div class="field">
-        <label for="rotulo-maxzoom">Max Zoom</label>
-        <input type="number" id="rotulo-maxzoom" value="22" min="0" max="22" step="0.5" />
-      </div>
-    </div>
 
-    <div class="row">
-      <div class="field">
-        <label for="rotulo-lng">Longitude</label>
-        <input type="number" id="rotulo-lng" step="0.00001" placeholder="108.89294" />
+      <div class="row">
+        <div class="field">
+          <label for="cap-admin">Subdivisão (Estado/Província)</label>
+          <input type="text" id="cap-admin" placeholder="Ex.: Khánh Hòa" />
+        </div>
+        <div class="field">
+          <label for="cap-minzoom">Min Zoom</label>
+          <input type="number" id="cap-minzoom" value="5" min="0" max="22" step="0.5" />
+        </div>
       </div>
-      <div class="field">
-        <label for="rotulo-lat">Latitude</label>
-        <input type="number" id="rotulo-lat" step="0.00001" placeholder="12.02485" />
-      </div>
-    </div>
 
-    <div class="btns">
-      <button type="button" id="btn-gerar">Gerar JSON e Pré-visualizar</button>
-      <button type="button" id="btn-copiar">Copiar JSON</button>
-      <button type="button" id="btn-limpar">Limpar informações</button>
+      <div class="row">
+        <div class="field">
+          <label for="cap-lng">Longitude</label>
+          <input type="number" id="cap-lng" step="0.00001" placeholder="109.19675" />
+        </div>
+        <div class="field">
+          <label for="cap-lat">Latitude</label>
+          <input type="number" id="cap-lat" step="0.00001" placeholder="12.23879" />
+        </div>
+      </div>
+
+      <div class="btns">
+        <button type="button" id="btn-gerar-cap" class="action btn-primary">Gerar GeoJSON da Capital</button>
+        <button type="button" id="btn-copiar-cap" class="action btn-copy">Copiar JSON</button>
+        <button type="button" id="btn-limpar-cap" class="action btn-clear">Limpar informações</button>
+      </div>
+
+      <div class="field">
+        <label for="cap-json-output">Saída Feature GeoJSON (Capitais)</label>
+        <textarea id="cap-json-output" readonly></textarea>
+      </div>
     </div>
 
     <div id="status"></div>
-
-    <div class="field">
-      <label for="rotulo-json-output">Saída JSON (cole dentro de rotulos_manuais.json)</label>
-      <textarea id="rotulo-json-output" readonly placeholder="O objeto JSON aparecerá aqui..."></textarea>
-    </div>
   </div>
 
   <div id="map"></div>
 
   <script>
-    const MAPTILER_KEY = 'ioli7P5LedAxlBu2ayny'; // Substitua pela sua chave MapTiler caso use estilo privado
     const STYLE_URL = 'https://api.maptiler.com/maps/01a236a5-c330-7750-ac7a-b7880efc4bfc/style.json?key=ioli7P5LedAxlBu2ayny';
 
     const map = new maplibregl.Map({
@@ -255,8 +324,27 @@
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right');
 
+    let abaAtiva = 'rotulos';
     let marker = null;
+    const elStatus = document.getElementById('status');
 
+    function avisar(msg) {
+      elStatus.textContent = msg;
+      setTimeout(() => { elStatus.textContent = ''; }, 2400);
+    }
+
+    // Alternância de abas
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        abaAtiva = btn.dataset.tab;
+        document.getElementById('panel-' + abaAtiva).classList.add('active');
+      });
+    });
+
+    // --- CONTROLES DE RÓTULOS ---
     const elName = document.getElementById('rotulo-name');
     const elFont = document.getElementById('rotulo-font');
     const elStyle = document.getElementById('rotulo-style');
@@ -270,19 +358,28 @@
     const elMaxZoom = document.getElementById('rotulo-maxzoom');
     const elLng = document.getElementById('rotulo-lng');
     const elLat = document.getElementById('rotulo-lat');
-    const elOutput = document.getElementById('rotulo-json-output');
-    const elStatus = document.getElementById('status');
+    const elRotuloOut = document.getElementById('rotulo-json-output');
+
+    // --- CONTROLES DE CAPITAIS ---
+    const elCapNome = document.getElementById('cap-nome');
+    const elCapTipo = document.getElementById('cap-tipo');
+    const elCapPais = document.getElementById('cap-pais');
+    const elCapAdmin = document.getElementById('cap-admin');
+    const elCapMinZoom = document.getElementById('cap-minzoom');
+    const elCapLng = document.getElementById('cap-lng');
+    const elCapLat = document.getElementById('cap-lat');
+    const elCapOut = document.getElementById('cap-json-output');
 
     elColorPicker.addEventListener('input', () => {
       elColor.value = elColorPicker.value.toUpperCase();
-      atualizarPreview();
+      atualizarPreviewRotulo();
     });
 
     elColor.addEventListener('input', () => {
       if (/^#[0-9A-Fa-f]{6}$/.test(elColor.value.trim())) {
         elColorPicker.value = elColor.value.trim();
       }
-      atualizarPreview();
+      atualizarPreviewRotulo();
     });
 
     function parseOpacity(val) {
@@ -291,6 +388,29 @@
       if (!Number.isFinite(num)) return 1;
       if (num > 1) num = num / 100;
       return Math.max(0, Math.min(1, Number(num.toFixed(2))));
+    }
+
+    function atualizarMarcador(lng, lat) {
+      if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+      if (!marker) {
+        marker = new maplibregl.Marker({ draggable: true, color: '#dc2626' })
+          .setLngLat([lng, lat])
+          .addTo(map);
+        marker.on('dragend', () => {
+          const pos = marker.getLngLat();
+          if (abaAtiva === 'rotulos') {
+            elLng.value = pos.lng.toFixed(5);
+            elLat.value = pos.lat.toFixed(5);
+            gerarRotuloJSON();
+          } else {
+            elCapLng.value = pos.lng.toFixed(5);
+            elCapLat.value = pos.lat.toFixed(5);
+            gerarCapitalJSON();
+          }
+        });
+      } else {
+        marker.setLngLat([lng, lat]);
+      }
     }
 
     function construirObjetoRotulo() {
@@ -314,30 +434,37 @@
       };
     }
 
-    function atualizarPreview() {
+    function atualizarPreviewRotulo() {
       if (!map.isStyleLoaded()) return;
       const obj = construirObjetoRotulo();
-      const hasCoords = elLng.value !== '' && elLat.value !== '' && Number.isFinite(obj.coordinates[0]) && Number.isFinite(obj.coordinates[1]);
-
-      if (hasCoords) {
-        if (!marker) {
-          marker = new maplibregl.Marker({ draggable: true, color: '#dc2626' })
-            .setLngLat(obj.coordinates)
-            .addTo(map);
-          marker.on('dragend', () => {
-            const pos = marker.getLngLat();
-            elLng.value = pos.lng.toFixed(5);
-            elLat.value = pos.lat.toFixed(5);
-            gerarJSON();
-          });
-        } else {
-          marker.setLngLat(obj.coordinates);
-        }
-      }
+      const hasCoords = elLng.value !== '' && elLat.value !== '';
+      if (hasCoords) atualizarMarcador(obj.coordinates[0], obj.coordinates[1]);
 
       const textoFinal = obj.transform.toLowerCase() === 'uppercase' ? obj.name.toUpperCase() : obj.name;
       const allowOverlap = obj.overlap === 'Always' || obj.overlap === 'Cooperative';
       const ignorePlacement = obj.overlap === 'Always';
+
+      const fontMap = {
+        'Eczar': {
+          'Semi Bold': ['Eczar Semi Bold', 'Noto Sans Semi Bold'],
+          'Bold': ['Eczar Bold', 'Noto Sans Bold'],
+          'Medium': ['Eczar Medium', 'Noto Sans Medium'],
+          'Regular': ['Eczar Regular', 'Noto Sans Regular']
+        },
+        'Open Sans': {
+          'Semi Bold': ['Open Sans Semibold', 'Noto Sans Semi Bold'],
+          'Bold': ['Open Sans Bold', 'Noto Sans Bold'],
+          'Medium': ['Open Sans Semibold', 'Noto Sans Semi Bold'],
+          'Regular': ['Open Sans Regular', 'Noto Sans Regular']
+        },
+        'Noto Sans': {
+          'Semi Bold': ['Noto Sans Semi Bold'],
+          'Bold': ['Noto Sans Bold'],
+          'Medium': ['Noto Sans Medium'],
+          'Regular': ['Noto Sans Regular']
+        }
+      };
+      const fontPreview = (fontMap[obj.font] && fontMap[obj.font][obj.style]) || ['Eczar Semi Bold', 'Noto Sans Semi Bold'];
 
       const fc = {
         type: 'FeatureCollection',
@@ -351,10 +478,7 @@
             minzoom: obj.minzoom,
             maxzoom: obj.maxzoom
           },
-          geometry: {
-            type: 'Point',
-            coordinates: obj.coordinates
-          }
+          geometry: { type: 'Point', coordinates: obj.coordinates }
         }] : []
       };
 
@@ -364,39 +488,12 @@
         map.addSource('preview-rotulo-src', { type: 'geojson', data: fc });
       }
 
-      // Dentro de atualizarPreview() no editor.html:
-  const fontMap = {
-    'Eczar': {
-      'Semi Bold': ['Eczar Semi Bold', 'Noto Sans Semi Bold'],
-      'Bold': ['Eczar Bold', 'Noto Sans Bold'],
-      'Medium': ['Eczar Medium', 'Noto Sans Medium'],
-      'Regular': ['Eczar Regular', 'Noto Sans Regular']
-    },
-    'Open Sans': {
-      'Semi Bold': ['Open Sans Semibold', 'Noto Sans Semi Bold'],
-      'Bold': ['Open Sans Bold', 'Noto Sans Bold'],
-      'Medium': ['Open Sans Semibold', 'Noto Sans Semi Bold'],
-      'Regular': ['Open Sans Regular', 'Noto Sans Regular']
-    },
-    'Noto Sans': {
-      'Semi Bold': ['Noto Sans Semi Bold'],
-      'Bold': ['Noto Sans Bold'],
-      'Medium': ['Noto Sans Medium'],
-      'Regular': ['Noto Sans Regular']
-    }
-  };
-  const fontPreview = (fontMap[obj.font] && fontMap[obj.font][obj.style]) || ['Eczar Semi Bold', 'Noto Sans Semi Bold'];
-      
       if (!map.getLayer('preview-rotulo-layer')) {
         map.addLayer({
           id: 'preview-rotulo-layer',
           type: 'symbol',
           source: 'preview-rotulo-src',
-          filter: [
-            'all',
-            ['>=', ['zoom'], ['get', 'minzoom']],
-            ['<=', ['zoom'], ['get', 'maxzoom']]
-          ],
+          filter: ['all', ['>=', ['zoom'], ['get', 'minzoom']], ['<=', ['zoom'], ['get', 'maxzoom']]],
           layout: {
             'text-field': ['get', 'texto'],
             'text-font': fontPreview,
@@ -419,41 +516,83 @@
       }
     }
 
-    function gerarJSON() {
+    function gerarRotuloJSON() {
       const obj = construirObjetoRotulo();
-      elOutput.value = JSON.stringify(obj, null, 2);
-      atualizarPreview();
-      elStatus.textContent = 'JSON atualizado!';
-      setTimeout(() => { elStatus.textContent = ''; }, 2000);
+      elRotuloOut.value = JSON.stringify(obj, null, 2);
+      atualizarPreviewRotulo();
+      avisar('JSON do rótulo gerado!');
+    }
+
+    function gerarCapitalJSON() {
+      const lng = Number(elCapLng.value);
+      const lat = Number(elCapLat.value);
+      if (elCapLng.value !== '' && elCapLat.value !== '') {
+        atualizarMarcador(lng, lat);
+      }
+      const feature = {
+        type: 'Feature',
+        properties: {
+          name: elCapNome.value.trim() || 'Nova Capital',
+          tipo: elCapTipo.value,
+          pais: elCapPais.value.trim(),
+          subdivisao: elCapAdmin.value.trim(),
+          minzoom: Number(elCapMinZoom.value) || 5
+        },
+        geometry: {
+          type: 'Point',
+          coordinates: [
+            Number.isFinite(lng) ? Number(lng.toFixed(5)) : 0,
+            Number.isFinite(lat) ? Number(lat.toFixed(5)) : 0
+          ]
+        }
+      };
+      elCapOut.value = JSON.stringify(feature, null, 2);
+      avisar('GeoJSON da capital gerado!');
     }
 
     map.on('click', (e) => {
-      elLng.value = e.lngLat.lng.toFixed(5);
-      elLat.value = e.lngLat.lat.toFixed(5);
-      gerarJSON();
+      if (abaAtiva === 'rotulos') {
+        elLng.value = e.lngLat.lng.toFixed(5);
+        elLat.value = e.lngLat.lat.toFixed(5);
+        gerarRotuloJSON();
+      } else {
+        elCapLng.value = e.lngLat.lng.toFixed(5);
+        elCapLat.value = e.lngLat.lat.toFixed(5);
+        gerarCapitalJSON();
+      }
     });
 
     [elName, elFont, elStyle, elSize, elTransform, elOpacity, elOverlap, elMinZoom, elMaxZoom, elLng, elLat].forEach((el) => {
-      el.addEventListener('input', atualizarPreview);
-      el.addEventListener('change', atualizarPreview);
+      el.addEventListener('input', atualizarPreviewRotulo);
+      el.addEventListener('change', atualizarPreviewRotulo);
     });
 
-    document.getElementById('btn-gerar').addEventListener('click', gerarJSON);
+    document.getElementById('btn-gerar-rotulo').addEventListener('click', gerarRotuloJSON);
+    document.getElementById('btn-gerar-cap').addEventListener('click', gerarCapitalJSON);
 
-    document.getElementById('btn-copiar').addEventListener('click', async () => {
-      if (!elOutput.value) gerarJSON();
+    async function copiarTexto(textarea) {
+      if (!textarea.value) return;
       try {
-        await navigator.clipboard.writeText(elOutput.value);
-        elStatus.textContent = 'JSON copiado para a área de transferência!';
+        await navigator.clipboard.writeText(textarea.value);
+        avisar('Copiado para a área de transferência!');
       } catch {
-        elOutput.select();
+        textarea.select();
         document.execCommand('copy');
-        elStatus.textContent = 'JSON selecionado e copiado!';
+        avisar('Selecionado e copiado!');
       }
-      setTimeout(() => { elStatus.textContent = ''; }, 2500);
+    }
+
+    document.getElementById('btn-copiar-rotulo').addEventListener('click', () => {
+      if (!elRotuloOut.value) gerarRotuloJSON();
+      copiarTexto(elRotuloOut);
     });
 
-    document.getElementById('btn-limpar').addEventListener('click', () => {
+    document.getElementById('btn-copiar-cap').addEventListener('click', () => {
+      if (!elCapOut.value) gerarCapitalJSON();
+      copiarTexto(elCapOut);
+    });
+
+    document.getElementById('btn-limpar-rotulo').addEventListener('click', () => {
       elName.value = '';
       elFont.value = 'Eczar';
       elStyle.value = 'Semi Bold';
@@ -467,19 +606,25 @@
       elMaxZoom.value = '22';
       elLng.value = '';
       elLat.value = '';
-      elOutput.value = '';
-
-      if (marker) {
-        marker.remove();
-        marker = null;
-      }
-
+      elRotuloOut.value = '';
+      if (marker) { marker.remove(); marker = null; }
       if (map.getSource('preview-rotulo-src')) {
         map.getSource('preview-rotulo-src').setData({ type: 'FeatureCollection', features: [] });
       }
+      avisar('Campos de rótulo limpos!');
+    });
 
-      elStatus.textContent = 'Informações limpas!';
-      setTimeout(() => { elStatus.textContent = ''; }, 2000);
+    document.getElementById('btn-limpar-cap').addEventListener('click', () => {
+      elCapNome.value = '';
+      elCapTipo.value = 'estadual';
+      elCapPais.value = '';
+      elCapAdmin.value = '';
+      elCapMinZoom.value = '5';
+      elCapLng.value = '';
+      elCapLat.value = '';
+      elCapOut.value = '';
+      if (marker) { marker.remove(); marker = null; }
+      avisar('Campos de capital limpos!');
     });
   </script>
 </body>
