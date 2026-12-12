@@ -2333,6 +2333,7 @@ function gerarParalelos() {
     const map = new maptilersdk.Map({
       container: 'map',
       style: `https://api.maptiler.com/maps/${mapId}/style.json?key=${apiKey}`,
+      fadeDuration: 0,
       center: [-20, 10],
       zoom: 2.1,
       projection: 'globe',
@@ -2534,8 +2535,8 @@ if (!window._alinhadorCapitaisAtivo) {
         return window._carregandoCapitaisPromise;
       }
       window._carregandoCapitaisPromise = Promise.all([
-        fetch('./capitais.geojson?v=' + Date.now()).then((r) => r.json()),
-        fetch('./capitais_manuais.json?v=' + Date.now()).then((r) => r.ok ? r.json() : null).catch(() => null)
+        fetch('./capitais.geojson', { cache: 'no-cache' }).then((r) => r.json()),
+        fetch('./capitais_manuais.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null)
       ])
         .then(([oficiais, manuais]) => {
           const listaOficiais = Array.isArray(oficiais && oficiais.features) ? oficiais.features : [];
@@ -2651,7 +2652,7 @@ window.inicializarCamadaRotulosOficiais = async function() {
 
 // Carrega e renderiza rótulos personalizados do arquivo rotulos_manuais.json
   try {
-    const respManuais = await fetch('./rotulos_manuais.json?v=' + Date.now()).catch(() => null);
+    const respManuais = await fetch('./rotulos_manuais.json', { cache: 'no-cache' }).catch(() => null);
     if (respManuais && respManuais.ok) {
       const listaManuais = await respManuais.json();
       if (Array.isArray(listaManuais)) {
@@ -2805,8 +2806,8 @@ window.inicializarCamadaRotulosOficiais = async function() {
 
   try {
     const [respAdmin, respIntrusos] = await Promise.all([
-      fetch('./rotulos_admin.geojson?v=' + Date.now()),
-      fetch('./rotulos_intrusos.json?v=' + Date.now()).catch(() => null)
+      fetch('./rotulos_admin.geojson),
+      fetch('./rotulos_intrusos.json', { cache: 'no-cache' }).catch(() => null)
     ]);
     if (!respAdmin || !respAdmin.ok) return;
     dados = await respAdmin.json();
@@ -3618,141 +3619,110 @@ async function buscarDadosExatosRegiao(nome, categoriaMapa, coordAtual) {
   return resultado;
 }
 
-// Mousemove otimizado com throttle (executa no máximo a cada 60ms para economizar CPU/GPU)
 let ultimoRotuloHover = '';
 let timerHoverWeb = null;
-let ultimoTickMouse = 0;
+let timerDetectHover = null;
+
+map.on('movestart', () => {
+  clearTimeout(timerDetectHover);
+  clearTimeout(timerHoverWeb);
+  dicaRotulo.style.display = 'none';
+});
 
 map.on('mousemove', (e) => {
+  // Se estiver arrastando o mapa, não faz nada
+  if (e.originalEvent && e.originalEvent.buttons > 0) {
+    dicaRotulo.style.display = 'none';
+    return;
+  }
+
+  // Move o quadro suavemente se já estiver aberto
   if (dicaRotulo.style.display === 'block') {
     dicaRotulo.style.left = `${e.originalEvent.clientX + 14}px`;
     dicaRotulo.style.top = `${e.originalEvent.clientY + 14}px`;
   }
 
-  const agora = performance.now();
-  if (agora - ultimoTickMouse < 60) return;
-  ultimoTickMouse = agora;
+  clearTimeout(timerDetectHover);
+  const pontoAtual = e.point;
+  const coordAtual = e.lngLat;
+  const clientX = e.originalEvent.clientX;
+  const clientY = e.originalEvent.clientY;
 
-  if (camadasTextoCache.length === 0) atualizarCamadasTextoCache();
+  timerDetectHover = setTimeout(() => {
+    if (camadasTextoCache.length === 0) atualizarCamadasTextoCache();
 
-  const manuaisAtivas = SUBCAMADAS_MANUAIS_HOVER.filter((id) => map.getLayer(id));
-  const camadasConsulta = [...new Set([...manuaisAtivas, ...camadasTextoCache])];
+    const manuaisAtivas = SUBCAMADAS_MANUAIS_HOVER.filter((id) => map.getLayer(id));
+    const camadasConsulta = [...new Set([...manuaisAtivas, ...camadasTextoCache])];
+    const sobMouse = map.queryRenderedFeatures(pontoAtual, { layers: camadasConsulta });
 
-  const sobMouse = map.queryRenderedFeatures(e.point, { layers: camadasConsulta });
+    if (sobMouse.length > 0) {
+      const feat = sobMouse[0];
+      const props = feat.properties || {};
+      const isRotuloManual = feat.layer.id.toLowerCase().startsWith('rotulos-manuais-');
+      const nomeVisivel = isRotuloManual
+        ? (props['texto'] || props['name'])
+        : (props['nome'] || props['name:pt'] || props['name:latin'] || props['name:en'] || props['name']);
 
-  if (sobMouse.length > 0) {
-    const feat = sobMouse[0];
-    const props = feat.properties || {};
-    const layerIdLower = feat.layer.id.toLowerCase();
-    const isRotuloManual = layerIdLower.startsWith('rotulos-manuais-');
-    const isRotuloAdmin = feat.layer.id === 'rotulos-admin-texto';
+      if (nomeVisivel) {
+        map.getCanvas().style.cursor = 'pointer';
+        const categoriaMapa = isRotuloManual ? 'estado' : detectarCategoriaCamada(feat.layer.id, props);
+        const chaveHover = `${nomeVisivel}|${categoriaMapa}`;
 
-    const nomeVisivel = isRotuloManual
-      ? (props['texto'] || props['name'])
-      : (props['nome'] || props['name:pt'] || props['name:latin'] || props['name:en'] || props['name']);
+        const montarHTMLQuadro = (dadosWeb) => {
+          if (!dadosWeb) {
+            return `<div style="font-weight:700; font-size:13px; color:#ffffff;">${nomeVisivel}</div>`;
+          }
+          const htmlArea = dadosWeb.area
+            ? `<div style="color:#e2e8f0; font-size:11px; margin-top:4px;"><b>Área:</b> ${dadosWeb.area}</div>`
+            : '';
+          const htmlPop = dadosWeb.populacao
+            ? `<div style="color:#e2e8f0; font-size:11px; margin-top:2px;"><b>População:</b> ${dadosWeb.populacao}</div>`
+            : '';
+          const htmlBandeira = dadosWeb.bandeira
+            ? `<div style="margin-top:7px;">
+                 <img src="${dadosWeb.bandeira}" alt="Bandeira de ${dadosWeb.nomePt}" style="max-width:140px; max-height:84px; width:auto; height:auto; object-fit:contain; border-radius:4px; border:1px solid rgba(255,255,255,0.22); display:block;" onerror="this.parentElement.style.display='none'" />
+               </div>`
+            : '';
 
-    const nivelAdmin = isRotuloAdmin ? Number(props.nivel) : null;
-
-    // Detecta país instantaneamente pelas propriedades do MapTiler ou pelo nome da camada
-    const classeProp = String(props.class || props.type || props.admin_level || '').toLowerCase();
-    const catEstilo = typeof detectarCategoriaCamada === 'function'
-      ? detectarCategoriaCamada(feat.layer.id, props)
-      : 'outro';
-
-    const ehPaisCamada = catEstilo === 'pais' ||
-      classeProp === 'country' ||
-      classeProp === 'state' && Number(props.admin_level) === 0 ||
-      Number(props.admin_level) === 0 ||
-      Number(props.admin_level) === 2 ||
-      props.iso_a2 !== undefined ||
-      props.iso_a3 !== undefined ||
-      layerIdLower.includes('country') ||
-      layerIdLower.includes('pais') ||
-      layerIdLower.includes('país') ||
-      layerIdLower.includes('sovereign');
-
-    const categoriaMapa = isRotuloManual
-      ? 'estado'
-      : isRotuloAdmin
-        ? (nivelAdmin === 0 ? 'pais' : nivelAdmin === 1 ? 'estado' : 'outro')
-        : ehPaisCamada
-          ? 'pais'
-          : catEstilo;
-
-    const chaveHover = `${nomeVisivel}|${categoriaMapa}|${nivelAdmin ?? ''}`;
-
-    if (nomeVisivel) {
-      map.getCanvas().style.cursor = 'pointer';
-      const tipoInicial = isRotuloManual
-        ? 'Estado / Província / Divisão Administrativa'
-        : isRotuloAdmin
-          ? ({
-            }[nivelAdmin] || 'Divisão Administrativa')
-          : ({
-              continente: 'Continente',
-              agua: 'Corpo d\'Água',
-              outro: 'Região // Localidade'
-            }[categoriaMapa] || 'Região / Localidade');
-
-      const montarHTMLQuadro = (dadosWeb) => {
-        if (!dadosWeb) {
           return `
-            <div style="font-weight:700; font-size:13px; color:#ffffff;">${nomeVisivel}</div>
-            <div style="color:#cbd5e1; font-size:11px;">Tipo: ${tipoInicial}</div>
+            <div style="font-weight:700; font-size:13px; color:#ffffff;">${dadosWeb.nomePt}</div>
+            ${htmlArea}
+            ${htmlPop}
+            ${htmlBandeira}
           `;
+        };
+
+        if (ultimoRotuloHover !== chaveHover) {
+          ultimoRotuloHover = chaveHover;
+          const chaveCache = `${nomeVisivel.toLowerCase()}|${categoriaMapa}|${Math.round(coordAtual.lat * 2)}|${Math.round(coordAtual.lng * 2)}`;
+
+          if (cacheDadosRegiaoExact.has(chaveCache)) {
+            clearTimeout(timerHoverWeb);
+            dicaRotulo.innerHTML = montarHTMLQuadro(cacheDadosRegiaoExact.get(chaveCache));
+          } else {
+            dicaRotulo.innerHTML = montarHTMLQuadro(null);
+            clearTimeout(timerHoverWeb);
+            timerHoverWeb = setTimeout(async () => {
+              const dadosWeb = await buscarDadosExatosRegiao(nomeVisivel, categoriaMapa, coordAtual);
+              if (ultimoRotuloHover === chaveHover) {
+                dicaRotulo.innerHTML = montarHTMLQuadro(dadosWeb);
+              }
+            }, 60);
+          }
         }
-        const htmlArea = dadosWeb.area
-          ? `<div style="color:#e2e8f0; font-size:11px; margin-top:4px;"><b>Área:</b> ${dadosWeb.area}</div>`
-          : '';
-        const htmlPop = dadosWeb.populacao
-          ? `<div style="color:#e2e8f0; font-size:11px; margin-top:2px;"><b>População:</b> ${dadosWeb.populacao}</div>`
-          : '';
-        const htmlBandeira = dadosWeb.bandeira
-          ? `<div style="margin-top:7px;">
-               <img src="${dadosWeb.bandeira}" alt="Bandeira de ${dadosWeb.nomePt}" style="max-width:140px; max-height:84px; width:auto; height:auto; object-fit:contain; border-radius:4px; border:1px solid rgba(255,255,255,0.22); display:block;" onerror="this.parentElement.style.display='none'" />
-             </div>`
-          : '';
 
-        return `
-          <div style="font-weight:700; font-size:13px; color:#ffffff;">${dadosWeb.nomePt}</div>
-          ${htmlArea}
-          ${htmlPop}
-          ${htmlBandeira}
-        `;
-      };
-
-      if (ultimoRotuloHover !== chaveHover) {
-        ultimoRotuloHover = chaveHover;
-        const coordAtual = e.lngLat;
-        const chaveCache = `${nomeVisivel.toLowerCase()}|${categoriaMapa}|${Math.round(coordAtual.lat * 2)}|${Math.round(coordAtual.lng * 2)}`;
-
-        // Se já estiver no cache, renderiza imediatamente (0ms) sem mostrar estado intermediário
-        if (cacheDadosRegiaoExact.has(chaveCache)) {
-          clearTimeout(timerHoverWeb);
-          dicaRotulo.innerHTML = montarHTMLQuadro(cacheDadosRegiaoExact.get(chaveCache));
-        } else {
-          dicaRotulo.innerHTML = montarHTMLQuadro(null);
-          clearTimeout(timerHoverWeb);
-          timerHoverWeb = setTimeout(async () => {
-            const dadosWeb = await buscarDadosExatosRegiao(nomeVisivel, categoriaMapa, coordAtual);
-            if (ultimoRotuloHover === chaveHover) {
-              dicaRotulo.innerHTML = montarHTMLQuadro(dadosWeb);
-            }
-          }, 50);
-        }
+        dicaRotulo.style.left = `${clientX + 14}px`;
+        dicaRotulo.style.top = `${clientY + 14}px`;
+        dicaRotulo.style.display = 'block';
+        return;
       }
-
-      dicaRotulo.style.left = `${e.originalEvent.clientX + 14}px`;
-      dicaRotulo.style.top = `${e.originalEvent.clientY + 14}px`;
-      dicaRotulo.style.display = 'block';
-      return;
     }
-  }
 
-  ultimoRotuloHover = '';
-  clearTimeout(timerHoverWeb);
-  map.getCanvas().style.cursor = '';
-  dicaRotulo.style.display = 'none';
+    ultimoRotuloHover = '';
+    clearTimeout(timerHoverWeb);
+    map.getCanvas().style.cursor = '';
+    dicaRotulo.style.display = 'none';
+  }, 110);
 });
 
 map.getCanvas().addEventListener('mouseleave', () => {
