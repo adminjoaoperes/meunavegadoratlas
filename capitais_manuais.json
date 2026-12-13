@@ -38,6 +38,44 @@
           -27.34428
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797196299778",
+        "nome": "Santa Tecla",
+        "regiao": "La Liberdad",
+        "pais": "El Salvador",
+        "nivel": 1,
+        "capital": 2,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -89.28679,
+          13.67027
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797196714170",
+        "nome": "Hojancha",
+        "regiao": "Hojancha",
+        "pais": "Costa Rica",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -85.41835,
+          10.05547
+        ]
+      }
     }
   ]
 }
