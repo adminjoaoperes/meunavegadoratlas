@@ -3308,13 +3308,13 @@ function normalizarTextoSimples(str) {
     .trim();
 }
 
-async function destacarRegiaoNoClique(nomeRegiao, categoria = 'regiao', lngLatFallback = null) {
+async function destacarRegiaoNoClique(nomeRegiao, categoria = 'estado', lngLatFallback = null) {
   if (!map || !nomeRegiao) return;
 
   const nomeLimpo = String(nomeRegiao).trim();
   const chave = `${normalizarTextoSimples(nomeLimpo)}|${categoria}`;
 
-  // Alterna (desmarca) se clicar novamente no mesmo nome já destacado
+  // Se clicar novamente no mesmo nome já destacado, limpa o destaque
   if (regiaoAtualDestacada === chave) {
     limparDestaqueRegiao();
     regiaoAtualDestacada = null;
@@ -3332,25 +3332,18 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'regiao', lngLatFa
   }
 
   try {
-    let url = '';
-    if (categoria === 'pais') {
-      // polygon_threshold simplifica levemente contornos gigantes (como Brasil/Rússia) para renderizar rápido
-      url = `https://nominatim.openstreetmap.org/search?country=${encodeURIComponent(nomeLimpo)}&featureType=country&format=geojson&polygon_geojson=1&polygon_threshold=0.015&limit=5`;
-    } else if (categoria === 'estado') {
-      // Busca específica de estado/província para evitar que "São Paulo" ou "Rio de Janeiro" retornem a cidade
-      url = `https://nominatim.openstreetmap.org/search?state=${encodeURIComponent(nomeLimpo)}&featureType=state&format=geojson&polygon_geojson=1&polygon_threshold=0.005&limit=8`;
-    } else {
-      url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(nomeLimpo)}&format=geojson&polygon_geojson=1&polygon_threshold=0.005&limit=8`;
-    }
+    // Threshold maior para países continentais (Brasil, Rússia, Canadá) para o GeoJSON carregar leve e rápido
+    const threshold = categoria === 'pais' ? 0.025 : 0.003;
+    let url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(nomeLimpo)}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}&addressdetails=1&limit=12`;
 
-    // Usa viewbox apenas para estados/regiões (ajuda a desempatar nomes iguais em países diferentes sem bloquear países inteiros)
+    // Viewbox apenas para estados e municípios (nunca para países inteiros)
     if (categoria !== 'pais' && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
-      const d = categoria === 'estado' ? 12 : 4;
+      const d = categoria === 'estado' ? 10 : 1.5;
       url += `&viewbox=${lngLatFallback.lng - d},${lngLatFallback.lat + d},${lngLatFallback.lng + d},${lngLatFallback.lat - d}`;
     }
 
     const resp = await fetch(url, {
-      headers: { 'Accept-Language': 'pt-BR,pt;q=0.9' }
+      headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,es;q=0.8' }
     });
     if (!resp.ok) return;
 
@@ -3364,19 +3357,38 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'regiao', lngLatFa
     let featValida = null;
 
     if (categoria === 'pais') {
+      // Busca estritamente o polígono nacional (country / admin_level 2)
       featValida =
-        poligonos.find(f => f.properties && f.properties.addresstype === 'country') ||
-        poligonos.find(f => f.properties && f.properties.category === 'boundary' && f.properties.type === 'administrative') ||
+        poligonos.find(f => {
+          const p = f.properties || {};
+          return p.addresstype === 'country' || p.type === 'country' || (p.category === 'boundary' && Number(p.admin_level) === 2);
+        }) ||
+        poligonos.find(f => (f.properties || {}).category === 'boundary') ||
         poligonos[0];
     } else if (categoria === 'estado') {
-      // Prioriza estritamente estado/província/região administrativa (nunca município/city)
+      // Busca estritamente estado / departamento / província (nunca município/cidade)
       featValida =
-        poligonos.find(f => f.properties && (f.properties.addresstype === 'state' || f.properties.addresstype === 'province' || f.properties.addresstype === 'region')) ||
-        poligonos.find(f => f.properties && f.properties.category === 'boundary' && f.properties.addresstype !== 'city' && f.properties.addresstype !== 'municipality') ||
+        poligonos.find(f => {
+          const p = f.properties || {};
+          return ['state', 'province', 'region'].includes(p.addresstype) || Number(p.admin_level) === 4;
+        }) ||
+        poligonos.find(f => {
+          const p = f.properties || {};
+          return p.category === 'boundary' && !['city', 'town', 'village', 'municipality', 'county', 'district'].includes(p.addresstype);
+        }) ||
         poligonos[0];
-    } else {
+    } else if (categoria === 'municipio') {
+      // Busca estritamente o município / distrito / cidade (nunca o departamento/estado)
       featValida =
-        poligonos.find(f => f.properties && f.properties.category === 'boundary') ||
+        poligonos.find(f => {
+          const p = f.properties || {};
+          return ['city', 'town', 'village', 'municipality', 'county', 'district', 'suburb'].includes(p.addresstype) ||
+                 (p.category === 'boundary' && Number(p.admin_level) >= 6);
+        }) ||
+        poligonos.find(f => {
+          const p = f.properties || {};
+          return !['country', 'state', 'province', 'region'].includes(p.addresstype);
+        }) ||
         poligonos[0];
     }
 
@@ -3946,86 +3958,75 @@ map.getCanvas().addEventListener('mouseleave', () => {
 });
 
 map.on('click', (e) => {
-  const todasCamadas = (map.getStyle().layers || []).map(l => l.id);
-  const camadasAlvo = todasCamadas.filter(id => {
-    const low = normalizarTextoSimples(id); // Remove acentos: "países" -> "paises", "regiões" -> "regioes"
-    const layerObj = map.getLayer(id);
-    if (!layerObj || layerObj.type !== 'symbol') return false;
-    // Ignora rótulos de cidades/vilas para não confundir clique em cidade com estado
-    if (low.includes('cidade') || low.includes('vila') || low.includes('city') || low.includes('town') || low.includes('village')) {
-      return false;
-    }
-    return (
-      low.includes('country') ||
-      low.includes('pais') ||
-      low.includes('state') ||
-      low.includes('estado') ||
-      low.includes('admin') ||
-      low.includes('province') ||
-      low.includes('provincia') ||
-      low.includes('regiao') ||
-      low.includes('regioes') ||
-      low.includes('rotulo') ||
-      low.includes('place')
-    );
-  });
+  // Pega TODAS as camadas de texto (symbol) visíveis no mapa para não deixar nenhum rótulo de país ou cidade de fora
+  const camadasTexto = (map.getStyle().layers || [])
+    .filter(l => l.type === 'symbol' && map.getLayer(l.id))
+    .map(l => l.id);
 
-  if (!camadasAlvo.length) {
+  if (!camadasTexto.length) {
     limparDestaqueRegiao();
     regiaoAtualDestacada = null;
     return;
   }
 
   const bbox = [
-    [e.point.x - 14, e.point.y - 14],
-    [e.point.x + 14, e.point.y + 14]
+    [e.point.x - 12, e.point.y - 12],
+    [e.point.x + 12, e.point.y + 12]
   ];
-  const clicados = map.queryRenderedFeatures(bbox, { layers: camadasAlvo });
+  const clicados = map.queryRenderedFeatures(bbox, { layers: camadasTexto });
 
-  if (!clicados || !clicados.length) {
-    limparDestaqueRegiao();
-    regiaoAtualDestacada = null;
-    return;
-  }
-
-  // Filtra fora features que sejam explicitamente cidades dentro da camada genérica 'place'
-  const feat = clicados.find(f => {
-    const cls = normalizarTextoSimples((f.properties || {}).class);
-    return !['city', 'town', 'village', 'hamlet', 'suburb', 'neighbourhood'].includes(cls);
+  // Filtra apenas features que tenham um nome válido (ignora ícones puros sem texto)
+  const validos = (clicados || []).filter(f => {
+    const p = f.properties || {};
+    const nome = p['name:pt'] || p.name_pt || p.name || p.nome || p.text;
+    const idLow = normalizarTextoSimples(f.layer && f.layer.id);
+    // Ignora acidentes geográficos (rios, picos, mares) se houver camadas físicas
+    if (idLow.includes('relevo') || idLow.includes('rio') || idLow.includes('oceano') || idLow.includes('mar')) {
+      return false;
+    }
+    return Boolean(nome);
   });
 
-  if (!feat) {
+  if (!validos.length) {
     limparDestaqueRegiao();
     regiaoAtualDestacada = null;
     return;
   }
 
+  // Prioriza o rótulo mais específico exatamente onde você clicou (ex: se clicou no nome da cidade Caazapá, pega a cidade; se clicou no rótulo do departamento, pega o departamento)
+  const feat = validos[0];
   const props = feat.properties || {};
   const idCamada = normalizarTextoSimples(feat.layer && feat.layer.id);
   const clsProp = normalizarTextoSimples(props.class);
-
   const nome = props['name:pt'] || props.name_pt || props.name || props.nome || props.text;
-  if (!nome) return;
 
-  let categoria = 'regiao';
+  let categoria = 'estado';
+
+  // 1. Verifica se é País (Brasil, Paraguai, etc.)
   if (
     idCamada.includes('country') ||
     idCamada.includes('pais') ||
+    idCamada.includes('nacao') ||
     clsProp === 'country' ||
     Number(props.admin_level) === 2
   ) {
     categoria = 'pais';
-  } else if (
-    idCamada.includes('state') ||
-    idCamada.includes('estado') ||
-    idCamada.includes('province') ||
-    idCamada.includes('provincia') ||
-    idCamada.includes('admin') ||
-    idCamada.includes('rotulo') ||
-    clsProp === 'state' ||
-    clsProp === 'province' ||
-    Number(props.admin_level) === 4
+  }
+  // 2. Verifica se é Município / Cidade / Vila (ex: município de Caazapá, cidade de São Paulo)
+  else if (
+    idCamada.includes('cidade') ||
+    idCamada.includes('vila') ||
+    idCamada.includes('city') ||
+    idCamada.includes('town') ||
+    idCamada.includes('village') ||
+    idCamada.includes('municip') ||
+    ['city', 'town', 'village', 'hamlet', 'municipality', 'district'].includes(clsProp) ||
+    Number(props.admin_level) >= 6
   ) {
+    categoria = 'municipio';
+  }
+  // 3. Caso contrário, é Estado / Departamento / Província (ex: estado de São Paulo, departamento de Caazapá)
+  else {
     categoria = 'estado';
   }
 
