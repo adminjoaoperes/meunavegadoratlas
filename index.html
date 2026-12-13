@@ -3297,37 +3297,43 @@ function limparDestaqueRegiao() {
   }
 }
 
-const cachePoligonosHover = new Map();
-let timerDestaqueHover = null;
-let regiaoAtualHover = null;
+const cachePoligonosClique = new Map();
+let regiaoAtualDestacada = null;
 
-async function destacarRegiaoNoHover(nomeRegiao, contextoPais = '', lngLatFallback = null) {
+async function destacarRegiaoNoClique(nomeRegiao, tipoLocal = '', lngLatFallback = null) {
   if (!map || !nomeRegiao) return;
 
   const nomeLimpo = String(nomeRegiao).trim();
-  const chave = `${nomeLimpo}|${contextoPais}`.toLowerCase();
+  const tipoNorm = String(tipoLocal).toLowerCase();
+  const ehPais = tipoNorm.includes('country') || tipoNorm.includes('pais') || tipoNorm === '0';
+  const chave = `${nomeLimpo}|${ehPais ? 'pais' : 'regiao'}`.toLowerCase();
 
-  if (regiaoAtualHover === chave) return;
-  regiaoAtualHover = chave;
+  // Se clicar novamente na mesma região já destacada, limpa o destaque (alternância)
+  if (regiaoAtualDestacada === chave) {
+    limparDestaqueRegiao();
+    regiaoAtualDestacada = null;
+    return;
+  }
 
+  regiaoAtualDestacada = chave;
   garantirFonteDestaque();
   const source = map.getSource('regiao-destaque');
   if (!source) return;
 
-  // 1. Se já consultou essa região antes na sessão, aplica na hora sem gastar rede
-  if (cachePoligonosHover.has(chave)) {
-    source.setData(cachePoligonosHover.get(chave));
+  if (cachePoligonosClique.has(chave)) {
+    source.setData(cachePoligonosClique.get(chave));
     return;
   }
 
-  // 2. Busca o polígono administrativo no Nominatim (mesmo padrão da busca)
   try {
-    const termoBusca = contextoPais ? `${nomeLimpo}, ${contextoPais}` : nomeLimpo;
-    let url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(termoBusca)}&format=geojson&polygon_geojson=1&limit=1`;
+    // Se for país, busca explicitamente com featureType=country para não pegar um estado interno
+    let url = ehPais
+      ? `https://nominatim.openstreetmap.org/search?country=${encodeURIComponent(nomeLimpo)}&featureType=country&format=geojson&polygon_geojson=1&limit=3`
+      : `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(nomeLimpo)}&format=geojson&polygon_geojson=1&limit=5`;
 
-    // Se tiver a coordenada do rótulo, ajuda o Nominatim a priorizar a região exata
-    if (lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
-      const d = 4;
+    // Só aplica viewbox se NÃO for um país inteiro (evita que "Brasil" retorne "Minas Gerais")
+    if (!ehPais && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
+      const d = 3.5;
       url += `&viewbox=${lngLatFallback.lng - d},${lngLatFallback.lat + d},${lngLatFallback.lng + d},${lngLatFallback.lat - d}`;
     }
 
@@ -3337,29 +3343,28 @@ async function destacarRegiaoNoHover(nomeRegiao, contextoPais = '', lngLatFallba
     if (!resp.ok) return;
 
     const geojson = await resp.json();
-    const feat = geojson && Array.isArray(geojson.features) ? geojson.features[0] : null;
+    const features = Array.isArray(geojson && geojson.features) ? geojson.features : [];
 
-    if (feat && feat.geometry && (feat.geometry.type === 'Polygon' || feat.geometry.type === 'MultiPolygon')) {
-      const fc = { type: 'FeatureCollection', features: [feat] };
-      cachePoligonosHover.set(chave, fc);
+    // Escolhe o polígono administrativo mais adequado (boundary/administrative ou maior polígono)
+    const featValida = features.find(f =>
+      f.geometry &&
+      (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon') &&
+      (!ehPais || (f.properties && (f.properties.addresstype === 'country' || f.properties.type === 'administrative')))
+    ) || features.find(f =>
+      f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon')
+    );
 
-      // Só pinta no mapa se o usuário ainda estiver com o quadro aberto nessa região
-      if (regiaoAtualHover === chave) {
+    if (featValida) {
+      const fc = { type: 'FeatureCollection', features: [featValida] };
+      cachePoligonosClique.set(chave, fc);
+
+      if (regiaoAtualDestacada === chave) {
         source.setData(fc);
       }
     }
   } catch (e) {
-    // Falha silenciosa para não interromper a navegação no mapa
+    console.warn('Falha ao carregar contorno da região:', e);
   }
-}
-
-function cancelarEDesmarcarHover() {
-  regiaoAtualHover = null;
-  if (timerDestaqueHover) {
-    clearTimeout(timerDestaqueHover);
-    timerDestaqueHover = null;
-  }
-  limparDestaqueRegiao();
 }
     
 // === RÓTULOS DE RELEVO & GEOMORFOLOGIA (ESTILO ATLAS FÍSICO) ===
@@ -3898,11 +3903,6 @@ map.on('mousemove', (e) => {
         dicaRotulo.style.left = `${clientX + 14}px`;
         dicaRotulo.style.top = `${clientY + 14}px`;
         dicaRotulo.style.display = 'block';
-        clearTimeout(timerDestaqueHover);
-        timerDestaqueHover = setTimeout(() => {
-          // Se você já tiver a variável do nome da região (ex: nomeRegiao ou ultimoRotuloHover) e e.lngLat acima:
-        destacarRegiaoNoHover(ultimoRotuloHover, '', e.lngLat);
-    }, 220);
     return;
       }
     }
@@ -3911,15 +3911,67 @@ map.on('mousemove', (e) => {
     clearTimeout(timerHoverWeb);
     map.getCanvas().style.cursor = '';
     dicaRotulo.style.display = 'none';
-    cancelarEDesmarcarHover();
   }, 110);
 });
 
 map.getCanvas().addEventListener('mouseleave', () => {
   ultimoRotuloHover = '';
-  cancelarEDesmarcarHover()
-  clearTimeout(timerHoverWeb);
   dicaRotulo.style.display = 'none';
+});
+
+map.on('click', (e) => {
+  // Procura rótulos de países, estados/regiões ou rótulos manuais no ponto clicado/tocado
+  const todasCamadas = (map.getStyle().layers || []).map(l => l.id);
+  const camadasAlvo = todasCamadas.filter(id => {
+    const low = id.toLowerCase();
+    return (
+      low.includes('country') ||
+      low.includes('pais') ||
+      low.includes('state') ||
+      low.includes('estado') ||
+      low.includes('admin') ||
+      low.includes('province') ||
+      low.includes('regiao') ||
+      low.includes('rotulo') ||
+      low.includes('place')
+    ) && map.getLayer(id) && map.getLayer(id).type === 'symbol';
+  });
+
+  if (!camadasAlvo.length) {
+    limparDestaqueRegiao();
+    regiaoAtualDestacada = null;
+    return;
+  }
+
+  // Tolera uma margem de 12px ao redor do toque para facilitar o clique no celular
+  const bbox = [
+    [e.point.x - 12, e.point.y - 12],
+    [e.point.x + 12, e.point.y + 12]
+  ];
+  const clicados = map.queryRenderedFeatures(bbox, { layers: camadasAlvo });
+
+  if (!clicados || !clicados.length) {
+    // Clicou em área vazia (oceano ou sem rótulo): remove o destaque atual
+    limparDestaqueRegiao();
+    regiaoAtualDestacada = null;
+    return;
+  }
+
+  const feat = clicados[0];
+  const props = feat.properties || {};
+  const idCamada = (feat.layer && feat.layer.id ? feat.layer.id : '').toLowerCase();
+
+  const nome = props['name:pt'] || props.name_pt || props.name || props.nome || props.text;
+  if (!nome) return;
+
+  // Identifica se o rótulo clicado é de um país inteiro ou de uma subdivisão
+  const isPais =
+    idCamada.includes('country') ||
+    idCamada.includes('pais') ||
+    props.class === 'country' ||
+    Number(props.admin_level) === 2;
+
+  destacarRegiaoNoClique(nome, isPais ? 'country' : 'region', e.lngLat);
 });
     
 // Salva automaticamente o HTML inicial da legenda política que você já montou no HTML
