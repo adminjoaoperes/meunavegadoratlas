@@ -76,6 +76,25 @@
           10.05547
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797197850587",
+        "nome": "Cucutá",
+        "regiao": "Norte de Santander",
+        "pais": "Colômbia",
+        "nivel": 1,
+        "capital": 2,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -72.51381,
+          7.88907
+        ]
+      }
     }
   ]
 }
