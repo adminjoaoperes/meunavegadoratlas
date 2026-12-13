@@ -19,6 +19,25 @@
           32.71665
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797125291834",
+        "nome": "Encarnación",
+        "regiao": "Itapuá",
+        "pais": "Paraguai",
+        "nivel": 1,
+        "capital": 2,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -55.85582,
+          -27.34428
+        ]
+      }
     }
   ]
 }
