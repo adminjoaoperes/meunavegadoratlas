@@ -2548,9 +2548,9 @@ if (!window._alinhadorCapitaisAtivo) {
         return window._carregandoCapitaisPromise;
       }
       window._carregandoCapitaisPromise = Promise.all([
-        fetch('./capitais.geojson', { cache: 'no-cache' }).then((r) => r.json()),
-        fetch('./capitais_manuais.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null),
-        fetch('./capitais_ocultas.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null)
+        fetch('./capitais.geojson', { cache: 'default' }).then((r) => r.json()),
+        fetch('./capitais_manuais.json', { cache: 'default' }).then((r) => r.ok ? r.json() : null).catch(() => null),
+        fetch('./capitais_ocultas.json', { cache: 'default' }).then((r) => r.ok ? r.json() : null).catch(() => null)
       ])
         .then(([oficiais, manuais, ocultas]) => {
           const listaOficiais = Array.isArray(oficiais && oficiais.features) ? oficiais.features : [];
@@ -2684,7 +2684,7 @@ window.inicializarCamadaRotulosOficiais = async function() {
 
 // Carrega e renderiza rótulos personalizados do arquivo rotulos_manuais.json
   try {
-    const respManuais = await fetch('./rotulos_manuais.json', { cache: 'no-cache' }).catch(() => null);
+    const respManuais = await fetch('./rotulos_manuais.json', { cache: 'default' }).catch(() => null);
     if (respManuais && respManuais.ok) {
       const listaManuais = await respManuais.json();
       if (Array.isArray(listaManuais)) {
@@ -2838,8 +2838,8 @@ window.inicializarCamadaRotulosOficiais = async function() {
 
   try {
     const [respAdmin, respIntrusos] = await Promise.all([
-      fetch('./rotulos_admin.geojson', { cache: 'no-cache' }).catch(() => null),
-      fetch('./rotulos_intrusos.json', { cache: 'no-cache' }).catch(() => null)
+      fetch('./rotulos_admin.geojson', { cache: 'default' }).catch(() => null),
+      fetch('./rotulos_intrusos.json', { cache: 'default' }).catch(() => null)
     ]);
     if (!respAdmin || !respAdmin.ok) return;
     dados = await respAdmin.json();
@@ -3265,11 +3265,25 @@ dicaRotulo.style.cssText = `
 `;
 document.body.appendChild(dicaRotulo);
 
+// 👇 COLE AQUI (antes de function garantirFonteDestaque):
+let camadasApenasTexto = [];
+
+function atualizarListaCamadasTexto() {
+  if (!map || !map.getStyle()) return;
+  camadasApenasTexto = (map.getStyle().layers || [])
+    .filter(l => l.type === 'symbol' && map.getLayer(l.id))
+    .map(l => l.id);
+}
+
+map.on('style.load', atualizarListaCamadasTexto);
+if (map.isStyleLoaded()) atualizarListaCamadasTexto();
+
 function garantirFonteDestaque() {
+  // ... código que já está no seu arquivo ...
   if (!map.getSource('regiao-destaque')) {
     map.addSource('regiao-destaque', {
       type: 'geojson',
-      buffer: 512,
+      buffer: 128,
       data: { type: 'FeatureCollection', features: [] }
     });
 
@@ -3858,6 +3872,7 @@ map.on('movestart', () => {
 
 map.on('mousemove', (e) => {
   // Se estiver arrastando o mapa, não faz nada
+  if (map.isMoving() || map.isZooming() || !camadasApenasTexto.length) return;
   if (e.originalEvent && e.originalEvent.buttons > 0) {
     dicaRotulo.style.display = 'none';
     return;
