@@ -114,6 +114,44 @@
           5.50299
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797200537414",
+        "nome": "Onverwacht",
+        "regiao": "Para",
+        "pais": "Suriname",
+        "nivel": 1,
+        "capital": 2,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -55.19647,
+          5.58673
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797200636807",
+        "nome": "Bulnes",
+        "regiao": "Diguillín",
+        "pais": "Chile",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -72.28903,
+          -36.75401
+        ]
+      }
     }
   ]
 }
