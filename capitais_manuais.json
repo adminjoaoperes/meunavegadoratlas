@@ -95,6 +95,25 @@
           7.88907
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797198286256",
+        "nome": "Albina",
+        "regiao": "Marowijne",
+        "pais": "Suriname",
+        "nivel": 1,
+        "capital": 2,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -54.06889,
+          5.50299
+        ]
+      }
     }
   ]
 }
