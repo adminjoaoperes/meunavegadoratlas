@@ -228,6 +228,63 @@
           55.84451
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797462998983",
+        "nome": "Glasgow",
+        "regiao": "Glasgow City",
+        "pais": "Escócia",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.25122,
+          55.859
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797463329298",
+        "nome": "Hamilton",
+        "regiao": "South Lanarkshire",
+        "pais": "Escócia",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.03278,
+          55.77449
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797463659100",
+        "nome": "Dalkeith",
+        "regiao": "Midlothian",
+        "pais": "Escócia",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.0698,
+          55.89359
+        ]
+      }
     }
   ]
 }
