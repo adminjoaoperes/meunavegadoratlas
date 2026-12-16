@@ -3322,13 +3322,17 @@ function normalizarTextoSimples(str) {
     .trim();
 }
 
-async function destacarRegiaoNoClique(nomeRegiao, categoria = 'estado', lngLatFallback = null) {
+async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFallback = null) {
   if (!map || !nomeRegiao) return;
 
   const nomeLimpo = String(nomeRegiao).trim();
+  const nomeSemPrefixo = nomeLimpo.replace(
+    /^(prov[ií]ncia|estado|departamento|regi[aã]o|condado|distrito|prefeitura|territ[oó]rio|arrondissement|comuna|munic[ií]pio)\s+(d[eoa]s?|of)\s+/i,
+    ''
+  ).trim();
+
   const chave = `${normalizarTextoSimples(nomeLimpo)}|${categoria}`;
 
-  // Se clicar novamente no mesmo nome já destacado, limpa o destaque
   if (regiaoAtualDestacada === chave) {
     limparDestaqueRegiao();
     regiaoAtualDestacada = null;
@@ -3345,33 +3349,50 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'estado', lngLatFa
     return;
   }
 
-  try {
-    // Threshold maior para países continentais (Brasil, Rússia, Canadá) para o GeoJSON carregar leve e rápido
-    const threshold = categoria === 'pais' ? 0.025 : 0.003;
-    let url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(nomeLimpo)}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}&addressdetails=1&limit=12`;
+  async function consultarNominatim(termo) {
+    const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
+    let url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(termo)}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}&addressdetails=1&limit=15`;
 
-    // Viewbox apenas para estados e municípios (nunca para países inteiros)
-    if (categoria !== 'pais' && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
-      const d = categoria === 'estado' ? 10 : 1.5;
+    if (categoria !== 'nivel0' && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
+      const d = categoria === 'nivel1' ? 10 : (categoria === 'nivel2' ? 5 : (categoria === 'nivel3' ? 2.5 : 1.0));
       url += `&viewbox=${lngLatFallback.lng - d},${lngLatFallback.lat + d},${lngLatFallback.lng + d},${lngLatFallback.lat - d}`;
     }
 
     const resp = await fetch(url, {
-      headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,es;q=0.8' }
+      headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,fr;q=0.8,es;q=0.8' }
     });
-    if (!resp.ok) return;
-
+    if (!resp.ok) return [];
     const geojson = await resp.json();
     const features = Array.isArray(geojson && geojson.features) ? geojson.features : [];
-
-    const poligonos = features.filter(
+    return features.filter(
       f => f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon')
     );
+  }
+
+  try {
+    let poligonos = [];
+
+    if (categoria === 'nivel3') {
+      // Nível 3: Arrondissement de Narbonne / sub-região de nível 3
+      poligonos = await consultarNominatim(`Arrondissement de ${nomeSemPrefixo}`);
+      if (!poligonos.length) poligonos = await consultarNominatim(nomeLimpo);
+      if (!poligonos.length && nomeSemPrefixo !== nomeLimpo) poligonos = await consultarNominatim(nomeSemPrefixo);
+    } else if (categoria === 'nivel2') {
+      // Nível 2: Departamento / Região dentro do estado (ex: Aude)
+      poligonos = await consultarNominatim(`Département ${nomeSemPrefixo}`);
+      if (!poligonos.length) poligonos = await consultarNominatim(nomeLimpo);
+      if (!poligonos.length && nomeSemPrefixo !== nomeLimpo) poligonos = await consultarNominatim(nomeSemPrefixo);
+    } else {
+      poligonos = await consultarNominatim(nomeLimpo);
+      if (!poligonos.length && nomeSemPrefixo && nomeSemPrefixo !== nomeLimpo) {
+        poligonos = await consultarNominatim(nomeSemPrefixo);
+      }
+    }
 
     let featValida = null;
 
-    if (categoria === 'pais') {
-      // Busca estritamente o polígono nacional (country / admin_level 2)
+    if (categoria === 'nivel0') {
+      // Nível 0: País (França, Brasil)
       featValida =
         poligonos.find(f => {
           const p = f.properties || {};
@@ -3379,8 +3400,8 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'estado', lngLatFa
         }) ||
         poligonos.find(f => (f.properties || {}).category === 'boundary') ||
         poligonos[0];
-    } else if (categoria === 'estado') {
-      // Busca estritamente estado / departamento / província (nunca município/cidade)
+    } else if (categoria === 'nivel1') {
+      // Nível 1: Estado / Província / Região principal (Ocitânia, São Paulo)
       featValida =
         poligonos.find(f => {
           const p = f.properties || {};
@@ -3391,17 +3412,45 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'estado', lngLatFa
           return p.category === 'boundary' && !['city', 'town', 'village', 'municipality', 'county', 'district'].includes(p.addresstype);
         }) ||
         poligonos[0];
-    } else if (categoria === 'municipio') {
-      // Busca estritamente o município / distrito / cidade (nunca o departamento/estado)
+    } else if (categoria === 'nivel2') {
+      // Nível 2: Região dentro do estado / Departamento / Distrito (Aude — admin_level 5 ou 6)
       featValida =
         poligonos.find(f => {
           const p = f.properties || {};
-          return ['city', 'town', 'village', 'municipality', 'county', 'district', 'suburb'].includes(p.addresstype) ||
-                 (p.category === 'boundary' && Number(p.admin_level) >= 6);
+          const lvl = Number(p.admin_level);
+          return (
+            ['county', 'state_district', 'department'].includes(p.addresstype) ||
+            (p.category === 'boundary' && (lvl === 5 || lvl === 6))
+          );
         }) ||
         poligonos.find(f => {
           const p = f.properties || {};
-          return !['country', 'state', 'province', 'region'].includes(p.addresstype);
+          return p.category === 'boundary' && !['city', 'town', 'village', 'municipality', 'country'].includes(p.addresstype);
+        }) ||
+        poligonos[0];
+    } else if (categoria === 'nivel3') {
+      // Nível 3: Arrondissement / Sub-região de nível 3 (Arrondissement de Narbonne — admin_level 7)
+      featValida =
+        poligonos.find(f => {
+          const p = f.properties || {};
+          const lvl = Number(p.admin_level);
+          return (
+            ['district', 'subregion'].includes(p.addresstype) ||
+            (p.category === 'boundary' && lvl === 7)
+          );
+        }) ||
+        poligonos.find(f => {
+          const p = f.properties || {};
+          return p.category === 'boundary' && !['city', 'town', 'village', 'municipality', 'country'].includes(p.addresstype);
+        }) ||
+        poligonos[0];
+    } else if (categoria === 'municipio') {
+      // Município / Cidade / Comuna (Narbonne — admin_level 8)
+      featValida =
+        poligonos.find(f => {
+          const p = f.properties || {};
+          return ['city', 'town', 'village', 'municipality', 'suburb'].includes(p.addresstype) ||
+                 (p.category === 'boundary' && Number(p.admin_level) >= 8);
         }) ||
         poligonos[0];
     }
@@ -4017,17 +4066,57 @@ map.on('click', (e) => {
 
   let categoria = 'estado';
 
-  // 1. Verifica se é País (Brasil, Paraguai, etc.)
+  // Nível 0: País (França)
   if (
+    idCamada.includes('nivel 0') ||
+    idCamada.includes('nivel0') ||
     idCamada.includes('country') ||
     idCamada.includes('pais') ||
     idCamada.includes('nacao') ||
     clsProp === 'country' ||
-    Number(props.admin_level) === 2
+    adminLvl === 2
   ) {
-    categoria = 'pais';
+    categoria = 'nivel0';
   }
-  // 2. Verifica se é Município / Cidade / Vila (ex: município de Caazapá, cidade de São Paulo)
+  // Nível 3: Região de nível 3 / Arrondissement (Arrondissement de Narbonne)
+  else if (
+    idCamada.includes('nivel 3') ||
+    idCamada.includes('nivel3') ||
+    idCamada.includes('arrondissement') ||
+    adminLvl === 7
+  ) {
+    categoria = 'nivel3';
+  }
+  // Nível 2: Região dentro do estado / Departamento / Distrito (Aude)
+  else if (
+    idCamada.includes('nivel 2') ||
+    idCamada.includes('nivel2') ||
+    idCamada.includes('departamento') ||
+    idCamada.includes('distrito') ||
+    idCamada.includes('condado') ||
+    idCamada.includes('county') ||
+    idCamada.includes('district') ||
+    ['county', 'district', 'subregion'].includes(clsProp) ||
+    (adminLvl === 5 || adminLvl === 6)
+  ) {
+    categoria = 'nivel2';
+  }
+  // Nível 1: Estado / Província / Região grande (Ocitânia)
+  else if (
+    idCamada.includes('nivel 1') ||
+    idCamada.includes('nivel1') ||
+    idCamada.includes('state') ||
+    idCamada.includes('estado') ||
+    idCamada.includes('province') ||
+    idCamada.includes('provincia') ||
+    idCamada.includes('regiao') ||
+    idCamada.includes('admin') ||
+    ['state', 'province', 'region'].includes(clsProp) ||
+    adminLvl === 4
+  ) {
+    categoria = 'nivel1';
+  }
+  // Município / Cidade / Comuna (Narbonne)
   else if (
     idCamada.includes('cidade') ||
     idCamada.includes('vila') ||
@@ -4035,8 +4124,8 @@ map.on('click', (e) => {
     idCamada.includes('town') ||
     idCamada.includes('village') ||
     idCamada.includes('municip') ||
-    ['city', 'town', 'village', 'hamlet', 'municipality', 'district'].includes(clsProp) ||
-    Number(props.admin_level) >= 6
+    ['city', 'town', 'village', 'hamlet', 'municipality'].includes(clsProp) ||
+    adminLvl >= 8
   ) {
     categoria = 'municipio';
   }
