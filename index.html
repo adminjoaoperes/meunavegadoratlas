@@ -3333,12 +3333,6 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
 
   const chave = `${normalizarTextoSimples(nomeLimpo)}|${categoria}`;
 
-  if (regiaoAtualDestacada === chave) {
-    limparDestaqueRegiao();
-    regiaoAtualDestacada = null;
-    return;
-  }
-
   regiaoAtualDestacada = chave;
   garantirFonteDestaque();
   const source = map.getSource('regiao-destaque');
