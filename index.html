@@ -3383,13 +3383,17 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     return false;
   };
 
-  async function buscarNominatim(paramsExtra) {
+  const ehFeaturePoligono = (f) =>
+    f && f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon');
+
+  async function buscarNominatim(paramsExtra, usarViewbox = true) {
     const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
     let url = `https://nominatim.openstreetmap.org/search?${paramsExtra}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}&addressdetails=1&limit=20`;
 
-    if (categoria !== 'nivel0' && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
-      const d = categoria === 'nivel1' ? 12 : (categoria === 'nivel2' ? 6 : (categoria === 'nivel3' ? 3.5 : 1.5));
-      url += `&viewbox=${lngLatFallback.lng - d},${lngLatFallback.lat + d},${lngLatFallback.lng + d},${lngLatFallback.lat - d}&bounded=1`;
+    // Usa viewbox SEM bounded=1 para priorizar a área clicada sem cortar estados gigantes
+    if (usarViewbox && categoria !== 'nivel0' && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
+      const d = categoria === 'nivel1' ? 18 : (categoria === 'nivel2' ? 9 : (categoria === 'nivel3' ? 5 : 2));
+      url += `&viewbox=${lngLatFallback.lng - d},${lngLatFallback.lat + d},${lngLatFallback.lng + d},${lngLatFallback.lat - d}`;
     }
 
     const resp = await fetch(url, {
@@ -3398,40 +3402,11 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     if (!resp.ok) return [];
     const geojson = await resp.json();
     const features = Array.isArray(geojson && geojson.features) ? geojson.features : [];
-    return features.filter(
-      f => f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon')
-    );
+    return features.filter(ehFeaturePoligono);
   }
 
-  try {
-    let poligonos = [];
-
-    if (categoria === 'nivel0') {
-      poligonos = await buscarNominatim(`country=${encodeURIComponent(nomeSemPrefixo)}`);
-      if (!poligonos.length) poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`);
-    } else if (categoria === 'nivel1') {
-      // Busca estruturada por state/province primeiro para não confundir com cidade homônima
-      poligonos = await buscarNominatim(`state=${encodeURIComponent(nomeSemPrefixo)}`);
-      if (!poligonos.length) poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`);
-      if (!poligonos.length && nomeSemPrefixo !== nomeLimpo) {
-        poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`);
-      }
-    } else if (categoria === 'nivel2') {
-      // Busca estruturada por county/departamento primeiro para não confundir com cidade homônima
-      poligonos = await buscarNominatim(`county=${encodeURIComponent(nomeSemPrefixo)}`);
-      if (!poligonos.length) poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`);
-      if (!poligonos.length && nomeSemPrefixo !== nomeLimpo) {
-        poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`);
-      }
-    } else {
-      poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`);
-      if (!poligonos.length && nomeSemPrefixo && nomeSemPrefixo !== nomeLimpo) {
-        poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`);
-      }
-    }
-
-    // Se o usuário clicou em outro lugar enquanto carregava, descarta a resposta atrasada
-    if (seqAtual !== requisicaoDestaqueSeq) return;
+  function escolherMelhorPoligono(poligonos) {
+    if (!poligonos || !poligonos.length) return null;
 
     const ordenados = [...poligonos].sort((a, b) => {
       const lvlA = Number((a.properties || {}).admin_level) || 99;
@@ -3439,27 +3414,30 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
       return lvlA - lvlB;
     });
 
-    let featValida = null;
-
     if (categoria === 'nivel0') {
-      featValida =
+      return (
         ordenados.find(f => Number((f.properties || {}).admin_level) === 2 || (f.properties || {}).addresstype === 'country') ||
-        ordenados.find(f => !ehPoligonoMunicipal(f));
-    } else if (categoria === 'nivel1') {
-      // Nível 1: PROÍBE polígonos municipais (nunca destaca a cidade homônima)
+        ordenados.find(f => !ehPoligonoMunicipal(f)) ||
+        ordenados[0]
+      );
+    }
+
+    if (categoria === 'nivel1') {
       const naoMunicipais = ordenados.filter(f => !ehPoligonoMunicipal(f));
-      featValida =
+      return (
         naoMunicipais.find(f => {
           const p = f.properties || {};
           const lvl = Number(p.admin_level);
-          return (lvl >= 3 && lvl <= 4) || ['state', 'province', 'region'].includes(p.addresstype);
+          return (lvl >= 3 && lvl <= 5) || ['state', 'province', 'region'].includes(p.addresstype);
         }) ||
         naoMunicipais[0] ||
-        null;
-    } else if (categoria === 'nivel2') {
-      // Nível 2: PROÍBE polígonos municipais (nunca destaca a cidade homônima)
+        null
+      );
+    }
+
+    if (categoria === 'nivel2') {
       const naoMunicipais = ordenados.filter(f => !ehPoligonoMunicipal(f));
-      featValida =
+      return (
         naoMunicipais.find(f => {
           const p = f.properties || {};
           const lvl = Number(p.admin_level);
@@ -3467,25 +3445,74 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
         }) ||
         naoMunicipais.find(f => Number((f.properties || {}).admin_level) > 4) ||
         naoMunicipais[0] ||
-        null;
-    } else if (categoria === 'nivel3') {
-      // Nível 3: PROÍBE polígonos municipais (nunca destaca a cidade homônima)
+        null
+      );
+    }
+
+    if (categoria === 'nivel3') {
       const naoMunicipais = ordenados.filter(f => !ehPoligonoMunicipal(f));
-      featValida =
+      return (
         naoMunicipais.find(f => {
           const p = f.properties || {};
           const lvl = Number(p.admin_level);
           return lvl === 7 || lvl === 6 || ['district', 'subregion'].includes(p.addresstype);
         }) ||
         naoMunicipais[0] ||
-        null;
-    } else if (categoria === 'municipio') {
-      // Município / Cidade: pega especificamente o nível municipal/local
-      featValida =
-        [...ordenados].reverse().find(f => ehPoligonoMunicipal(f)) ||
-        ordenados[ordenados.length - 1] ||
-        null;
+        null
+      );
     }
+
+    // Município / Cidade
+    return (
+      [...ordenados].reverse().find(f => ehPoligonoMunicipal(f)) ||
+      ordenados[ordenados.length - 1] ||
+      null
+    );
+  }
+
+  try {
+    let featValida = null;
+
+    // ETAPA 1: Busca por nome com preferência espacial (sem bounded=1)
+    let poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`, true);
+    featValida = escolherMelhorPoligono(poligonos);
+
+    // ETAPA 2: Se tinha prefixo (ex: "Província de...", "Estado de...") ou falhou com viewbox, tenta sem prefixo e global
+    if (!featValida && nomeSemPrefixo && nomeSemPrefixo !== nomeLimpo) {
+      poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`, true);
+      featValida = escolherMelhorPoligono(poligonos);
+    }
+
+    if (!featValida && categoria !== 'nivel0') {
+      poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo || nomeLimpo)}`, false);
+      featValida = escolherMelhorPoligono(poligonos);
+    }
+
+    // ETAPA 3 (Plano C Universal): Geocodificação reversa exata na coordenada clicada pelo zoom administrativo
+    if (!featValida && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
+      const zoomPorNivel = {
+        nivel0: 3,
+        nivel1: 5,
+        nivel2: 8,
+        nivel3: 10,
+        municipio: 12
+      };
+      const zRev = zoomPorNivel[categoria] || 5;
+      const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
+      const urlRev = `https://nominatim.openstreetmap.org/reverse?lat=${lngLatFallback.lat}&lon=${lngLatFallback.lng}&zoom=${zRev}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}`;
+      const respRev = await fetch(urlRev, {
+        headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
+      });
+      if (respRev.ok) {
+        const geoRev = await respRev.json();
+        const featsRev = Array.isArray(geoRev && geoRev.features) ? geoRev.features.filter(ehFeaturePoligono) : [];
+        if (featsRev.length) {
+          featValida = featsRev[0];
+        }
+      }
+    }
+
+    if (seqAtual !== requisicaoDestaqueSeq) return;
 
     if (featValida) {
       const fc = { type: 'FeatureCollection', features: [featValida] };
