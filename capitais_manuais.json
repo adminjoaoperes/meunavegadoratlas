@@ -152,6 +152,25 @@
           -36.75401
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797442138372",
+        "nome": "Kendal",
+        "regiao": "Westmorland And Furness",
+        "pais": "Inglaterra",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.74522,
+          54.32673
+        ]
+      }
     }
   ]
 }
