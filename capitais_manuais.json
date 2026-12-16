@@ -209,6 +209,25 @@
           55.94129
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797462890331",
+        "nome": "Paisley",
+        "regiao": "Renfrewshire",
+        "pais": "Escócia",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.42416,
+          55.84451
+        ]
+      }
     }
   ]
 }
