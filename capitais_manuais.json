@@ -171,6 +171,25 @@
           54.32673
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797459616629",
+        "nome": "Stirling",
+        "regiao": "Stirling",
+        "pais": "Escócia",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.93397,
+          56.11612
+        ]
+      }
     }
   ]
 }
