@@ -190,6 +190,25 @@
           56.11612
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797459940271",
+        "nome": "Dumbarton",
+        "regiao": "West Dumbartonshire",
+        "pais": "Escócia",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.57139,
+          55.94129
+        ]
+      }
     }
   ]
 }
