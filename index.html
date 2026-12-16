@@ -3286,8 +3286,8 @@ function garantirFonteDestaque() {
       map.addSource('regiao-destaque', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
-        buffer: 64,
-        tolerance: 0.4
+        buffer: 512,
+        tolerance: 0
       });
     }
     if (!map.getLayer('regiao-destaque-fill')) {
