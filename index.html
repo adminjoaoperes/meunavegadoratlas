@@ -3278,33 +3278,60 @@ function atualizarListaCamadasTexto() {
 map.on('style.load', atualizarListaCamadasTexto);
 if (map.isStyleLoaded()) atualizarListaCamadasTexto();
 
+// Garante que a fonte e as camadas de destaque sobrevivam a qualquer troca de prancha/estilo
 function garantirFonteDestaque() {
-  // ... código que já está no seu arquivo ...
-  if (!map.getSource('regiao-destaque')) {
-    map.addSource('regiao-destaque', {
-      type: 'geojson',
-      buffer: 128,
-      data: { type: 'FeatureCollection', features: [] }
-    });
-
-    const primeiraCamadaTexto = map.getStyle().layers.find(l => l.type === 'symbol')?.id;
-
-    map.addLayer({
-      id: 'regiao-destaque-fill',
-      type: 'fill',
-      source: 'regiao-destaque',
-      paint: {
-        'fill-color': '#0284c7',
-        'fill-opacity': 0.24
-      }
-    }, primeiraCamadaTexto);
+  if (!map || !map.getStyle()) return false;
+  try {
+    if (!map.getSource('regiao-destaque')) {
+      map.addSource('regiao-destaque', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+        buffer: 64,
+        tolerance: 0.4
+      });
+    }
+    if (!map.getLayer('regiao-destaque-fill')) {
+      map.addLayer({
+        id: 'regiao-destaque-fill',
+        type: 'fill',
+        source: 'regiao-destaque',
+        paint: {
+          'fill-color': '#f59e0b',
+          'fill-opacity': 0.24
+        }
+      });
+    }
+    if (!map.getLayer('regiao-destaque-line')) {
+      map.addLayer({
+        id: 'regiao-destaque-line',
+        type: 'line',
+        source: 'regiao-destaque',
+        paint: {
+          'line-color': '#d97706',
+          'line-width': 2.2
+        }
+      });
+    }
+    return true;
+  } catch (e) {
+    return false;
   }
 }
 
-map.on('style.load', garantirFonteDestaque);
-if (map.isStyleLoaded()) garantirFonteDestaque();
+map.on('style.load', () => {
+  garantirFonteDestaque();
+  if (typeof atualizarCamadasTextoCache === 'function') {
+    atualizarCamadasTextoCache();
+  }
+  // Reaplica o destaque atual se o usuário trocou de prancha com uma região selecionada
+  if (regiaoAtualDestacada && cachePoligonosClique.has(regiaoAtualDestacada)) {
+    const src = map.getSource('regiao-destaque');
+    if (src) src.setData(cachePoligonosClique.get(regiaoAtualDestacada));
+  }
+});
 
 function limparDestaqueRegiao() {
+  if (!map) return;
   const source = map.getSource('regiao-destaque');
   if (source) {
     source.setData({ type: 'FeatureCollection', features: [] });
@@ -3313,6 +3340,7 @@ function limparDestaqueRegiao() {
 
 const cachePoligonosClique = new Map();
 let regiaoAtualDestacada = null;
+let requisicaoDestaqueSeq = 0;
 
 function normalizarTextoSimples(str) {
   return String(str || '')
@@ -3327,14 +3355,15 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
 
   const nomeLimpo = String(nomeRegiao).trim();
   const nomeSemPrefixo = nomeLimpo.replace(
-    /^(prov[ií]ncia|estado|departamento|regi[aã]o|condado|distrito|prefeitura|territ[oó]rio|arrondissement|comuna|munic[ií]pio)\s+(d[eoa]s?|of)\s+/i,
+    /^(prov[ií]ncia|estado|departamento|regi[aã]o|condado|distrito|prefeitura|territ[oó]rio|arrondissement|comuna|munic[ií]pio|province|state|department|region|county|district)\s+(d[eoa]s?|of)\s+/i,
     ''
   ).trim();
 
   const chave = `${normalizarTextoSimples(nomeLimpo)}|${categoria}`;
-
   regiaoAtualDestacada = chave;
-  garantirFonteDestaque();
+  const seqAtual = ++requisicaoDestaqueSeq;
+
+  if (!garantirFonteDestaque()) return;
   const source = map.getSource('regiao-destaque');
   if (!source) return;
 
@@ -3343,11 +3372,21 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     return;
   }
 
-  async function buscarCandidatos(termo) {
-    const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
-    let url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(termo)}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}&addressdetails=1&limit=20`;
+  const ehPoligonoMunicipal = (f) => {
+    const p = f.properties || {};
+    const lvl = Number(p.admin_level) || 0;
+    const addr = normalizarTextoSimples(p.addresstype);
+    const typ = normalizarTextoSimples(p.type);
+    if (lvl >= 8) return true;
+    if (['city', 'town', 'village', 'hamlet', 'municipality', 'suburb', 'neighbourhood'].includes(addr)) return true;
+    if (['city', 'town', 'village', 'hamlet', 'municipality'].includes(typ) && lvl === 0) return true;
+    return false;
+  };
 
-    // Restringe à região onde o usuário clicou (exceto para países inteiros)
+  async function buscarNominatim(paramsExtra) {
+    const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
+    let url = `https://nominatim.openstreetmap.org/search?${paramsExtra}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}&addressdetails=1&limit=20`;
+
     if (categoria !== 'nivel0' && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
       const d = categoria === 'nivel1' ? 12 : (categoria === 'nivel2' ? 6 : (categoria === 'nivel3' ? 3.5 : 1.5));
       url += `&viewbox=${lngLatFallback.lng - d},${lngLatFallback.lat + d},${lngLatFallback.lng + d},${lngLatFallback.lat - d}&bounded=1`;
@@ -3365,13 +3404,36 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
   }
 
   try {
-    let poligonos = await buscarCandidatos(nomeLimpo);
-    if (!poligonos.length && nomeSemPrefixo && nomeSemPrefixo !== nomeLimpo) {
-      poligonos = await buscarCandidatos(nomeSemPrefixo);
+    let poligonos = [];
+
+    if (categoria === 'nivel0') {
+      poligonos = await buscarNominatim(`country=${encodeURIComponent(nomeSemPrefixo)}`);
+      if (!poligonos.length) poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`);
+    } else if (categoria === 'nivel1') {
+      // Busca estruturada por state/province primeiro para não confundir com cidade homônima
+      poligonos = await buscarNominatim(`state=${encodeURIComponent(nomeSemPrefixo)}`);
+      if (!poligonos.length) poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`);
+      if (!poligonos.length && nomeSemPrefixo !== nomeLimpo) {
+        poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`);
+      }
+    } else if (categoria === 'nivel2') {
+      // Busca estruturada por county/departamento primeiro para não confundir com cidade homônima
+      poligonos = await buscarNominatim(`county=${encodeURIComponent(nomeSemPrefixo)}`);
+      if (!poligonos.length) poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`);
+      if (!poligonos.length && nomeSemPrefixo !== nomeLimpo) {
+        poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`);
+      }
+    } else {
+      poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`);
+      if (!poligonos.length && nomeSemPrefixo && nomeSemPrefixo !== nomeLimpo) {
+        poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`);
+      }
     }
 
-    // Ordena os polígonos encontrados do mais abrangente (admin_level menor) para o mais local (admin_level maior)
-    const ordenadosPorHierarquia = [...poligonos].sort((a, b) => {
+    // Se o usuário clicou em outro lugar enquanto carregava, descarta a resposta atrasada
+    if (seqAtual !== requisicaoDestaqueSeq) return;
+
+    const ordenados = [...poligonos].sort((a, b) => {
       const lvlA = Number((a.properties || {}).admin_level) || 99;
       const lvlB = Number((b.properties || {}).admin_level) || 99;
       return lvlA - lvlB;
@@ -3380,58 +3442,58 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     let featValida = null;
 
     if (categoria === 'nivel0') {
-      // Nível 0: País (admin_level 2)
       featValida =
-        ordenadosPorHierarquia.find(f => Number((f.properties || {}).admin_level) === 2 || (f.properties || {}).addresstype === 'country') ||
-        ordenadosPorHierarquia[0];
+        ordenados.find(f => Number((f.properties || {}).admin_level) === 2 || (f.properties || {}).addresstype === 'country') ||
+        ordenados.find(f => !ehPoligonoMunicipal(f));
     } else if (categoria === 'nivel1') {
-      // Nível 1: Primeira subdivisão nacional (admin_level 3 ou 4, ex: Estado/Província/Região)
+      // Nível 1: PROÍBE polígonos municipais (nunca destaca a cidade homônima)
+      const naoMunicipais = ordenados.filter(f => !ehPoligonoMunicipal(f));
       featValida =
-        ordenadosPorHierarquia.find(f => {
-          const lvl = Number((f.properties || {}).admin_level);
-          return (lvl >= 3 && lvl <= 4) || ['state', 'province', 'region'].includes((f.properties || {}).addresstype);
+        naoMunicipais.find(f => {
+          const p = f.properties || {};
+          const lvl = Number(p.admin_level);
+          return (lvl >= 3 && lvl <= 4) || ['state', 'province', 'region'].includes(p.addresstype);
         }) ||
-        ordenadosPorHierarquia[0];
+        naoMunicipais[0] ||
+        null;
     } else if (categoria === 'nivel2') {
-      // Nível 2: Segunda subdivisão (admin_level 5 ou 6, ex: Departamento/Condado/Distrito)
+      // Nível 2: PROÍBE polígonos municipais (nunca destaca a cidade homônima)
+      const naoMunicipais = ordenados.filter(f => !ehPoligonoMunicipal(f));
       featValida =
-        ordenadosPorHierarquia.find(f => {
-          const lvl = Number((f.properties || {}).admin_level);
-          return lvl === 5 || lvl === 6 || ['county', 'state_district'].includes((f.properties || {}).addresstype);
+        naoMunicipais.find(f => {
+          const p = f.properties || {};
+          const lvl = Number(p.admin_level);
+          return lvl === 5 || lvl === 6 || ['county', 'state_district', 'department'].includes(p.addresstype);
         }) ||
-        ordenadosPorHierarquia.find(f => Number((f.properties || {}).admin_level) > 4) ||
-        ordenadosPorHierarquia[0];
+        naoMunicipais.find(f => Number((f.properties || {}).admin_level) > 4) ||
+        naoMunicipais[0] ||
+        null;
     } else if (categoria === 'nivel3') {
-      // Nível 3: Terceira subdivisão (admin_level 6 ou 7, ex: Arrondissement/Sub-região — sempre acima do município admin_level 8)
+      // Nível 3: PROÍBE polígonos municipais (nunca destaca a cidade homônima)
+      const naoMunicipais = ordenados.filter(f => !ehPoligonoMunicipal(f));
       featValida =
-        ordenadosPorHierarquia.find(f => {
-          const lvl = Number((f.properties || {}).admin_level);
-          return lvl === 7 || (lvl === 6 && ordenadosPorHierarquia.some(x => Number((x.properties || {}).admin_level) >= 8));
-        }) ||
-        // Se houver mais de um polígono homônimo (ex: região + cidade), pega o maior (não-municipal)
-        ordenadosPorHierarquia.find(f => {
+        naoMunicipais.find(f => {
           const p = f.properties || {};
-          const lvl = Number(p.admin_level) || 99;
-          return lvl < 8 && !['city', 'town', 'village', 'municipality'].includes(p.addresstype);
+          const lvl = Number(p.admin_level);
+          return lvl === 7 || lvl === 6 || ['district', 'subregion'].includes(p.addresstype);
         }) ||
-        ordenadosPorHierarquia[0];
+        naoMunicipais[0] ||
+        null;
     } else if (categoria === 'municipio') {
-      // Município / Comuna / Cidade: pega o nível mais local (admin_level >= 8 ou o último da hierarquia)
+      // Município / Cidade: pega especificamente o nível municipal/local
       featValida =
-        [...ordenadosPorHierarquia].reverse().find(f => {
-          const p = f.properties || {};
-          const lvl = Number(p.admin_level) || 0;
-          return lvl >= 8 || ['city', 'town', 'village', 'municipality', 'suburb'].includes(p.addresstype);
-        }) ||
-        ordenadosPorHierarquia[ordenadosPorHierarquia.length - 1];
+        [...ordenados].reverse().find(f => ehPoligonoMunicipal(f)) ||
+        ordenados[ordenados.length - 1] ||
+        null;
     }
 
     if (featValida) {
       const fc = { type: 'FeatureCollection', features: [featValida] };
       cachePoligonosClique.set(chave, fc);
 
-      if (regiaoAtualDestacada === chave) {
-        source.setData(fc);
+      if (regiaoAtualDestacada === chave && garantirFonteDestaque()) {
+        const srcAtual = map.getSource('regiao-destaque');
+        if (srcAtual) srcAtual.setData(fc);
       }
     }
   } catch (e) {
@@ -4005,9 +4067,16 @@ map.getCanvas().addEventListener('mouseleave', () => {
 });
 
 map.on('click', (e) => {
-  if (camadasTextoCache.length === 0) atualizarCamadasTextoCache();
-  const manuaisAtivas = SUBCAMADAS_MANUAIS_HOVER.filter((id) => map.getLayer(id));
-  const camadasConsulta = [...new Set([...manuaisAtivas, ...camadasTextoCache])];
+  garantirFonteDestaque();
+
+  // Reconstrói o cache de camadas sempre que necessário (evita parar de funcionar após navegar/trocar estilo)
+  const camadasTextoAtual = (map.getStyle().layers || [])
+    .filter(l => l.type === 'symbol' && map.getLayer(l.id))
+    .map(l => l.id);
+
+  const manuaisAtivas = (typeof SUBCAMADAS_MANUAIS_HOVER !== 'undefined' ? SUBCAMADAS_MANUAIS_HOVER : [])
+    .filter((id) => map.getLayer(id));
+  const camadasConsulta = [...new Set([...manuaisAtivas, ...camadasTextoAtual])];
 
   if (!camadasConsulta.length) {
     limparDestaqueRegiao();
@@ -4016,8 +4085,8 @@ map.on('click', (e) => {
   }
 
   const bbox = [
-    [e.point.x - 14, e.point.y - 14],
-    [e.point.x + 14, e.point.y + 14]
+    [e.point.x - 12, e.point.y - 12],
+    [e.point.x + 12, e.point.y + 12]
   ];
   const clicados = map.queryRenderedFeatures(bbox, { layers: camadasConsulta });
 
@@ -4027,77 +4096,71 @@ map.on('click', (e) => {
     return;
   }
 
-  const featManual = clicados.find(f => f.layer && f.layer.id.toLowerCase().startsWith('rotulos-manuais-'));
-  const feat = featManual || clicados[0];
-  const props = feat.properties || {};
+  const classificarFeature = (f) => {
+    const props = f.properties || {};
+    const isManual = f.layer && f.layer.id.toLowerCase().startsWith('rotulos-manuais-');
+    const nome = isManual
+      ? (props['texto'] || props['name'])
+      : (props['nome'] || props['name:pt'] || props['name:latin'] || props['name:en'] || props['name']);
 
-  const nome = featManual
-    ? (props['texto'] || props['name'])
-    : (props['nome'] || props['name:pt'] || props['name:latin'] || props['name:en'] || props['name']);
+    if (!nome) return null;
 
-  if (!nome) {
+    const idCamada = normalizarTextoSimples(f.layer && f.layer.id);
+    if (idCamada.includes('relevo') || idCamada.includes('rio') || idCamada.includes('oceano') || idCamada.includes('mar')) {
+      return null;
+    }
+
+    const clsProp = normalizarTextoSimples(props.class);
+    const adminLvl = Number(props.admin_level || 0);
+    let categoria = 'nivel1';
+
+    if (isManual) {
+      const nomeNorm = normalizarTextoSimples(nome);
+      if (nomeNorm.startsWith('municipio de ') || nomeNorm.startsWith('cidade de ')) {
+        categoria = 'municipio';
+      } else if (nomeNorm.startsWith('republica ') || nomeNorm.startsWith('reino ') || nomeNorm.startsWith('imperio ')) {
+        categoria = 'nivel0';
+      } else if (nomeNorm.startsWith('arrondissement ')) {
+        categoria = 'nivel3';
+      } else if (nomeNorm.startsWith('departamento ') || nomeNorm.startsWith('distrito ') || nomeNorm.startsWith('condado ')) {
+        categoria = 'nivel2';
+      } else {
+        categoria = 'nivel1';
+      }
+    } else if (/\b(nivel\s*0|country|pais|nacao)\b/.test(idCamada) || clsProp === 'country' || adminLvl === 2) {
+      categoria = 'nivel0';
+    } else if (/\b(nivel\s*3|admin\s*3|rotulo\s*3|arrondissement)\b/.test(idCamada) || adminLvl === 7) {
+      categoria = 'nivel3';
+    } else if (
+      /\b(nivel\s*2|admin\s*2|rotulo\s*2|departamento|distrito|condado|county|district)\b/.test(idCamada) ||
+      ['county', 'district', 'subregion'].includes(clsProp) ||
+      (adminLvl === 5 || adminLvl === 6)
+    ) {
+      categoria = 'nivel2';
+    } else if (
+      /\b(nivel\s*4|municip|comuna|cidade|vila|city|town|village)\b/.test(idCamada) ||
+      ['city', 'town', 'village', 'hamlet', 'municipality'].includes(clsProp) ||
+      adminLvl >= 8
+    ) {
+      categoria = 'municipio';
+    } else {
+      categoria = 'nivel1';
+    }
+
+    return { f, nome, categoria, isManual };
+  };
+
+  const candidatos = clicados.map(classificarFeature).filter(Boolean);
+  if (!candidatos.length) {
     limparDestaqueRegiao();
     regiaoAtualDestacada = null;
     return;
   }
 
-  const idCamada = normalizarTextoSimples(feat.layer && feat.layer.id);
-  const clsProp = normalizarTextoSimples(props.class);
-  const adminLvl = Number(props.admin_level || 0);
+  // Prioridade: 1º Rótulo Manual -> 2º Rótulo exato do topo (mas se houver região administrativa e cidade juntas no toque, respeita o rótulo exato mais próximo do centro do clique)
+  const escolhido = candidatos.find(c => c.isManual) || candidatos[0];
 
-  let categoria = 'nivel1';
-
-  if (featManual) {
-    const nomeNorm = normalizarTextoSimples(nome);
-    if (nomeNorm.startsWith('municipio de ') || nomeNorm.startsWith('cidade de ')) {
-      categoria = 'municipio';
-    } else if (nomeNorm.startsWith('republica ') || nomeNorm.startsWith('reino ') || nomeNorm.startsWith('imperio ')) {
-      categoria = 'nivel0';
-    } else if (nomeNorm.startsWith('arrondissement ')) {
-      categoria = 'nivel3';
-    } else if (nomeNorm.startsWith('departamento ') || nomeNorm.startsWith('distrito ') || nomeNorm.startsWith('condado ')) {
-      categoria = 'nivel2';
-    } else {
-      categoria = 'nivel1';
-    }
-  }
-  // 1. Nível 0 (País)
-  else if (
-    /\b(nivel\s*0|country|pais|nacao)\b/.test(idCamada) ||
-    clsProp === 'country' ||
-    adminLvl === 2
-  ) {
-    categoria = 'nivel0';
-  }
-  // 2. Nível 3 (Terceira subdivisão — etiqueta rosa claro no seu estilo)
-  else if (
-    /\b(nivel\s*3|admin\s*3|rotulo\s*3|arrondissement)\b/.test(idCamada) ||
-    adminLvl === 7
-  ) {
-    categoria = 'nivel3';
-  }
-  // 3. Nível 2 (Segunda subdivisão — departamento/condado/distrito)
-  else if (
-    /\b(nivel\s*2|admin\s*2|rotulo\s*2|departamento|distrito|condado|county|district)\b/.test(idCamada) ||
-    ['county', 'district', 'subregion'].includes(clsProp) ||
-    (adminLvl === 5 || adminLvl === 6)
-  ) {
-    categoria = 'nivel2';
-  }
-  // 4. Município / Comuna / Cidade (rótulos vermelhos e sedes urbanas)
-  else if (
-    /\b(nivel\s*4|municip|comuna|cidade|vila|city|town|village)\b/.test(idCamada) ||
-    ['city', 'town', 'village', 'hamlet', 'municipality'].includes(clsProp) ||
-    adminLvl >= 8
-  ) {
-    categoria = 'municipio';
-  }
-  // 5. Nível 1 (Estado / Província / Região principal)
-  else {
-    categoria = 'nivel1';
-  }
-
-  destacarRegiaoNoClique(nome, categoria, e.lngLat);
+  destacarRegiaoNoClique(escolhido.nome, escolhido.categoria, e.lngLat);
 });
     
 // Salva automaticamente o HTML inicial da legenda política que você já montou no HTML
