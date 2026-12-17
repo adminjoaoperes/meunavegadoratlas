@@ -3496,79 +3496,48 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     let poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`, true);
     featValida = escolherMelhorPoligono(poligonos);
 
-    // ETAPA 2: Sem prefixo e busca global
+    console.log('[DESTAQUE]', { nomeLimpo, categoria, achou: !!featValida, poligonos: poligonos.length, feat: featValida?.properties?.display_name });
+    // ETAPA 2: Se tinha prefixo, tenta sem prefixo (AINDA priorizando a área clicada com viewbox)
     if (!featValida && nomeSemPrefixo && nomeSemPrefixo !== nomeLimpo) {
       poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`, true);
       featValida = escolherMelhorPoligono(poligonos);
     }
-    if (!featValida && categoria !== 'nivel0') {
-      poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo || nomeLimpo)}`, false);
-      featValida = escolherMelhorPoligono(poligonos);
-    }
 
-    // ETAPA 3: Geocodificação reversa inteligente (sobe o zoom até o nome bater, bloqueando municípios em níveis 0-3)
+    // ETAPA 3: Geocodificação reversa — APENAS UMA tentativa por zoom e SÓ aceita se o nome bater
     if (!featValida && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
-      const zoomsPorNivel = {
-        nivel0: [3],
-        nivel1: [5, 7, 8, 9],
-        nivel2: [8, 9, 10],
-        nivel3: [10, 11],
-        municipio: [12, 13]
+      const zoomPorNivel = {
+        nivel0: 3,
+        nivel1: 5,
+        nivel2: 8,
+        nivel3: 10,
+        municipio: 12
       };
-      const zoomsTentativa = zoomsPorNivel[categoria] || [5, 8, 10];
+      const zRev = zoomPorNivel[categoria] || 8;
       const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
       const alvoNorm = normalizarTextoSimples(nomeSemPrefixo || nomeLimpo);
 
-      let melhorFallbackRev = null;
+      const urlRev = `https://nominatim.openstreetmap.org/reverse?lat=${lngLatFallback.lat}&lon=${lngLatFallback.lng}&zoom=${zRev}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}`;
+      const respRev = await fetch(urlRev, {
+        headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
+      });
 
-      for (const zRev of zoomsTentativa) {
-        const urlRev = `https://nominatim.openstreetmap.org/reverse?lat=${lngLatFallback.lat}&lon=${lngLatFallback.lng}&zoom=${zRev}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}`;
-        const respRev = await fetch(urlRev, {
-          headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
-        });
-        if (!respRev.ok) continue;
-
+      if (respRev.ok) {
         const geoRev = await respRev.json();
         const featsRev = Array.isArray(geoRev && geoRev.features) ? geoRev.features.filter(ehFeaturePoligono) : [];
-        if (!featsRev.length) continue;
+        if (featsRev.length) {
+          const cand = featsRev[0];
+          const nomeCand = normalizarTextoSimples(
+            (cand.properties && (cand.properties.name || cand.properties.display_name)) || ''
+          );
+          const nomeBate = alvoNorm && nomeCand && (nomeCand.includes(alvoNorm) || alvoNorm.includes(nomeCand));
 
-        const cand = featsRev[0];
-
-        // Nunca deixa a Etapa 3 retornar um município se o clique foi em nível 0, 1, 2 ou 3
-        if (categoria !== 'municipio' && ehPoligonoMunicipal(cand)) continue;
-
-        const nomeCand = normalizarTextoSimples(
-          (cand.properties && (cand.properties.name || cand.properties.display_name)) || ''
-        );
-
-        melhorFallbackRev = cand;
-
-        if (alvoNorm && nomeCand && (nomeCand.includes(alvoNorm) || alvoNorm.includes(nomeCand))) {
-          featValida = cand;
-          break;
+          // Só aceita se não violar o nível municipal E o nome realmente tiver relação com o rótulo
+          if ((categoria === 'municipio' || !ehPoligonoMunicipal(cand)) && nomeBate) {
+            featValida = cand;
+          }
         }
       }
-
-      if (!featValida) {
-        featValida = melhorFallbackRev;
-      }
     }
-
-    if (seqAtual !== requisicaoDestaqueSeq) return;
-
-    if (featValida) {
-      const fc = { type: 'FeatureCollection', features: [featValida] };
-      cachePoligonosClique.set(chave, fc);
-
-      if (regiaoAtualDestacada === chave && garantirFonteDestaque()) {
-        const srcAtual = map.getSource('regiao-destaque');
-        if (srcAtual) srcAtual.setData(fc);
-      }
-    }
-  } catch (e) {
-    console.warn('Falha ao carregar contorno da região:', e);
-  }
-}
 
 map.on('click', (e) => {
   garantirFonteDestaque();
