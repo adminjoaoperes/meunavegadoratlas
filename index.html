@@ -3383,9 +3383,19 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     return false;
   };
 
-  const ehFeaturePoligono = (f) =>
-    f && f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon');
-
+  const ehFeaturePoligono = (f) => {
+    if (!f || !f.geometry || (f.geometry.type !== 'Polygon' && f.geometry.type !== 'MultiPolygon')) {
+      return false;
+    }
+    const p = f.properties || {};
+    // IGNORA hospitais, edifícios, parques, estradas, etc. — aceita apenas limites/lugares administrativos
+    const cat = normalizarTextoSimples(p.category || p.class);
+    if (cat && !['boundary', 'place'].includes(cat)) {
+      return false;
+    }
+    return true;
+  };
+    
   async function buscarNominatim(paramsExtra, usarViewbox = true) {
     const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
     let url = `https://nominatim.openstreetmap.org/search?${paramsExtra}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}&addressdetails=1&limit=20`;
@@ -3402,6 +3412,7 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     if (!resp.ok) return [];
     const geojson = await resp.json();
     const features = Array.isArray(geojson && geojson.features) ? geojson.features : [];
+    // Filtra apenas polígonos que sejam realmente fronteiras/lugares (ignora hospitais, rios, etc.)
     return features.filter(ehFeaturePoligono);
   }
 
