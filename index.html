@@ -3489,14 +3489,13 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     );
   }
 
-  try {
+try {
     let featValida = null;
 
     // ETAPA 1: Busca por nome com preferência espacial
     let poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`, true);
     featValida = escolherMelhorPoligono(poligonos);
 
-    console.log('[DESTAQUE]', { nomeLimpo, categoria, achou: !!featValida, poligonos: poligonos.length, feat: featValida?.properties?.display_name });
     // ETAPA 2: Se tinha prefixo, tenta sem prefixo (AINDA priorizando a área clicada com viewbox)
     if (!featValida && nomeSemPrefixo && nomeSemPrefixo !== nomeLimpo) {
       poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`, true);
@@ -3531,7 +3530,6 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
           );
           const nomeBate = alvoNorm && nomeCand && (nomeCand.includes(alvoNorm) || alvoNorm.includes(nomeCand));
 
-          // Só aceita se não violar o nível municipal E o nome realmente tiver relação com o rótulo
           if ((categoria === 'municipio' || !ehPoligonoMunicipal(cand)) && nomeBate) {
             featValida = cand;
           }
@@ -3539,6 +3537,24 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
       }
     }
 
+    if (seqAtual !== requisicaoDestaqueSeq) return;
+
+    console.log('[DESTAQUE]', { nomeLimpo, categoria, achou: !!featValida, poligonos: poligonos.length, feat: featValida?.properties?.display_name });
+
+    if (featValida) {
+      const fc = { type: 'FeatureCollection', features: [featValida] };
+      cachePoligonosClique.set(chave, fc);
+
+      if (regiaoAtualDestacada === chave && garantirFonteDestaque()) {
+        const srcAtual = map.getSource('regiao-destaque');
+        if (srcAtual) srcAtual.setData(fc);
+      }
+    }
+  } catch (e) {
+    console.warn('Falha ao carregar contorno da região:', e);
+  }
+}
+  
 map.on('click', (e) => {
   garantirFonteDestaque();
 
