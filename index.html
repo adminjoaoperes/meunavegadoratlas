@@ -3430,6 +3430,11 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
           const lvl = Number(p.admin_level);
           return (lvl >= 3 && lvl <= 5) || ['state', 'province', 'region'].includes(p.addresstype);
         }) ||
+        naoMunicipais.find(f => {
+          const p = f.properties || {};
+          const lvl = Number(p.admin_level);
+          return lvl === 6 || lvl === 7 || ['county', 'state_district', 'district', 'subregion'].includes(p.addresstype);
+        }) ||
         naoMunicipais[0] ||
         null
       );
