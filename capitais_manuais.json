@@ -285,6 +285,63 @@
           55.89359
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797544670267",
+        "nome": "Newcastle Upon Tyne",
+        "regiao": "Newcastle Upon Tyne",
+        "pais": "Inglaterra",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.61045,
+          54.97129
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797544712140",
+        "nome": "Wallsend",
+        "regiao": "North Tyneside",
+        "pais": "Inglaterra",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.53243,
+          54.98941
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1797544801478",
+        "nome": "South Shields",
+        "regiao": "South Tyneside",
+        "pais": "Inglaterra",
+        "nivel": 2,
+        "capital": 3,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.42969,
+          54.9974
+        ]
+      }
     }
   ]
 }
