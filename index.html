@@ -3278,7 +3278,21 @@ function atualizarListaCamadasTexto() {
 map.on('style.load', atualizarListaCamadasTexto);
 if (map.isStyleLoaded()) atualizarListaCamadasTexto();
 
-// Garante que a fonte e as camadas de destaque sobrevivam a qualquer troca de prancha/estilo
+// =========================================================================
+// DESTAQUE DE REGIÕES (VERSÃO CONSOLIDADA E BLINDADA)
+// =========================================================================
+const cachePoligonosClique = new Map();
+let regiaoAtualDestacada = null;
+let requisicaoDestaqueSeq = 0;
+
+function normalizarTextoSimples(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 function garantirFonteDestaque() {
   if (!map || !map.getStyle()) return false;
   try {
@@ -3296,8 +3310,8 @@ function garantirFonteDestaque() {
         type: 'fill',
         source: 'regiao-destaque',
         paint: {
-          'fill-color': '#f59e0b',
-          'fill-opacity': 0.24
+          'fill-color': '#0284c7',
+          'fill-opacity': 0.22
         }
       });
     }
@@ -3307,7 +3321,7 @@ function garantirFonteDestaque() {
         type: 'line',
         source: 'regiao-destaque',
         paint: {
-          'line-color': '#d97706',
+          'line-color': '#0369a1',
           'line-width': 2.2
         }
       });
@@ -3323,12 +3337,12 @@ map.on('style.load', () => {
   if (typeof atualizarCamadasTextoCache === 'function') {
     atualizarCamadasTextoCache();
   }
-  // Reaplica o destaque atual se o usuário trocou de prancha com uma região selecionada
   if (regiaoAtualDestacada && cachePoligonosClique.has(regiaoAtualDestacada)) {
     const src = map.getSource('regiao-destaque');
     if (src) src.setData(cachePoligonosClique.get(regiaoAtualDestacada));
   }
 });
+if (map.isStyleLoaded()) garantirFonteDestaque();
 
 function limparDestaqueRegiao() {
   if (!map) return;
@@ -3336,18 +3350,6 @@ function limparDestaqueRegiao() {
   if (source) {
     source.setData({ type: 'FeatureCollection', features: [] });
   }
-}
-
-const cachePoligonosClique = new Map();
-let regiaoAtualDestacada = null;
-let requisicaoDestaqueSeq = 0;
-
-function normalizarTextoSimples(str) {
-  return String(str || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
 }
 
 async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFallback = null) {
@@ -3367,11 +3369,26 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
   const source = map.getSource('regiao-destaque');
   if (!source) return;
 
+  // Se já estiver em cache, aplica imediatamente (sem desligar no 2º clique)
   if (cachePoligonosClique.has(chave)) {
     source.setData(cachePoligonosClique.get(chave));
     return;
   }
 
+  // Ignora hospitais, rios, prédios, parques, etc.
+  const ehFeaturePoligono = (f) => {
+    if (!f || !f.geometry || (f.geometry.type !== 'Polygon' && f.geometry.type !== 'MultiPolygon')) {
+      return false;
+    }
+    const p = f.properties || {};
+    const cat = normalizarTextoSimples(p.category || p.class);
+    if (cat && !['boundary', 'place'].includes(cat)) {
+      return false;
+    }
+    return true;
+  };
+
+  // Identifica polígonos municipais/locais (cidades, vilas, comunas)
   const ehPoligonoMunicipal = (f) => {
     const p = f.properties || {};
     const lvl = Number(p.admin_level) || 0;
@@ -3383,24 +3400,11 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     return false;
   };
 
-  const ehFeaturePoligono = (f) => {
-    if (!f || !f.geometry || (f.geometry.type !== 'Polygon' && f.geometry.type !== 'MultiPolygon')) {
-      return false;
-    }
-    const p = f.properties || {};
-    // IGNORA hospitais, edifícios, parques, estradas, etc. — aceita apenas limites/lugares administrativos
-    const cat = normalizarTextoSimples(p.category || p.class);
-    if (cat && !['boundary', 'place'].includes(cat)) {
-      return false;
-    }
-    return true;
-  };
-    
   async function buscarNominatim(paramsExtra, usarViewbox = true) {
     const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
     let url = `https://nominatim.openstreetmap.org/search?${paramsExtra}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}&addressdetails=1&limit=20`;
 
-    // Usa viewbox SEM bounded=1 para priorizar a área clicada sem cortar estados gigantes
+    // viewbox SEM bounded=1 para não cortar estados/regiões gigantes
     if (usarViewbox && categoria !== 'nivel0' && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
       const d = categoria === 'nivel1' ? 18 : (categoria === 'nivel2' ? 9 : (categoria === 'nivel3' ? 5 : 2));
       url += `&viewbox=${lngLatFallback.lng - d},${lngLatFallback.lat + d},${lngLatFallback.lng + d},${lngLatFallback.lat - d}`;
@@ -3412,7 +3416,6 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     if (!resp.ok) return [];
     const geojson = await resp.json();
     const features = Array.isArray(geojson && geojson.features) ? geojson.features : [];
-    // Filtra apenas polígonos que sejam realmente fronteiras/lugares (ignora hospitais, rios, etc.)
     return features.filter(ehFeaturePoligono);
   }
 
@@ -3429,7 +3432,7 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
       return (
         ordenados.find(f => Number((f.properties || {}).admin_level) === 2 || (f.properties || {}).addresstype === 'country') ||
         ordenados.find(f => !ehPoligonoMunicipal(f)) ||
-        ordenados[0]
+        null
       );
     }
 
@@ -3489,42 +3492,65 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
   try {
     let featValida = null;
 
-    // ETAPA 1: Busca por nome com preferência espacial (sem bounded=1)
+    // ETAPA 1: Busca por nome com preferência espacial
     let poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`, true);
     featValida = escolherMelhorPoligono(poligonos);
 
-    // ETAPA 2: Se tinha prefixo (ex: "Província de...", "Estado de...") ou falhou com viewbox, tenta sem prefixo e global
+    // ETAPA 2: Sem prefixo e busca global
     if (!featValida && nomeSemPrefixo && nomeSemPrefixo !== nomeLimpo) {
       poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`, true);
       featValida = escolherMelhorPoligono(poligonos);
     }
-
     if (!featValida && categoria !== 'nivel0') {
       poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo || nomeLimpo)}`, false);
       featValida = escolherMelhorPoligono(poligonos);
     }
 
-    // ETAPA 3 (Plano C Universal): Geocodificação reversa exata na coordenada clicada pelo zoom administrativo
+    // ETAPA 3: Geocodificação reversa inteligente (sobe o zoom até o nome bater, bloqueando municípios em níveis 0-3)
     if (!featValida && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
-      const zoomPorNivel = {
-        nivel0: 3,
-        nivel1: 5,
-        nivel2: 8,
-        nivel3: 10,
-        municipio: 12
+      const zoomsPorNivel = {
+        nivel0: [3],
+        nivel1: [5, 7, 8, 9],
+        nivel2: [8, 9, 10],
+        nivel3: [10, 11],
+        municipio: [12, 13]
       };
-      const zRev = zoomPorNivel[categoria] || 5;
+      const zoomsTentativa = zoomsPorNivel[categoria] || [5, 8, 10];
       const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
-      const urlRev = `https://nominatim.openstreetmap.org/reverse?lat=${lngLatFallback.lat}&lon=${lngLatFallback.lng}&zoom=${zRev}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}`;
-      const respRev = await fetch(urlRev, {
-        headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
-      });
-      if (respRev.ok) {
+      const alvoNorm = normalizarTextoSimples(nomeSemPrefixo || nomeLimpo);
+
+      let melhorFallbackRev = null;
+
+      for (const zRev of zoomsTentativa) {
+        const urlRev = `https://nominatim.openstreetmap.org/reverse?lat=${lngLatFallback.lat}&lon=${lngLatFallback.lng}&zoom=${zRev}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}`;
+        const respRev = await fetch(urlRev, {
+          headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
+        });
+        if (!respRev.ok) continue;
+
         const geoRev = await respRev.json();
         const featsRev = Array.isArray(geoRev && geoRev.features) ? geoRev.features.filter(ehFeaturePoligono) : [];
-        if (featsRev.length) {
-          featValida = featsRev[0];
+        if (!featsRev.length) continue;
+
+        const cand = featsRev[0];
+
+        // Nunca deixa a Etapa 3 retornar um município se o clique foi em nível 0, 1, 2 ou 3
+        if (categoria !== 'municipio' && ehPoligonoMunicipal(cand)) continue;
+
+        const nomeCand = normalizarTextoSimples(
+          (cand.properties && (cand.properties.name || cand.properties.display_name)) || ''
+        );
+
+        melhorFallbackRev = cand;
+
+        if (alvoNorm && nomeCand && (nomeCand.includes(alvoNorm) || alvoNorm.includes(nomeCand))) {
+          featValida = cand;
+          break;
         }
+      }
+
+      if (!featValida) {
+        featValida = melhorFallbackRev;
       }
     }
 
@@ -3543,6 +3569,105 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     console.warn('Falha ao carregar contorno da região:', e);
   }
 }
+
+map.on('click', (e) => {
+  garantirFonteDestaque();
+
+  const camadasTextoAtual = (map.getStyle().layers || [])
+    .filter(l => l.type === 'symbol' && map.getLayer(l.id))
+    .map(l => l.id);
+
+  const manuaisAtivas = (typeof SUBCAMADAS_MANUAIS_HOVER !== 'undefined' ? SUBCAMADAS_MANUAIS_HOVER : [])
+    .filter((id) => map.getLayer(id));
+  const camadasConsulta = [...new Set([...manuaisAtivas, ...camadasTextoAtual])];
+
+  if (!camadasConsulta.length) {
+    limparDestaqueRegiao();
+    regiaoAtualDestacada = null;
+    return;
+  }
+
+  const bbox = [
+    [e.point.x - 12, e.point.y - 12],
+    [e.point.x + 12, e.point.y + 12]
+  ];
+  const clicados = map.queryRenderedFeatures(bbox, { layers: camadasConsulta });
+
+  if (!clicados || !clicados.length) {
+    limparDestaqueRegiao();
+    regiaoAtualDestacada = null;
+    return;
+  }
+
+  const classificarFeature = (f) => {
+    const props = f.properties || {};
+    const isManual = f.layer && f.layer.id.toLowerCase().startsWith('rotulos-manuais-');
+    const nome = isManual
+      ? (props['texto'] || props['name'])
+      : (props['nome'] || props['name:pt'] || props['name:latin'] || props['name:en'] || props['name']);
+
+    if (!nome) return null;
+
+    const idCamada = normalizarTextoSimples(f.layer && f.layer.id);
+    if (idCamada.includes('relevo') || idCamada.includes('rio') || idCamada.includes('oceano') || idCamada.includes('mar')) {
+      return null;
+    }
+
+    const clsProp = normalizarTextoSimples(props.class);
+    const adminLvl = Number(props.admin_level || 0);
+    let categoria = 'nivel1';
+
+    if (isManual) {
+      const nomeNorm = normalizarTextoSimples(nome);
+      if (nomeNorm.startsWith('municipio de ') || nomeNorm.startsWith('cidade de ')) {
+        categoria = 'municipio';
+      } else if (nomeNorm.startsWith('republica ') || nomeNorm.startsWith('reino ') || nomeNorm.startsWith('imperio ')) {
+        categoria = 'nivel0';
+      } else if (nomeNorm.startsWith('arrondissement ')) {
+        categoria = 'nivel3';
+      } else if (nomeNorm.startsWith('departamento ') || nomeNorm.startsWith('distrito ') || nomeNorm.startsWith('condado ')) {
+        categoria = 'nivel2';
+      } else {
+        categoria = 'nivel1';
+      }
+    } else if (/\b(nivel\s*0|country|pais|nacao)\b/.test(idCamada) || clsProp === 'country' || adminLvl === 2) {
+      categoria = 'nivel0';
+    } else if (/\b(nivel\s*3|admin\s*3|rotulo\s*3|arrondissement)\b/.test(idCamada) || adminLvl === 7) {
+      categoria = 'nivel3';
+    } else if (
+      /\b(nivel\s*2|admin\s*2|rotulo\s*2|departamento|distrito|condado|county|district)\b/.test(idCamada) ||
+      ['county', 'district', 'subregion'].includes(clsProp) ||
+      (adminLvl === 5 || adminLvl === 6)
+    ) {
+      categoria = 'nivel2';
+    } else if (
+      /\b(nivel\s*4|municip|comuna|cidade|vila|city|town|village)\b/.test(idCamada) ||
+      ['city', 'town', 'village', 'hamlet', 'municipality'].includes(clsProp) ||
+      adminLvl >= 8
+    ) {
+      categoria = 'municipio';
+    } else {
+      categoria = 'nivel1';
+    }
+
+    return { f, nome, categoria, isManual };
+  };
+
+  const candidatos = clicados.map(classificarFeature).filter(Boolean);
+  if (!candidatos.length) {
+    limparDestaqueRegiao();
+    regiaoAtualDestacada = null;
+    return;
+  }
+
+  // Prioridade: 1º Rótulo Manual -> 2º Rótulo administrativo acima de cidade quando ambos estão no mesmo toque
+  const escolhido =
+    candidatos.find(c => c.isManual) ||
+    candidatos.find(c => c.categoria !== 'municipio') ||
+    candidatos[0];
+
+  destacarRegiaoNoClique(escolhido.nome, escolhido.categoria, e.lngLat);
+});
     
 // === RÓTULOS DE RELEVO & GEOMORFOLOGIA (ESTILO ATLAS FÍSICO) ===
 const acidentesRelevoGeoJSON = {
