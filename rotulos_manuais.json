@@ -46,5 +46,21 @@
       -7.33514,
       54.93084
     ]
+  },
+  {
+    "name": "Mid Ulster",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 10,
+    "transform": "Uppercase",
+    "color": "#FF00B2",
+    "opacity": 0.85,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      -6.69205,
+      54.60634
+    ]
   }
 ]
