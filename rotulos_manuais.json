@@ -14,5 +14,37 @@
       108.87669,
       12.12226
     ]
+  },
+  {
+    "name": "Fermanagh and omagh",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 10,
+    "transform": "Uppercase",
+    "color": "#FF00B2",
+    "opacity": 0.85,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      -7.62381,
+      54.46028
+    ]
+  },
+  {
+    "name": "Derry and Strabane",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 10,
+    "transform": "Uppercase",
+    "color": "#FF00B2",
+    "opacity": 0.85,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      -7.33514,
+      54.93084
+    ]
   }
 ]
