@@ -3432,7 +3432,7 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
   }
   function escolherMelhorPoligono(poligonos) {
     if (!poligonos || !poligonos.length) return null;
-
+    console.log('TESTE CLIQUE:', { categoria, total: poligonos.length, itens: poligonos.map(f => ({ nome: f.properties?.display_name, tipo: f.properties?.addresstype, lvl: f.properties?.admin_level })) });
     const ordenados = [...poligonos].sort((a, b) => {
       const lvlA = Number((a.properties || {}).admin_level) || 99;
       const lvlB = Number((b.properties || {}).admin_level) || 99;
