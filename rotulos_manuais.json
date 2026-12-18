@@ -158,5 +158,37 @@
       -6.09821,
       54.53487
     ]
+  },
+  {
+    "name": "Armagh City, Banbridge And Craigavon",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 10,
+    "transform": "Uppercase",
+    "color": "#FF00B2",
+    "opacity": 0.85,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      -6.56468,
+      54.3374
+    ]
+  },
+  {
+    "name": "Newry, Mourne and Down",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 10,
+    "transform": "Uppercase",
+    "color": "#FF00B2",
+    "opacity": 0.85,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      -6.15522,
+      54.14885
+    ]
   }
 ]
