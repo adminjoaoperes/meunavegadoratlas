@@ -3402,7 +3402,11 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     if (!resp.ok) return [];
     const geojson = await resp.json();
     const features = Array.isArray(geojson && geojson.features) ? geojson.features : [];
-    return features.filter(ehFeaturePoligono);
+    return features.filter(f => {
+      if (!ehFeaturePoligono(f)) return false;
+      const p = f.properties || {};
+      return p.category === 'boundary' && p.type === 'administrative';
+});
   }
 
   function escolherMelhorPoligono(poligonos) {
