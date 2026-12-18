@@ -3402,14 +3402,33 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     if (!resp.ok) return [];
     const geojson = await resp.json();
     const features = Array.isArray(geojson && geojson.features) ? geojson.features : [];
-    return features
-      .filter(f => {
-      if (!ehFeaturePoligono(f)) return false;
-      const p = f.properties || {};
+    const PESO_TIPO = {
+  country: 1,
+  state: 2,
+  province: 2,
+  region: 2,
+  county: 3,
+  state_district: 3,
+  district: 4,
+  city: 9,
+  town: 9,
+  village: 9,
+  municipality: 9
+};
+
+  return features
+  .filter(f => {
+    if (!ehFeaturePoligono(f)) return false;
+    const p = f.properties || {};
     return p.category === 'boundary' && p.type === 'administrative';
   })
-  .sort((a, b) => (Number(a.properties?.admin_level) || 99) - (Number(b.properties?.admin_level) || 99));
-  }
+  .sort((a, b) => {
+    const pA = a.properties || {};
+    const pB = b.properties || {};
+    const pesoA = PESO_TIPO[pA.addresstype] || Number(pA.admin_level) || 99;
+    const pesoB = PESO_TIPO[pB.addresstype] || Number(pB.admin_level) || 99;
+    return pesoA - pesoB;
+  });
 
   function escolherMelhorPoligono(poligonos) {
     if (!poligonos || !poligonos.length) return null;
