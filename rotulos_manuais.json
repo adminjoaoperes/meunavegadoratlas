@@ -62,5 +62,101 @@
       -6.69205,
       54.60634
     ]
+  },
+  {
+    "name": "Causeway Coast And Glens",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 10,
+    "transform": "Uppercase",
+    "color": "#FF00B2",
+    "opacity": 0.85,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      -6.48205,
+      55.20212
+    ]
+  },
+  {
+    "name": "Mid And East Antrim",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 10,
+    "transform": "Uppercase",
+    "color": "#FF00B2",
+    "opacity": 0.85,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      -6.26641,
+      54.90456
+    ]
+  },
+  {
+    "name": "Antrim And Newtownabbey",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 10,
+    "transform": "Uppercase",
+    "color": "#FF00B2",
+    "opacity": 0.85,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      -6.21046,
+      54.75722
+    ]
+  },
+  {
+    "name": "Belfast",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 10,
+    "transform": "Uppercase",
+    "color": "#FF00B2",
+    "opacity": 0.85,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      -5.94426,
+      54.61925
+    ]
+  },
+  {
+    "name": "Ards And North Down",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 10,
+    "transform": "Uppercase",
+    "color": "#FF00B2",
+    "opacity": 0.85,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      -5.60435,
+      54.61395
+    ]
+  },
+  {
+    "name": "Lisburn And Castlereagh",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 10,
+    "transform": "Uppercase",
+    "color": "#FF00B2",
+    "opacity": 0.85,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      -6.09821,
+      54.53487
+    ]
   }
 ]
