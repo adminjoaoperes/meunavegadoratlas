@@ -3429,7 +3429,7 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     const pesoB = PESO_TIPO[pB.addresstype] || Number(pB.admin_level) || 99;
     return pesoA - pesoB;
   });
-
+  }
   function escolherMelhorPoligono(poligonos) {
     if (!poligonos || !poligonos.length) return null;
 
