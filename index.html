@@ -3278,13 +3278,7 @@ function atualizarListaCamadasTexto() {
 map.on('style.load', atualizarListaCamadasTexto);
 if (map.isStyleLoaded()) atualizarListaCamadasTexto();
 
-// =========================================================================
-// DESTAQUE DE REGIÕES VIA OVERPASS API (SEMPRE ATUALIZADO COM O OSM)
-// =========================================================================
-const cachePoligonosOverpass = new Map();
-let regiaoAtualOverpass = null;
-let seqOverpass = 0;
-
+// Garante que a fonte e as camadas de destaque sobrevivam a qualquer troca de prancha/estilo
 function garantirFonteDestaque() {
   if (!map || !map.getStyle()) return false;
   try {
@@ -3302,8 +3296,8 @@ function garantirFonteDestaque() {
         type: 'fill',
         source: 'regiao-destaque',
         paint: {
-          'fill-color': '#0284c7',
-          'fill-opacity': 0.22
+          'fill-color': '#f59e0b',
+          'fill-opacity': 0.24
         }
       });
     }
@@ -3313,7 +3307,7 @@ function garantirFonteDestaque() {
         type: 'line',
         source: 'regiao-destaque',
         paint: {
-          'line-color': '#0369a1',
+          'line-color': '#d97706',
           'line-width': 2.2
         }
       });
@@ -3326,197 +3320,218 @@ function garantirFonteDestaque() {
 
 map.on('style.load', () => {
   garantirFonteDestaque();
-  if (regiaoAtualOverpass && cachePoligonosOverpass.has(regiaoAtualOverpass)) {
+  if (typeof atualizarCamadasTextoCache === 'function') {
+    atualizarCamadasTextoCache();
+  }
+  // Reaplica o destaque atual se o usuário trocou de prancha com uma região selecionada
+  if (regiaoAtualDestacada && cachePoligonosClique.has(regiaoAtualDestacada)) {
     const src = map.getSource('regiao-destaque');
-    if (src) src.setData(cachePoligonosOverpass.get(regiaoAtualOverpass));
+    if (src) src.setData(cachePoligonosClique.get(regiaoAtualDestacada));
   }
 });
-if (map.isStyleLoaded()) garantirFonteDestaque();
 
 function limparDestaqueRegiao() {
-  regiaoAtualOverpass = null;
-  const src = map && map.getSource('regiao-destaque');
-  if (src) src.setData({ type: 'FeatureCollection', features: [] });
+  if (!map) return;
+  const source = map.getSource('regiao-destaque');
+  if (source) {
+    source.setData({ type: 'FeatureCollection', features: [] });
+  }
 }
 
-// Costura os segmentos (ways) retornados pela Overpass em anéis fechados para Polygon/MultiPolygon
-function montarGeoJSONDaRelacaoOverpass(relacao) {
-  if (!relacao || !Array.isArray(relacao.members)) return null;
+const cachePoligonosClique = new Map();
+let regiaoAtualDestacada = null;
+let requisicaoDestaqueSeq = 0;
 
-  const segsOuter = relacao.members
-    .filter(m => m.type === 'way' && m.role !== 'inner' && Array.isArray(m.geometry) && m.geometry.length >= 2)
-    .map(m => m.geometry.map(pt => [pt.lon, pt.lat]));
+function normalizarTextoSimples(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
 
-  if (!segsOuter.length) return null;
+async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFallback = null) {
+  if (!map || !nomeRegiao) return;
 
-  const mesmoPonto = (a, b) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
-  const aneis = [];
-  const restantes = segsOuter.map(s => [...s]);
+  const nomeLimpo = String(nomeRegiao).trim();
+  const nomeSemPrefixo = nomeLimpo.replace(
+    /^(prov[ií]ncia|estado|departamento|regi[aã]o|condado|distrito|prefeitura|territ[oó]rio|arrondissement|comuna|munic[ií]pio|province|state|department|region|county|district)\s+(d[eoa]s?|of)\s+/i,
+    ''
+  ).trim();
 
-  while (restantes.length) {
-    let atual = restantes.shift();
-    let juntou = true;
+  const chave = `${normalizarTextoSimples(nomeLimpo)}|${categoria}`;
+  regiaoAtualDestacada = chave;
+  const seqAtual = ++requisicaoDestaqueSeq;
 
-    while (juntou && !mesmoPonto(atual[0], atual[atual.length - 1])) {
-      juntou = false;
-      for (let i = 0; i < restantes.length; i++) {
-        const cand = restantes[i];
-        if (mesmoPonto(atual[atual.length - 1], cand[0])) {
-          atual.push(...cand.slice(1));
-          restantes.splice(i, 1);
-          juntou = true;
-          break;
-        } else if (mesmoPonto(atual[atual.length - 1], cand[cand.length - 1])) {
-          atual.push(...cand.slice(0, -1).reverse());
-          restantes.splice(i, 1);
-          juntou = true;
-          break;
+  if (!garantirFonteDestaque()) return;
+  const source = map.getSource('regiao-destaque');
+  if (!source) return;
+
+  if (cachePoligonosClique.has(chave)) {
+    source.setData(cachePoligonosClique.get(chave));
+    return;
+  }
+
+  const ehPoligonoMunicipal = (f) => {
+    const p = f.properties || {};
+    const lvl = Number(p.admin_level) || 0;
+    const addr = normalizarTextoSimples(p.addresstype);
+    const typ = normalizarTextoSimples(p.type);
+    if (lvl >= 8) return true;
+    if (['city', 'town', 'village', 'hamlet', 'municipality', 'suburb', 'neighbourhood'].includes(addr)) return true;
+    if (['city', 'town', 'village', 'hamlet', 'municipality'].includes(typ) && lvl === 0) return true;
+    return false;
+  };
+
+  const ehFeaturePoligono = (f) =>
+    f && f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon');
+
+  async function buscarNominatim(paramsExtra, usarViewbox = true) {
+    const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
+    let url = `https://nominatim.openstreetmap.org/search?${paramsExtra}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}&addressdetails=1&limit=20`;
+
+    // Usa viewbox SEM bounded=1 para priorizar a área clicada sem cortar estados gigantes
+    if (usarViewbox && categoria !== 'nivel0' && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
+      const d = categoria === 'nivel1' ? 18 : (categoria === 'nivel2' ? 9 : (categoria === 'nivel3' ? 5 : 2));
+      url += `&viewbox=${lngLatFallback.lng - d},${lngLatFallback.lat + d},${lngLatFallback.lng + d},${lngLatFallback.lat - d}`;
+    }
+
+    const resp = await fetch(url, {
+      headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
+    });
+    if (!resp.ok) return [];
+    const geojson = await resp.json();
+    const features = Array.isArray(geojson && geojson.features) ? geojson.features : [];
+    return features.filter(ehFeaturePoligono);
+  }
+
+  function escolherMelhorPoligono(poligonos) {
+    if (!poligonos || !poligonos.length) return null;
+
+    const ordenados = [...poligonos].sort((a, b) => {
+      const lvlA = Number((a.properties || {}).admin_level) || 99;
+      const lvlB = Number((b.properties || {}).admin_level) || 99;
+      return lvlA - lvlB;
+    });
+
+    if (categoria === 'nivel0') {
+      return (
+        ordenados.find(f => Number((f.properties || {}).admin_level) === 2 || (f.properties || {}).addresstype === 'country') ||
+        ordenados.find(f => !ehPoligonoMunicipal(f)) ||
+        ordenados[0]
+      );
+    }
+
+    if (categoria === 'nivel1') {
+      const naoMunicipais = ordenados.filter(f => !ehPoligonoMunicipal(f));
+      return (
+        naoMunicipais.find(f => {
+          const p = f.properties || {};
+          const lvl = Number(p.admin_level);
+          return (lvl >= 3 && lvl <= 5) || ['state', 'province', 'region'].includes(p.addresstype);
+        }) ||
+        naoMunicipais.find(f => {
+          const p = f.properties || {};
+          const lvl = Number(p.admin_level);
+          return lvl === 6 || lvl === 7 || ['county', 'state_district', 'district', 'subregion'].includes(p.addresstype);
+        }) ||
+        naoMunicipais[0] ||
+        null
+      );
+    }
+
+    if (categoria === 'nivel2') {
+      const naoMunicipais = ordenados.filter(f => !ehPoligonoMunicipal(f));
+      return (
+        naoMunicipais.find(f => {
+          const p = f.properties || {};
+          const lvl = Number(p.admin_level);
+          return lvl === 5 || lvl === 6 || ['county', 'state_district', 'department'].includes(p.addresstype);
+        }) ||
+        naoMunicipais.find(f => Number((f.properties || {}).admin_level) > 4) ||
+        naoMunicipais[0] ||
+        null
+      );
+    }
+
+    if (categoria === 'nivel3') {
+      const naoMunicipais = ordenados.filter(f => !ehPoligonoMunicipal(f));
+      return (
+        naoMunicipais.find(f => {
+          const p = f.properties || {};
+          const lvl = Number(p.admin_level);
+          return lvl === 7 || lvl === 6 || ['district', 'subregion'].includes(p.addresstype);
+        }) ||
+        naoMunicipais[0] ||
+        null
+      );
+    }
+
+    // Município / Cidade
+    return (
+      [...ordenados].reverse().find(f => ehPoligonoMunicipal(f)) ||
+      ordenados[ordenados.length - 1] ||
+      null
+    );
+  }
+
+  try {
+    let featValida = null;
+
+    // ETAPA 1: Busca por nome com preferência espacial (sem bounded=1)
+    let poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`, true);
+    featValida = escolherMelhorPoligono(poligonos);
+
+    // ETAPA 2: Se tinha prefixo (ex: "Província de...", "Estado de...") ou falhou com viewbox, tenta sem prefixo e global
+    if (!featValida && nomeSemPrefixo && nomeSemPrefixo !== nomeLimpo) {
+      poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`, true);
+      featValida = escolherMelhorPoligono(poligonos);
+    }
+
+    if (!featValida && categoria !== 'nivel0') {
+      poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo || nomeLimpo)}`, false);
+      featValida = escolherMelhorPoligono(poligonos);
+    }
+
+    // ETAPA 3 (Plano C Universal): Geocodificação reversa exata na coordenada clicada pelo zoom administrativo
+    if (!featValida && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
+      const zoomPorNivel = {
+        nivel0: 3,
+        nivel1: 5,
+        nivel2: 8,
+        nivel3: 10,
+        municipio: 12
+      };
+      const zRev = zoomPorNivel[categoria] || 5;
+      const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
+      const urlRev = `https://nominatim.openstreetmap.org/reverse?lat=${lngLatFallback.lat}&lon=${lngLatFallback.lng}&zoom=${zRev}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}`;
+      const respRev = await fetch(urlRev, {
+        headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
+      });
+      if (respRev.ok) {
+        const geoRev = await respRev.json();
+        const featsRev = Array.isArray(geoRev && geoRev.features) ? geoRev.features.filter(ehFeaturePoligono) : [];
+        if (featsRev.length) {
+          featValida = featsRev[0];
         }
       }
     }
 
-    if (atual.length >= 4) {
-      if (!mesmoPonto(atual[0], atual[atual.length - 1])) {
-        atual.push(atual[0]);
+    if (seqAtual !== requisicaoDestaqueSeq) return;
+
+    if (featValida) {
+      const fc = { type: 'FeatureCollection', features: [featValida] };
+      cachePoligonosClique.set(chave, fc);
+
+      if (regiaoAtualDestacada === chave && garantirFonteDestaque()) {
+        const srcAtual = map.getSource('regiao-destaque');
+        if (srcAtual) srcAtual.setData(fc);
       }
-      aneis.push(atual);
-    }
-  }
-
-  if (!aneis.length) return null;
-
-  const geometry = aneis.length === 1
-    ? { type: 'Polygon', coordinates: [aneis[0]] }
-    : { type: 'MultiPolygon', coordinates: aneis.map(a => [a]) };
-
-  return {
-    type: 'FeatureCollection',
-    features: [{
-      type: 'Feature',
-      properties: {
-        id: relacao.id,
-        nome: (relacao.tags && (relacao.tags['name:pt'] || relacao.tags.name)) || '',
-        admin_level: (relacao.tags && relacao.tags.admin_level) || ''
-      },
-      geometry
-    }]
-  };
-}
-
-// Consulta exatamente a fronteira administrativa que contém (lat, lng)
-async function destacarRegiaoOverpass(lat, lng, categoria = 'nivel1') {
-  if (!map || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
-
-  // Mapeia o nível desejado para os admin_levels mais comuns do OSM
-  const regexNivel = {
-    nivel0: '^(2)$',
-    nivel1: '^(3|4|5)$',
-    nivel2: '^(5|6)$',
-    nivel3: '^(6|7)$',
-    municipio: '^(7|8|9)$'
-  }[categoria] || '^(4|5|6)$';
-
-  const chaveCache = `${categoria}|${lat.toFixed(2)}|${lng.toFixed(2)}`;
-  const seqAtual = ++seqOverpass;
-
-  if (!garantirFonteDestaque()) return;
-
-  if (cachePoligonosOverpass.has(chaveCache)) {
-    regiaoAtualOverpass = chaveCache;
-    const src = map.getSource('regiao-destaque');
-    if (src) src.setData(cachePoligonosOverpass.get(chaveCache));
-    return;
-  }
-
-  // Busca somente relações administrativas que contêm o ponto clicado
-  const query = `
-    [out:json][timeout:18];
-    is_in(${lat},${lng})->.a;
-    rel(pivot.a)["boundary"="administrative"]["admin_level"~"${regexNivel}"];
-    out geom;
-  `;
-
-  try {
-    const resp = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-      body: 'data=' + encodeURIComponent(query)
-    });
-    if (!resp.ok) return;
-
-    const json = await resp.json();
-    if (seqAtual !== seqOverpass) return;
-
-    const relacoes = Array.isArray(json && json.elements)
-      ? json.elements.filter(el => el.type === 'relation' && el.tags && el.tags.admin_level)
-      : [];
-
-    if (!relacoes.length) return;
-
-    // Para níveis 0-3, escolhe a relação mais específica dentro do intervalo permitido (maior admin_level)
-    relacoes.sort((a, b) => Number(b.tags.admin_level) - Number(a.tags.admin_level));
-    const escolhida = relacoes[0];
-    const fc = montarGeoJSONDaRelacaoOverpass(escolhida);
-
-    if (!fc) return;
-
-    cachePoligonosOverpass.set(chaveCache, fc);
-    regiaoAtualOverpass = chaveCache;
-
-    if (garantirFonteDestaque()) {
-      const src = map.getSource('regiao-destaque');
-      if (src) src.setData(fc);
     }
   } catch (e) {
-    console.warn('Falha ao consultar Overpass API:', e);
+    console.warn('Falha ao carregar contorno da região:', e);
   }
 }
-
-// Clique: descobre o nível (ou usa o zoom para cliques em áreas vazias/rótulos manuais)
-map.on('click', (e) => {
-  garantirFonteDestaque();
-
-  const z = map.getZoom();
-  let categoria = z < 4 ? 'nivel0' : (z < 7 ? 'nivel1' : (z < 9 ? 'nivel2' : 'nivel3'));
-
-  // Se o clique foi em cima de um rótulo, respeita a categoria dele
-  const camadasTextoAtual = (map.getStyle().layers || [])
-    .filter(l => l.type === 'symbol' && map.getLayer(l.id))
-    .map(l => l.id);
-
-  if (camadasTextoAtual.length) {
-    const bbox = [[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]];
-    const hits = map.queryRenderedFeatures(bbox, { layers: camadasTextoAtual });
-
-    if (hits.length) {
-      const f = hits[0];
-      const idCamada = (f.layer && f.layer.id || '').toLowerCase();
-      const props = f.properties || {};
-      const lvl = Number(props.admin_level || 0);
-      const cls = String(props.class || '').toLowerCase();
-
-      if (idCamada.startsWith('rotulos-manuais-')) {
-        // Rótulos manuais (ex.: Mid Ulster, Fermanagh and Omagh, Derry and Strabane)
-        const texto = String(props.texto || props.name || '').toLowerCase();
-        if (texto.startsWith('arrondissement ')) categoria = 'nivel3';
-        else if (z >= 7) categoria = 'nivel2';
-        else categoria = 'nivel1';
-      } else if (cls === 'country' || lvl === 2) {
-        categoria = 'nivel0';
-      } else if (lvl === 7) {
-        categoria = 'nivel3';
-      } else if (lvl === 5 || lvl === 6) {
-        categoria = 'nivel2';
-      } else if (['city', 'town', 'village', 'municipality'].includes(cls) || lvl >= 8) {
-        categoria = 'municipio';
-      } else {
-        categoria = 'nivel1';
-      }
-    }
-  }
-
-  destacarRegiaoOverpass(e.lngLat.lat, e.lngLat.lng, categoria);
-});
     
 // === RÓTULOS DE RELEVO & GEOMORFOLOGIA (ESTILO ATLAS FÍSICO) ===
 const acidentesRelevoGeoJSON = {
