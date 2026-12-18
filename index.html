@@ -3402,11 +3402,13 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     if (!resp.ok) return [];
     const geojson = await resp.json();
     const features = Array.isArray(geojson && geojson.features) ? geojson.features : [];
-    return features.filter(f => {
+    return features
+      .filter(f => {
       if (!ehFeaturePoligono(f)) return false;
       const p = f.properties || {};
-      return p.category === 'boundary' && p.type === 'administrative';
-});
+    return p.category === 'boundary' && p.type === 'administrative';
+  })
+  .sort((a, b) => (Number(a.properties?.admin_level) || 99) - (Number(b.properties?.admin_level) || 99));
   }
 
   function escolherMelhorPoligono(poligonos) {
