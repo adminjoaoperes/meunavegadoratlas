@@ -3612,6 +3612,14 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
       const data = await resp.json();
       const features = data?.features || [];
 
+      console.log('BRUTOS NOMINATIM:', nomeRegiao, features.map(f => ({
+        name: f.properties?.name,
+        osm_id: f.properties?.osm_id,
+        rank: f.properties?.place_rank,
+        cat: f.properties?.category,
+        type: f.properties?.type
+      })));
+      
       const validas = features.filter(f => {
         const p = f.properties || {};
         const tipoGeom = f.geometry?.type;
