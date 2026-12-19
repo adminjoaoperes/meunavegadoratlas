@@ -3658,12 +3658,6 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
   return null;
 }
 
-if (featValida && featValida.geometry) {
-  console.log('FRONTEIRA OK:', featValida.properties?.display_name, featValida.properties);
-  const fcNovo = {
-    type: 'FeatureCollection',
-    features: [featValida]
-  };
   if (lngLatFallback && typeof lngLatFallback.lng === 'number' && typeof lngLatFallback.lat === 'number') {
   featValida = await buscarFronteiraOverpass(lngLatFallback.lng, lngLatFallback.lat, categoria, nomeLimpo);
   if (featValida && featValida.geometry) {
