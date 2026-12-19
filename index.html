@@ -3636,7 +3636,18 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
     });
 
     if (validas.length === 0) {
-      console.warn('Nenhuma fronteira exata encontrada para:', nomeRegiao, categoria);
+      console.warn(
+        'CANDIDATOS DO NOMINATIM PARA:',
+        nomeRegiao,
+        features.map(f => ({
+          name: f.properties?.name,
+          display_name: f.properties?.display_name,
+          category: f.properties?.category,
+          type: f.properties?.type,
+          place_rank: f.properties?.place_rank,
+          geom: f.geometry?.type
+        }))
+      );
       return null;
     }
 
