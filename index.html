@@ -3059,7 +3059,29 @@ window.aplicarCamadasNature = function(beforeLayerId) {
       map.setProjection({ type: 'globe' });
 
       window.inicializarCamadaCapitaisOficiais(); 
-     
+
+      // 1) Adiciona a fonte MapTiler Countries (use a mesma API key que já está no seu style URL)
+if (!map.getSource('maptiler-countries')) {
+  map.addSource('maptiler-countries', {
+    type: 'vector',
+    url: 'https://api.maptiler.com/tiles/countries/tiles.json?key=ioli7P5LedAxlBu2ayny'
+  });
+}
+
+// 2) Camada invisível de polígonos (serve só para o clique ler a geometria exata)
+if (!map.getLayer('countries-click-layer')) {
+  map.addLayer({
+    id: 'countries-click-layer',
+    type: 'fill',
+    source: 'maptiler-countries',
+    'source-layer': 'administrative',
+    paint: {
+      'fill-color': '#000000',
+      'fill-opacity': 0 // totalmente invisível no mapa
+    }
+  });
+}
+      
       const layers = map.getStyle().layers;
       let camadaAgua;
       let firstSymbolId;
@@ -4331,8 +4353,19 @@ map.on('click', (e) => {
     candidatos.find(c => c.isManual) ||
     [...candidatos].sort((a, b) => (ordemPrioridade[a.categoria] ?? 9) - (ordemPrioridade[b.categoria] ?? 9))[0];
 
-  console.log('MANUAL CLIQUE:', escolhido);
-  destacarRegiaoNoClique(escolhido.nome, escolhido.categoria, e.lngLat);
+console.log('MANUAL CLIQUE:', escolhido);
+
+if (map.getLayer('countries-click-layer')) {
+  const featuresAdmin = map.queryRenderedFeatures(e.point, {
+    layers: ['countries-click-layer']
+  });
+  const alvo = featuresAdmin.find(f => Number(f.properties?.level) === 2) || featuresAdmin[0];
+  if (alvo) {
+    console.log('POLÍGONO COUNTRIES ENCONTRADO:', alvo.properties);
+  }
+}
+
+destacarRegiaoNoClique(escolhido.nome, escolhido.categoria, e.lngLat);
 });
     
 // Salva automaticamente o HTML inicial da legenda política que você já montou no HTML
