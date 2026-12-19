@@ -3418,7 +3418,7 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
 
     // Usa viewbox SEM bounded=1 para priorizar a área clicada sem cortar estados gigantes
     if (usarViewbox && categoria !== 'nivel0' && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
-      const d = categoria === 'nivel1' ? 18 : (categoria === 'nivel2' ? 9 : (categoria === 'nivel3' ? 5 : 2));
+      const d = categoria === 'nivel1' ? 8 : (categoria === 'nivel2' ? 2.5 : (categoria === 'nivel3' ? 1.2 : 0.6));
       url += `&viewbox=${lngLatFallback.lng - d},${lngLatFallback.lat + d},${lngLatFallback.lng + d},${lngLatFallback.lat - d}&bounded=1`;
     }
 
@@ -3526,13 +3526,21 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     );
   }
 
-  try {
+try {
     let featValida = null;
 
-    // ETAPA 1: Busca por nome com preferência espacial (sem bounded=1)
-    let poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`, true);
-    featValida = escolherMelhorPoligono(poligonos);
+    // ETAPA 0: Busca direta pela coordenada clicada (reverse)
+    if (lngLatFallback && Number.isFinite(lngLatFallback.lat) && Number.isFinite(lngLatFallback.lng)) {
+      featValida = await buscarPoligonoPorCoordenada(lngLatFallback.lat, lngLatFallback.lng, categoria);
+    }
 
+    // ETAPA 1: Fallback por nome com preferência espacial (bounded=1)
+    let poligonos = [];
+    if (!featValida) {
+      poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeLimpo)}`, true);
+      featValida = escolherMelhorPoligono(poligonos);
+    }
+  
     // ETAPA 2: Se tinha prefixo (ex: "Província de...", "Estado de...") ou falhou com viewbox, tenta sem prefixo e global
     if (!featValida && nomeSemPrefixo && nomeSemPrefixo !== nomeLimpo) {
       poligonos = await buscarNominatim(`q=${encodeURIComponent(nomeSemPrefixo)}`, true);
