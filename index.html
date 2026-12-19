@@ -3666,19 +3666,28 @@ for (const extra of extrasSemVirgula.reverse()) {
             .replace(/\s+/g, ' ')                             // colapsa espaços duplos
             .trim();
 
-        const ehPoligonoAdmin =
-          (tipoGeom === 'Polygon' || tipoGeom === 'MultiPolygon') &&
-          p.category === 'boundary' &&
-          p.type === 'administrative';
+    const ehPoligonoAdmin =
+    (tipoGeom === 'Polygon' || tipoGeom === 'MultiPolygon') &&
+    p.category === 'boundary' &&
+    p.type === 'administrative';
 
-        const alvo = normalizarTexto(nomeRegiao);
-        const nomeItem = normalizarTexto(p.name || '');
-        const displayItem = normalizarTexto(p.display_name || '');
+  // <--- COLE A PARTIR DAQUI (substituindo alvo / nomeItem / displayItem / ehMesmoNome)
+        const limparParaComparacao = (txt) =>
+          normalizarTexto(txt)
+          .replace(/\b(city|district|county|borough|municipality|of)\b/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+      const alvoComp = limparParaComparacao(nomeRegiao);
+       const nomeComp = limparParaComparacao(p.name || '');
+       const displayComp = limparParaComparacao(p.display_name || '');
 
         const ehMesmoNome =
-          nomeItem.includes(alvo) ||
-          alvo.includes(nomeItem) ||
-          displayItem.includes(alvo);
+          nomeComp === alvoComp ||
+          nomeComp.includes(alvoComp) ||
+          alvoComp.includes(nomeComp) ||
+          displayComp.startsWith(alvoComp);
+        // <--- ATÉ AQUI
 
         return ehPoligonoAdmin && ehMesmoNome;
       });
