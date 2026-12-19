@@ -3620,8 +3620,8 @@ async function buscarFronteiraOverpass(lng, lat, categoria) {
   return geo?.features?.[0] || null;
 }
 
-if (lngLat && typeof lngLat.lng === 'number' && typeof lngLat.lat === 'number') {
-  featValida = await buscarFronteiraOverpass(lngLat.lng, lngLat.lat, categoria);
+if (lngLatFallback && typeof lngLatFallback.lng === 'number' && typeof lngLatFallback.lat === 'number') {
+  featValida = await buscarFronteiraOverpass(lngLatFallback.lng, lngLatFallback.lat, categoria);
   if (featValida && featValida.geometry) {
     console.log('OVERPASS OK:', featValida.properties?.name, featValida.properties);
   }
