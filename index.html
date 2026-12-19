@@ -3590,78 +3590,62 @@ if (OVERRIDE_OSM_IDS[chaveNome]) {
 
   // Busca global via Overpass API: apenas fronteiras administrativas reais no ponto clicado
 async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
-  const delta = 1.5;
-  const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
+  const tentativas = [
+    nomeRegiao,
+    `${nomeRegiao} District`
+  ];
 
-  const url = `https://nominatim.openstreetmap.org/search?` +
-    `q=${encodeURIComponent(nomeRegiao)}` +
-    `&format=geojson&polygon_geojson=1&polygon_threshold=0.002` +
-    `&addressdetails=1&limit=15&bounded=1&viewbox=${viewbox}`;
+  const nomeAlvo = String(nomeRegiao || '').trim().toLowerCase();
 
-  try {
-    const resp = await fetch(url, {
-      headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
-    });
-    if (!resp.ok) return null;
+  for (const termo of tentativas) {
+    const url = `https://nominatim.openstreetmap.org/search?` +
+      `q=${encodeURIComponent(termo)}` +
+      `&format=geojson&polygon_geojson=1&polygon_threshold=0.002` +
+      `&addressdetails=1&limit=40`;
 
-    const data = await resp.json();
-    const features = data?.features || [];
-    const nomeAlvo = String(nomeRegiao || '').trim().toLowerCase();
+    try {
+      const resp = await fetch(url, {
+        headers: { 'Accept-Language': 'en,pt-BR;q=0.8' }
+      });
+      if (!resp.ok) continue;
 
-    // Faixa de place_rank por categoria para impedir que um clique em distrito pegue o país/estado inteiro
-    const faixaRank = {
-      nivel0: [2, 6],
-      nivel1: [7, 11],
-      nivel2: [10, 18],
-      nivel3: [15, 22]
-    };
-    const [minRank, maxRank] = faixaRank[categoria] || [1, 30];
+      const data = await resp.json();
+      const features = data?.features || [];
 
-    const validas = features.filter(f => {
-      const p = f.properties || {};
-      const tipoGeom = f.geometry?.type;
-      const rank = Number(p.place_rank ?? 0);
-      const nomeFeat = String(p.name || '').trim().toLowerCase();
-      const displayFeat = String(p.display_name || '').trim().toLowerCase();
+      const validas = features.filter(f => {
+        const p = f.properties || {};
+        const tipoGeom = f.geometry?.type;
+        const nomeFeat = String(p.name || '').trim().toLowerCase();
+        const displayFeat = String(p.display_name || '').trim().toLowerCase();
 
-      const ehPoligonoAdmin =
-        (tipoGeom === 'Polygon' || tipoGeom === 'MultiPolygon') &&
-        p.category === 'boundary' &&
-        p.type === 'administrative';
+        const ehPoligonoAdmin =
+          (tipoGeom === 'Polygon' || tipoGeom === 'MultiPolygon') &&
+          p.category === 'boundary' &&
+          p.type === 'administrative';
 
-      const ehNivelCorreto = rank >= minRank && rank <= maxRank;
-      const ehMesmoNome = nomeFeat === nomeAlvo || displayFeat.startsWith(nomeAlvo);
+        const ehMesmoNome =
+          nomeFeat === nomeAlvo ||
+          nomeFeat === `${nomeAlvo} district` ||
+          displayFeat.startsWith(nomeAlvo);
 
-      return ehPoligonoAdmin && ehNivelCorreto && ehMesmoNome;
-    });
+        return ehPoligonoAdmin && ehMesmoNome;
+      });
 
-    if (validas.length === 0) {
-      console.warn(
-        'CANDIDATOS DO NOMINATIM PARA:',
-        nomeRegiao,
-        features.map(f => ({
-          name: f.properties?.name,
-          display_name: f.properties?.display_name,
-          category: f.properties?.category,
-          type: f.properties?.type,
-          place_rank: f.properties?.place_rank,
-          geom: f.geometry?.type
-        }))
-      );
-      return null;
+      if (validas.length > 0) {
+        validas.sort((a, b) => {
+          const aExato = String(a.properties?.name || '').trim().toLowerCase().startsWith(nomeAlvo) ? 0 : 1;
+          const bExato = String(b.properties?.name || '').trim().toLowerCase().startsWith(nomeAlvo) ? 0 : 1;
+          return aExato - bExato;
+        });
+        console.log('FRONTEIRA ADMIN OK:', validas[0].properties?.name, validas[0].properties);
+        return validas[0];
+      }
+    } catch (err) {
+      console.warn('Falha na busca administrativa:', err);
     }
-
-    // Ordena priorizando quem tem o nome exatamente igual ao rótulo clicado
-    validas.sort((a, b) => {
-      const aExato = String(a.properties?.name || '').trim().toLowerCase() === nomeAlvo ? 0 : 1;
-      const bExato = String(b.properties?.name || '').trim().toLowerCase() === nomeAlvo ? 0 : 1;
-      return aExato - bExato;
-    });
-
-    return validas[0];
-  } catch (err) {
-    console.warn('Falha na busca administrativa:', err);
   }
+
+  console.warn('Nenhuma fronteira administrativa encontrada para:', nomeRegiao);
   return null;
 }
 
