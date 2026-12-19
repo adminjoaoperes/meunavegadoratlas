@@ -3641,7 +3641,7 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
           (txt || '')
             .toLowerCase()
             .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // remove acentos
-            .replace(/[-–—_/]+/g, ' ')                        // troca hífen por espaço
+            .replace(/[-–—_/,]+/g, ' ')                       // troca hífen por espaço
             .replace(/\s+/g, ' ')                             // colapsa espaços duplos
             .trim();
 
@@ -3663,14 +3663,21 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
       });
 
     if (validas.length > 0) {
-        validas.sort((a, b) => {
-          const aNome = String(a.properties?.name || '').trim().toLowerCase();
-          const bNome = String(b.properties?.name || '').trim().toLowerCase();
-          const aExato = (aNome === nomeAlvo || aNome === `${nomeAlvo} district`) ? 0 : 1;
-          const bExato = (bNome === nomeAlvo || bNome === `${nomeAlvo} district`) ? 0 : 1;
-          if (aExato !== bExato) return aExato - bExato;
-          return (Number(b.properties?.importance || 0) - Number(a.properties?.importance || 0));
-        });
+      validas.sort((a, b) => {
+    const aNome = normalizarTexto(a.properties?.name || '');
+    const bNome = normalizarTexto(b.properties?.name || '');
+    const alvo = normalizarTexto(nomeRegiao);
+
+    // 1º: Nome exato ou "<nome> district"
+    const aExato = aNome === alvo || aNome === `${alvo} district` ? 1 : 0;
+    const bExato = bNome === alvo || bNome === `${alvo} district` ? 1 : 0;
+    if (aExato !== bExato) return bExato - aExato;
+
+    // 2º: Menor place_rank (14 = distrito, 16+ = divisões menores)
+    const aRank = Number(a.properties?.place_rank || 99);
+    const bRank = Number(b.properties?.place_rank || 99);
+    return aRank - bRank;
+    });
         console.log('FRONTEIRA ADMIN OK:', validas[0].properties?.name, validas[0].properties);
         console.log('TODOS OS VÁLIDOS:', validas.map(v => ({
           name: v.properties?.name,
