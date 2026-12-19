@@ -3647,15 +3647,6 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
           importance: v.properties?.importance,
           addresstype: v.properties?.addresstype
         })));
-        const osmId = validas[0].properties?.osm_id;
-          if (osmId) {
-            const urlTeste = `https://nominatim.openstreetmap.org/lookup?osm_ids=R${osmId}&format=geojson&polygon_geojson=1`;
-            const respFull = await fetch(urlTeste);
-            const geoFull = await respFull.json();
-            if (geoFull?.features?.[0]?.geometry) {
-              return geoFull.features[0];
-            }
-          }
           return validas[0];
       }
     } catch (err) {
