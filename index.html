@@ -3411,14 +3411,17 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
   }
 
   // Só aceita o reverse se o nome retornado realmente bater com o rótulo clicado
-  const esperado = normalizarTextoSimples(nomeEsperado).replace(/^(condado|distrito|departamento|provincia|estado|regiao|municipio|cidade)\s+(de|do|da|dos|das)\s+/, '').trim();
-  const retornado = normalizarTextoSimples(f.properties?.name || f.properties?.display_name || '');
+  const esperado = normalizarTextoSimples(nomeEsperado)
+    .replace(/^(condado|distrito|departamento|provincia|estado|regiao|municipio|cidade)\s+(de|do|da|dos|das)\s+/, '')
+    .trim();
+  const retornado = normalizarTextoSimples(f.properties?.name || '');
 
-  if (esperado && retornado.includes(esperado)) {
+  // Só aceita se o NOME da própria região bater (sem olhar o display_name)
+  if (esperado && retornado && (retornado === esperado || retornado.includes(esperado))) {
+    console.log('CHECK REVERSE:', { esperado, retornado, aceito: retornado.includes(esperado) });
     return f;
   }
 
-  // Se o zoom do reverse devolveu uma região maior ou diferente (ex.: Ulster em vez de Donegal), descarta
   return null;
 }
   
