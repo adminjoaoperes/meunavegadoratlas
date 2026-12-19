@@ -3655,9 +3655,9 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
 }
 
 if (lngLatFallback && typeof lngLatFallback.lng === 'number' && typeof lngLatFallback.lat === 'number') {
-  featValida = await buscarFronteiraOverpass(lngLatFallback.lng, lngLatFallback.lat, categoria);
+  featValida = await buscarFronteiraOverpass(lngLatFallback.lng, lngLatFallback.lat, categoria, nomeLimpo);
   if (featValida && featValida.geometry) {
-    console.log('OVERPASS OK:', featValida.properties?.name, featValida.properties);
+    console.log('FRONTEIRA OK:', featValida.properties?.display_name, featValida.properties);
   }
 }
   
