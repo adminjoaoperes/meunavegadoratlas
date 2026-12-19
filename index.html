@@ -3605,6 +3605,20 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
     `${semCity} District`
   ].filter((v, i, arr) => v && arr.indexOf(v) === i);
 
+  const nomeSemVirgula = String(nomeRegiao || '')
+  .replace(/[,–—_/]+/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const extrasSemVirgula = [
+  `${nomeSemVirgula} District`,
+  nomeSemVirgula
+].filter((v, i, arr) => v && arr.indexOf(v) === i);
+
+for (const extra of extrasSemVirgula.reverse()) {
+  if (!tentativas.includes(extra)) tentativas.unshift(extra);
+}
+  
   for (const extra of tentativasExtras) {
     if (!tentativas.includes(extra)) tentativas.push(extra);
   }
