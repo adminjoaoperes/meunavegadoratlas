@@ -3612,8 +3612,8 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
     const faixaRank = {
       nivel0: [2, 6],
       nivel1: [7, 11],
-      nivel2: [12, 16],
-      nivel3: [15, 20]
+      nivel2: [10, 18],
+      nivel3: [15, 22]
     };
     const [minRank, maxRank] = faixaRank[categoria] || [1, 30];
 
