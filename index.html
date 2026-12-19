@@ -3349,8 +3349,6 @@ function normalizarTextoSimples(str) {
     .toLowerCase()
     .trim();
 }
-
-console.log('MANUAL CLIQUE:', escolhido);
     
 async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFallback = null) {
   if (!map || !nomeRegiao) return;
@@ -4278,6 +4276,7 @@ map.on('click', (e) => {
     candidatos.find(c => c.isManual) ||
     [...candidatos].sort((a, b) => (ordemPrioridade[a.categoria] ?? 9) - (ordemPrioridade[b.categoria] ?? 9))[0];
 
+  console.log('MANUAL CLIQUE:', escolhido);
   destacarRegiaoNoClique(escolhido.nome, escolhido.categoria, e.lngLat);
 });
     
