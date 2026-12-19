@@ -3660,16 +3660,19 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
 
 if (featValida && featValida.geometry) {
   console.log('FRONTEIRA OK:', featValida.properties?.display_name, featValida.properties);
-  garantirFonteDestaque();
-  const sourceDestaque = map.getSource('regiao-destaque');
-  if (sourceDestaque) {
-    sourceDestaque.setData({
-      type: 'FeatureCollection',
-      features: [featValida]
-    });
-    console.log('BBOX ENVIADO PARA O MAPA:', featValida.bbox, 'TOTAL DE PONTOS:', featValida.geometry?.coordinates?.[0]?.length);
+  const fcNovo = {
+    type: 'FeatureCollection',
+    features: [featValida]
+  };
+  if (typeof garantirFonteDestaque === 'function') {
+    garantirFonteDestaque();
   }
-  return;
+  const sourceDestaque = map.getSource('regiao-destaque');
+  console.log('SOURCE ENCONTRADA?', !!sourceDestaque, 'BBOX:', featValida.bbox);
+  if (sourceDestaque) {
+    sourceDestaque.setData(fcNovo);
+    return fcNovo;
+  }
 }
 
 if (lngLatFallback && typeof lngLatFallback.lng === 'number' && typeof lngLatFallback.lat === 'number') {
@@ -3734,7 +3737,7 @@ if (lngLatFallback && typeof lngLatFallback.lng === 'number' && typeof lngLatFal
 
       if (regiaoAtualDestacada === chave && garantirFonteDestaque()) {
         const srcAtual = map.getSource('regiao-destaque');
-       // if (srcAtual) srcAtual.setData(fc);
+         if (srcAtual) srcAtual.setData(fc);
       }
     }
   } catch (e) {
