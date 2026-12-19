@@ -3059,28 +3059,6 @@ window.aplicarCamadasNature = function(beforeLayerId) {
       map.setProjection({ type: 'globe' });
 
       window.inicializarCamadaCapitaisOficiais(); 
-
-      // 1) Adiciona a fonte MapTiler Countries (use a mesma API key que já está no seu style URL)
-if (!map.getSource('maptiler-countries')) {
-  map.addSource('maptiler-countries', {
-    type: 'vector',
-    url: 'https://api.maptiler.com/tiles/countries/tiles.json?key=ioli7P5LedAxlBu2ayny'
-  });
-}
-
-// 2) Camada invisível de polígonos (serve só para o clique ler a geometria exata)
-if (!map.getLayer('countries-click-layer')) {
-  map.addLayer({
-    id: 'countries-click-layer',
-    type: 'fill',
-    source: 'maptiler-countries',
-    'source-layer': 'administrative',
-    paint: {
-      'fill-color': '#000000',
-      'fill-opacity': 0 // totalmente invisível no mapa
-    }
-  });
-}
       
       const layers = map.getStyle().layers;
       let camadaAgua;
@@ -3599,6 +3577,7 @@ try {
     let featValida = null;
 
     const chaveNome = normalizarTextoSimples(nomeLimpo);
+    const OVERRIDE_OSM_IDS = {};
 if (OVERRIDE_OSM_IDS[chaveNome]) {
   const urlLookup = `https://nominatim.openstreetmap.org/lookup?osm_ids=${OVERRIDE_OSM_IDS[chaveNome]}&format=geojson&polygon_geojson=1&polygon_threshold=0.0025`;
   const resp = await fetch(urlLookup, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' } });
@@ -3606,6 +3585,45 @@ if (OVERRIDE_OSM_IDS[chaveNome]) {
     const data = await resp.json();
     const feat = data?.features?.[0];
     if (feat && feat.geometry) return feat;
+  }
+}
+
+  // Busca global via Overpass API: apenas fronteiras administrativas reais no ponto clicado
+async function buscarFronteiraOverpass(lng, lat, categoria) {
+  const mapaNivel = { nivel0: 2, nivel1: 4, nivel2: 6, nivel3: 8 };
+  const nivelAlvo = mapaNivel[categoria] || 6;
+
+  // Query Overpass: busca relações boundary=administrative que contêm o ponto (lat, lng)
+  const query = `
+    [out:json][timeout:15];
+    is_in(${lat}, ${lng})->.a;
+    relation(pivot.a)["boundary"="administrative"]["admin_level"="${nivelAlvo}"];
+    out ids tags;
+  `;
+
+  const url = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
+  const resp = await fetch(url);
+  if (!resp.ok) return null;
+
+  const data = await resp.json();
+  const rel = data?.elements?.[0];
+  if (!rel || !rel.id) return null;
+
+  // Usa o endpoint lookup do Nominatim com o ID exato da relação (R + id) para pegar o GeoJSON pronto
+  const urlGeo = `https://nominatim.openstreetmap.org/lookup?osm_ids=R${rel.id}&format=geojson&polygon_geojson=1&polygon_threshold=0.002`;
+  const respGeo = await fetch(urlGeo, {
+    headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
+  });
+  if (!respGeo.ok) return null;
+
+  const geo = await respGeo.json();
+  return geo?.features?.[0] || null;
+}
+
+if (lngLat && typeof lngLat.lng === 'number' && typeof lngLat.lat === 'number') {
+  featValida = await buscarFronteiraOverpass(lngLat.lng, lngLat.lat, categoria);
+  if (featValida && featValida.geometry) {
+    console.log('OVERPASS OK:', featValida.properties?.name, featValida.properties);
   }
 }
   
@@ -4354,17 +4372,7 @@ map.on('click', (e) => {
     [...candidatos].sort((a, b) => (ordemPrioridade[a.categoria] ?? 9) - (ordemPrioridade[b.categoria] ?? 9))[0];
 
 console.log('MANUAL CLIQUE:', escolhido);
-
-if (map.getLayer('countries-click-layer')) {
-  const featuresAdmin = map.queryRenderedFeatures(e.point, {
-    layers: ['countries-click-layer']
-  });
-  const alvo = featuresAdmin.find(f => Number(f.properties?.level) === 2) || featuresAdmin[0];
-  if (alvo) {
-    console.log('POLÍGONO COUNTRIES ENCONTRADO:', alvo.properties);
-  }
-}
-
+  
 destacarRegiaoNoClique(escolhido.nome, escolhido.categoria, e.lngLat);
 });
     
