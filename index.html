@@ -3625,16 +3625,27 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
         const tipoGeom = f.geometry?.type;
         const nomeFeat = String(p.name || '').trim().toLowerCase();
         const displayFeat = String(p.display_name || '').trim().toLowerCase();
+        const normalizarTexto = (txt) =>
+          (txt || '')
+            .toLowerCase()
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // remove acentos
+            .replace(/[-–—_/]+/g, ' ')                        // troca hífen por espaço
+            .replace(/\s+/g, ' ')                             // colapsa espaços duplos
+            .trim();
 
         const ehPoligonoAdmin =
           (tipoGeom === 'Polygon' || tipoGeom === 'MultiPolygon') &&
           p.category === 'boundary' &&
           p.type === 'administrative';
 
+        const alvo = normalizarTexto(nomeRegiao);
+        const nomeItem = normalizarTexto(p.name || '');
+        const displayItem = normalizarTexto(p.display_name || '');
+
         const ehMesmoNome =
-          nomeFeat === nomeAlvo ||
-          nomeFeat === `${nomeAlvo} district` ||
-          displayFeat.startsWith(nomeAlvo);
+          nomeItem.includes(alvo) ||
+          alvo.includes(nomeItem) ||
+          displayItem.includes(alvo);
 
         return ehPoligonoAdmin && ehMesmoNome;
       });
