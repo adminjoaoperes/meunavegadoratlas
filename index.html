@@ -3598,10 +3598,10 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
   const nomeAlvo = String(nomeRegiao || '').trim().toLowerCase();
 
   for (const termo of tentativas) {
-    const url = `https://nominatim.openstreetmap.org/search?` +
-      `q=${encodeURIComponent(termo)}` +
-      `&format=geojson&polygon_geojson=1&polygon_threshold=0.002` +
-      `&addressdetails=1&limit=40`;
+  const url = `https://nominatim.openstreetmap.org/search?` +
+    `q=${encodeURIComponent(termo)}` +
+    `&format=geojson&polygon_geojson=1` +
+    `&addressdetails=1&limit=40`;
 
     try {
       const resp = await fetch(url, {
@@ -3656,6 +3656,19 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
 
   console.warn('Nenhuma fronteira administrativa encontrada para:', nomeRegiao);
   return null;
+}
+
+if (featValida && featValida.geometry) {
+  console.log('FRONTEIRA OK:', featValida.properties?.display_name, featValida.properties);
+  garantirFonteDestaque();
+  const sourceDestaque = map.getSource('regiao-destaque');
+  if (sourceDestaque) {
+    sourceDestaque.setData({
+      type: 'FeatureCollection',
+      features: [featValida]
+    });
+  }
+  return;
 }
 
 if (lngLatFallback && typeof lngLatFallback.lng === 'number' && typeof lngLatFallback.lat === 'number') {
