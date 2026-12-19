@@ -3631,13 +3631,22 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
         return ehPoligonoAdmin && ehMesmoNome;
       });
 
-      if (validas.length > 0) {
+    if (validas.length > 0) {
         validas.sort((a, b) => {
-          const aExato = String(a.properties?.name || '').trim().toLowerCase().startsWith(nomeAlvo) ? 0 : 1;
-          const bExato = String(b.properties?.name || '').trim().toLowerCase().startsWith(nomeAlvo) ? 0 : 1;
-          return aExato - bExato;
+          const aNome = String(a.properties?.name || '').trim().toLowerCase();
+          const bNome = String(b.properties?.name || '').trim().toLowerCase();
+          const aExato = (aNome === nomeAlvo || aNome === `${nomeAlvo} district`) ? 0 : 1;
+          const bExato = (bNome === nomeAlvo || bNome === `${nomeAlvo} district`) ? 0 : 1;
+          if (aExato !== bExato) return aExato - bExato;
+          return (Number(b.properties?.importance || 0) - Number(a.properties?.importance || 0));
         });
         console.log('FRONTEIRA ADMIN OK:', validas[0].properties?.name, validas[0].properties);
+        console.log('TODOS OS VÁLIDOS:', validas.map(v => ({
+          name: v.properties?.name,
+          osm_id: v.properties?.osm_id,
+          importance: v.properties?.importance,
+          addresstype: v.properties?.addresstype
+        })));
         return validas[0];
       }
     } catch (err) {
