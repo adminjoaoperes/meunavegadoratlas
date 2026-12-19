@@ -3469,11 +3469,22 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     return pesoA - pesoB;
   });
   }
+  
 function escolherMelhorPoligono(poligonos) {
   if (!Array.isArray(poligonos) || poligonos.length === 0) return null;
 
   console.log('OPCOES ETAPA 1:', poligonos.map(f => ({ name: f.properties?.name, lvl: f.properties?.admin_level })));
-  
+
+  // <-- COLA AQUI (entre a linha 3476 e a 3478)
+  const apenasAdmin = poligonos.filter((f) => {
+    const p = f.properties || {};
+    const tipo = String(p.type || '').toLowerCase();
+    const cat = String(p.category || p.class || '').toLowerCase();
+    if (tipo === 'historic' || tipo === 'industrial' || cat === 'amenity') return false;
+    return true;
+  });
+  const baseFiltrada = apenasAdmin.length > 0 ? apenasAdmin : poligonos;
+
   const esperado = normalizarTextoSimples(nomeLimpo)
     .replace(/^(condado|distrito|departamento|provincia|estado|regiao|municipio|cidade)\s+(de|do|da|dos|das)\s+/, '')
     .trim();
@@ -3565,6 +3576,17 @@ function escolherMelhorPoligono(poligonos) {
 try {
     let featValida = null;
 
+    const chaveNome = normalizarTextoSimples(nomeLimpo);
+if (OVERRIDE_OSM_IDS[chaveNome]) {
+  const urlLookup = `https://nominatim.openstreetmap.org/lookup?osm_ids=${OVERRIDE_OSM_IDS[chaveNome]}&format=geojson&polygon_geojson=1&polygon_threshold=0.0025`;
+  const resp = await fetch(urlLookup, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' } });
+  if (resp.ok) {
+    const data = await resp.json();
+    const feat = data?.features?.[0];
+    if (feat && feat.geometry) return feat;
+  }
+}
+  
     // ETAPA 0: Busca direta pela coordenada clicada (reverse)
     if (lngLatFallback && Number.isFinite(lngLatFallback.lat) && Number.isFinite(lngLatFallback.lng)) {
       featValida = await buscarPoligonoPorCoordenada(lngLatFallback.lat, lngLatFallback.lng, categoria, nomeLimpo);
