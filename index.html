@@ -3664,21 +3664,23 @@ if (featValida && featValida.geometry) {
     type: 'FeatureCollection',
     features: [featValida]
   };
-  if (typeof garantirFonteDestaque === 'function') {
-    garantirFonteDestaque();
-  }
-  const sourceDestaque = map.getSource('regiao-destaque');
-  console.log('SOURCE ENCONTRADA?', !!sourceDestaque, 'BBOX:', featValida.bbox);
-  if (sourceDestaque) {
-    sourceDestaque.setData(fcNovo);
-    return fcNovo;
-  }
-}
-
-if (lngLatFallback && typeof lngLatFallback.lng === 'number' && typeof lngLatFallback.lat === 'number') {
+  if (lngLatFallback && typeof lngLatFallback.lng === 'number' && typeof lngLatFallback.lat === 'number') {
   featValida = await buscarFronteiraOverpass(lngLatFallback.lng, lngLatFallback.lat, categoria, nomeLimpo);
   if (featValida && featValida.geometry) {
     console.log('FRONTEIRA OK:', featValida.properties?.display_name, featValida.properties);
+    const fcNovo = {
+      type: 'FeatureCollection',
+      features: [featValida]
+    };
+    if (typeof garantirFonteDestaque === 'function') {
+      garantirFonteDestaque();
+    }
+    const sourceDestaque = map.getSource('regiao-destaque');
+    console.log('SOURCE ENCONTRADA?', !!sourceDestaque, 'BBOX:', featValida.bbox);
+    if (sourceDestaque) {
+      sourceDestaque.setData(fcNovo);
+    }
+    return fcNovo;
   }
 }
   
