@@ -4197,9 +4197,11 @@ map.on('click', (e) => {
     } else if (
       /\b(nivel\s*4|municip|comuna|cidade|vila|city|town|village)\b/.test(idCamada) ||
       ['city', 'town', 'village', 'hamlet', 'municipality'].includes(clsProp) ||
-      adminLvl >= 8
+      (adminLvl >= 8 && adminLvl <= 11)
     ) {
       categoria = 'municipio';
+    } else if (/\b(state|estado|provinc|regiao|region)\b/.test(idCamada)) {
+      categoria = 'nivel1';
     } else {
       categoria = 'nivel1';
     }
