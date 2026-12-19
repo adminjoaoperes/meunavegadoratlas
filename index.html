@@ -3595,6 +3595,14 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
     `${nomeRegiao} District`
   ];
 
+    const normalizarTexto = (txt) =>
+          (txt || '')
+            .toLowerCase()
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // remove acentos
+            .replace(/[-–—_/,]+/g, ' ')                       // troca hífen por espaço
+            .replace(/\s+/g, ' ')                             // colapsa espaços duplos
+            .trim();
+  
   const nomeAlvo = String(nomeRegiao || '').trim().toLowerCase();
 
   const semCity = String(nomeRegiao || '').replace(/\bcity\b/gi, '').replace(/\s+/g, ' ').trim();
@@ -3610,6 +3618,11 @@ const nomeSemVirgula = String(nomeRegiao || '')
   .replace(/\s+/g, ' ')
   .trim();
 
+const semPrefixoAdmin = nomeSemVirgula
+  .replace(/\b(arrondissement|province|department|departement|county|district|canton|prefecture|commune|municipality|region|oblast|raion|voivodeship|governorate|parish)\s+(of|de|du|da|do|dos|das)\b/gi, '')
+  .replace(/\s+/g, ' ')
+  .trim();
+  
 const semCityLimpo = nomeSemVirgula
   .replace(/\bcity\b/gi, '')
   .replace(/\s+/g, ' ')
@@ -3618,6 +3631,8 @@ const semCityLimpo = nomeSemVirgula
 const extrasSemVirgula = [
   `${semCityLimpo} District`,
   semCityLimpo,
+  semPrefixoAdmin,
+  `${semPrefixoAdmin} District`,
   `${nomeSemVirgula} District`,
   nomeSemVirgula
 ].filter((v, i, arr) => v && arr.indexOf(v) === i);
@@ -3658,13 +3673,6 @@ for (const extra of extrasSemVirgula.reverse()) {
         const tipoGeom = f.geometry?.type;
         const nomeFeat = String(p.name || '').trim().toLowerCase();
         const displayFeat = String(p.display_name || '').trim().toLowerCase();
-        const normalizarTexto = (txt) =>
-          (txt || '')
-            .toLowerCase()
-            .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // remove acentos
-            .replace(/[-–—_/,]+/g, ' ')                       // troca hífen por espaço
-            .replace(/\s+/g, ' ')                             // colapsa espaços duplos
-            .trim();
 
     const ehPoligonoAdmin =
     (tipoGeom === 'Polygon' || tipoGeom === 'MultiPolygon') &&
@@ -3672,11 +3680,11 @@ for (const extra of extrasSemVirgula.reverse()) {
     p.type === 'administrative';
 
   // <--- COLE A PARTIR DAQUI (substituindo alvo / nomeItem / displayItem / ehMesmoNome)
-        const limparParaComparacao = (txt) =>
+      const limparParaComparacao = (txt) =>
           normalizarTexto(txt)
-          .replace(/\b(city|district|county|borough|municipality|of)\b/g, '')
-          .replace(/\s+/g, ' ')
-          .trim();
+            .replace(/\b(city|district|county|borough|municipality|arrondissement|province|department|of|de|du|da|do|dos|das)\b/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
 
       const alvoComp = limparParaComparacao(nomeRegiao);
        const nomeComp = limparParaComparacao(p.name || '');
