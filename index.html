@@ -4214,8 +4214,11 @@ map.on('click', (e) => {
     return;
   }
 
-  // Prioridade: 1º Rótulo Manual -> 2º Rótulo exato do topo (mas se houver região administrativa e cidade juntas no toque, respeita o rótulo exato mais próximo do centro do clique)
-  const escolhido = candidatos.find(c => c.isManual) || candidatos[0];
+  // Prioridade: 1º Rótulo Manual -> 2º Nível administrativo mais alto (evita que cidade sobreposta vença estado/país/distrito)
+  const ordemPrioridade = { nivel0: 0, nivel1: 1, nivel2: 2, nivel3: 3, municipio: 4 };
+  const escolhido =
+    candidatos.find(c => c.isManual) ||
+    [...candidatos].sort((a, b) => (ordemPrioridade[a.categoria] ?? 9) - (ordemPrioridade[b.categoria] ?? 9))[0];
 
   destacarRegiaoNoClique(escolhido.nome, escolhido.categoria, e.lngLat);
 });
