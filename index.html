@@ -4162,17 +4162,17 @@ map.on('click', (e) => {
 
     if (!nome) return null;
 
-    const idCamada = normalizarTextoSimples(f.layer && f.layer.id);
+   const idCamada = normalizarTextoSimples(f.layer && f.layer.id);
     if (idCamada.includes('relevo') || idCamada.includes('rio') || idCamada.includes('oceano') || idCamada.includes('mar')) {
       return null;
     }
 
     const clsProp = normalizarTextoSimples(props.class);
     const adminLvl = Number(props.admin_level || 0);
+    const nomeNorm = normalizarTextoSimples(nome);
     let categoria = 'nivel1';
 
     if (isManual) {
-      const nomeNorm = normalizarTextoSimples(nome);
       if (nomeNorm.startsWith('municipio de ') || nomeNorm.startsWith('cidade de ')) {
         categoria = 'municipio';
       } else if (nomeNorm.startsWith('republica ') || nomeNorm.startsWith('reino ') || nomeNorm.startsWith('imperio ')) {
@@ -4184,14 +4184,27 @@ map.on('click', (e) => {
       } else {
         categoria = 'nivel1';
       }
-    } else if (/\b(nivel\s*0|country|pais|nacao)\b/.test(idCamada) || clsProp === 'country' || adminLvl === 2) {
+    }
+    // 1. Mapeamento exato das suas camadas do MapTiler Planet v4
+    else if (idCamada === 'state label' || clsProp === 'country' || adminLvl === 2) {
+      categoria = 'nivel0';
+    } else if (idCamada === 'state label copy 1' || idCamada === 'state label copy' || adminLvl === 30 || adminLvl === 40) {
+      categoria = 'nivel1';
+    } else if (idCamada === 'state label copy copy' || adminLvl === 50) {
+      categoria = 'nivel2';
+    } else if (idCamada === 'state label copy copy copy' || adminLvl === 60 || adminLvl === 61) {
+      categoria = 'nivel3';
+    }
+    // 2. Regras gerais de fallback (outras camadas / OpenMapTiles)
+    else if (/\b(nivel\s*0|country|pais|nacao)\b/.test(idCamada)) {
       categoria = 'nivel0';
     } else if (/\b(nivel\s*3|admin\s*3|rotulo\s*3|arrondissement)\b/.test(idCamada) || adminLvl === 7) {
       categoria = 'nivel3';
     } else if (
       /\b(nivel\s*2|admin\s*2|rotulo\s*2|departamento|distrito|condado|county|district)\b/.test(idCamada) ||
       ['county', 'district', 'subregion'].includes(clsProp) ||
-      (adminLvl === 5 || adminLvl === 6)
+      adminLvl === 5 || adminLvl === 6 ||
+      nomeNorm.startsWith('condado ') || nomeNorm.startsWith('distrito ') || nomeNorm.startsWith('departamento ')
     ) {
       categoria = 'nivel2';
     } else if (
@@ -4200,13 +4213,10 @@ map.on('click', (e) => {
       (adminLvl >= 8 && adminLvl <= 11)
     ) {
       categoria = 'municipio';
-    } else if (/\b(state|estado|provinc|regiao|region)\b/.test(idCamada)) {
-      categoria = 'nivel1';
     } else {
       categoria = 'nivel1';
     }
 
-    console.log('CLASSIFICANDO:', { nome, idCamada, clsProp, adminLvl, categoria, isManual });
     return { f, nome, categoria, isManual };
   };
 
@@ -4217,7 +4227,7 @@ map.on('click', (e) => {
     return;
   }
 
-  // Prioridade: 1º Rótulo Manual -> 2º Nível administrativo mais alto (evita que cidade sobreposta vença estado/país/distrito)
+  // Prioridade: 1º Rótulo Manual -> 2º Nível administrativo mais alto
   const ordemPrioridade = { nivel0: 0, nivel1: 1, nivel2: 2, nivel3: 3, municipio: 4 };
   const escolhido =
     candidatos.find(c => c.isManual) ||
