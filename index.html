@@ -3469,10 +3469,25 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     return pesoA - pesoB;
   });
   }
-  function escolherMelhorPoligono(poligonos) {
-    if (!poligonos || !poligonos.length) return null;
-    console.log('TESTE CLIQUE:', { categoria, total: poligonos.length, itens: poligonos.map(f => ({ nome: f.properties?.display_name, tipo: f.properties?.addresstype, lvl: f.properties?.admin_level })) });
-    const ordenados = [...poligonos].sort((a, b) => {
+function escolherMelhorPoligono(poligonos) {
+  if (!Array.isArray(poligonos) || poligonos.length === 0) return null;
+
+  const esperado = normalizarTextoSimples(nomeLimpo)
+    .replace(/^(condado|distrito|departamento|provincia|estado|regiao|municipio|cidade)\s+(de|do|da|dos|das)\s+/, '')
+    .trim();
+
+  // 1) Tenta primeiro os polígonos cujo NOME PRÓPRIO bate com o rótulo clicado
+  const exatos = poligonos.filter((f) => {
+    const nomeF = normalizarTextoSimples(f.properties?.name || '');
+    return esperado && nomeF && (nomeF === esperado || nomeF.includes(esperado));
+  });
+
+  const candidatos = exatos.length > 0 ? exatos : poligonos;
+
+  // 2) Agora ordena os candidatos (mantendo sua lógica atual de ordenação)
+  const ordenados = [...candidatos].sort((a, b) => ...);
+  return ordenados[ordenados.length - 1] || null;
+}
       const lvlA = Number((a.properties || {}).admin_level) || 99;
       const lvlB = Number((b.properties || {}).admin_level) || 99;
       return lvlA - lvlB;
