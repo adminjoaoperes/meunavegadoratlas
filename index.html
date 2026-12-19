@@ -2738,6 +2738,7 @@ window.inicializarCamadaRotulosOficiais = async function() {
               properties: {
                 id: 'rotulo_manual_' + idx,
                 texto: textoFinal,
+                admin_level: Number(p.admin_level || 0),
                 font_key: resolverFonteKey(item.font, item.style || item.font),
                 size: sizeNum,
                 color: colorHex,
