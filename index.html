@@ -3647,7 +3647,16 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
           importance: v.properties?.importance,
           addresstype: v.properties?.addresstype
         })));
-        return validas[0];
+        const osmId = validas[0].properties?.osm_id;
+          if (osmId) {
+            const urlTeste = `https://nominatim.openstreetmap.org/lookup?osm_ids=R${osmId}&format=geojson&polygon_geojson=1`;
+            const respFull = await fetch(urlTeste);
+            const geoFull = await respFull.json();
+            if (geoFull?.features?.[0]?.geometry) {
+              return geoFull.features[0];
+            }
+          }
+          return validas[0];
       }
     } catch (err) {
       console.warn('Falha na busca administrativa:', err);
@@ -3664,6 +3673,7 @@ if (featValida && featValida.geometry) {
   const sourceDestaque = map.getSource('regiao-destaque');
   if (sourceDestaque) {
     sourceDestaque.setData({
+      console.log('BBOX ENVIADO PARA O MAPA:', featValida.bbox, 'TOTAL DE PONTOS:', featValida.geometry?.coordinates?.[0]?.length);
       type: 'FeatureCollection',
       features: [featValida]
     });
