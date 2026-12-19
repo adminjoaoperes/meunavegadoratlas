@@ -207,7 +207,16 @@
           <label>Name (Texto do Rótulo)</label>
           <input id="r-name" placeholder="Ex.: Província de Khánh Hòa" />
 
-          <div class="grid-2">
+          <label for="r-admin-level">Nível administrativo (Planet v4)</label>
+            <select id="r-admin-level">
+              <option value="30">30 — Estado / Província (nível 1)</option>
+              <option value="40">40 — Estado / Região (nível 1)</option>
+              <option value="50">50 — Condado / Distrito / Departamento (nível 2)</option>
+              <option value="60">60 — Subdivisão / Arrondissement (nível 3)</option>
+              <option value="61">61 — Subdivisão menor (nível 3)</option>
+            </select>
+
+            <div class="grid-2">
             <div>
               <label>Font</label>
               <select id="r-font">
