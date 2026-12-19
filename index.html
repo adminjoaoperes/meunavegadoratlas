@@ -3472,17 +3472,27 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
 function escolherMelhorPoligono(poligonos) {
   if (!Array.isArray(poligonos) || poligonos.length === 0) return null;
 
-const esperado = normalizarTextoSimples(nomeLimpo)
+  console.log('OPCOES ETAPA 1:', poligonos.map(f => ({ name: f.properties?.name, lvl: f.properties?.admin_level })));
+  
+  const esperado = normalizarTextoSimples(nomeLimpo)
     .replace(/^(condado|distrito|departamento|provincia|estado|regiao|municipio|cidade)\s+(de|do|da|dos|das)\s+/, '')
     .trim();
 
-  // 1) Tenta primeiro os polígonos cujo NOME PRÓPRIO bate com o rótulo clicado
-  const exatos = poligonos.filter((f) => {
+  const pediuCondado = /\b(condado|county)\b/.test(normalizarTextoSimples(nomeLimpo));
+
+  // 1) Se não clicaste num "Condado", evita condados históricos quando houver outra opção
+  const semHistoricos = !pediuCondado
+    ? poligonos.filter(f => !/^county\s+/i.test((f.properties?.name || '').trim()))
+    : poligonos;
+  const base = semHistoricos.length > 0 ? semHistoricos : poligonos;
+
+  // 2) Filtra por nome próprio (exato ou que contenha o nome esperado)
+  const exatos = base.filter((f) => {
     const nomeF = normalizarTextoSimples(f.properties?.name || '');
     return esperado && nomeF && (nomeF === esperado || nomeF.includes(esperado));
   });
 
-  const candidatos = exatos.length > 0 ? exatos : poligonos;
+  const candidatos = exatos.length > 0 ? exatos : base;
 
   // 2) Ordena os candidatos pelo admin_level (mantendo sua lógica original)
   const ordenados = [...candidatos].sort((a, b) => {
