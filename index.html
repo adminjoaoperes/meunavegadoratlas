@@ -4216,19 +4216,25 @@ map.on('click', (e) => {
     const nomeNorm = normalizarTextoSimples(nome);
     let categoria = 'nivel1';
 
-    if (isManual) {
-      if (nomeNorm.startsWith('municipio de ') || nomeNorm.startsWith('cidade de ')) {
-        categoria = 'municipio';
-      } else if (nomeNorm.startsWith('republica ') || nomeNorm.startsWith('reino ') || nomeNorm.startsWith('imperio ')) {
-        categoria = 'nivel0';
-      } else if (nomeNorm.startsWith('arrondissement ')) {
-        categoria = 'nivel3';
-      } else if (nomeNorm.startsWith('departamento ') || nomeNorm.startsWith('distrito ') || nomeNorm.startsWith('condado ')) {
-        categoria = 'nivel2';
-      } else {
-        categoria = 'nivel1';
-      }
-    }
+  if (isManual) {
+  if (adminLvl === 30 || adminLvl === 40) {
+    categoria = 'nivel1';
+  } else if (adminLvl === 50) {
+    categoria = 'nivel2';
+  } else if (adminLvl === 60 || adminLvl === 61) {
+    categoria = 'nivel3';
+  } else if (nomeNorm.startsWith('municipio de ') || nomeNorm.startsWith('cidade de ')) {
+    categoria = 'municipio';
+  } else if (nomeNorm.startsWith('republica ') || nomeNorm.startsWith('reino ') || nomeNorm.startsWith('imperio ')) {
+    categoria = 'nivel0';
+  } else if (nomeNorm.startsWith('arrondissement ')) {
+    categoria = 'nivel3';
+  } else if (nomeNorm.startsWith('departamento ') || nomeNorm.startsWith('distrito ') || nomeNorm.startsWith('condado ')) {
+    categoria = 'nivel2';
+  } else {
+    categoria = 'nivel1';
+  }
+}
     // 1. Mapeamento exato das suas camadas do MapTiler Planet v4
     else if (idCamada === 'state label' || clsProp === 'country' || adminLvl === 2) {
       categoria = 'nivel0';
