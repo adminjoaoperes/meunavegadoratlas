@@ -4204,6 +4204,7 @@ map.on('click', (e) => {
       categoria = 'nivel1';
     }
 
+    console.log('CLASSIFICANDO:', { nome, idCamada, clsProp, adminLvl, categoria, isManual });
     return { f, nome, categoria, isManual };
   };
 
