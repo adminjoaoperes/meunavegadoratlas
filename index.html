@@ -3589,49 +3589,69 @@ if (OVERRIDE_OSM_IDS[chaveNome]) {
 }
 
   // Busca global via Overpass API: apenas fronteiras administrativas reais no ponto clicado
-async function buscarFronteiraOverpass(lng, lat, categoria) {
-  const mapaNivel = { nivel0: 2, nivel1: 4, nivel2: 6, nivel3: 8 };
-  const nivelAlvo = mapaNivel[categoria] || 6;
+async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
+  const delta = 1.5;
+  const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
 
-  const query = `
-    [out:json][timeout:15];
-    is_in(${lat}, ${lng})->.a;
-    relation(pivot.a)["boundary"="administrative"]["admin_level"="${nivelAlvo}"];
-    out ids tags;
-  `;
+  const url = `https://nominatim.openstreetmap.org/search?` +
+    `q=${encodeURIComponent(nomeRegiao)}` +
+    `&format=geojson&polygon_geojson=1&polygon_threshold=0.002` +
+    `&addressdetails=1&limit=15&bounded=1&viewbox=${viewbox}`;
 
-  // Lista de servidores Overpass (se o primeiro der 502/erro, tenta o próximo automaticamente)
-  const endpoints = [
-    'https://overpass-api.de/api/interpreter',
-    'https://overpass.kumi.systems/api/interpreter',
-    'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
-  ];
+  try {
+    const resp = await fetch(url, {
+      headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
+    });
+    if (!resp.ok) return null;
 
-  let rel = null;
-  for (const base of endpoints) {
-    try {
-      const resp = await fetch(`${base}?data=${encodeURIComponent(query)}`);
-      if (!resp.ok) continue;
-      const data = await resp.json();
-      if (data?.elements?.[0]?.id) {
-        rel = data.elements[0];
-        break;
-      }
-    } catch (err) {
-      console.warn('Servidor Overpass falhou, a tentar o próximo:', base);
+    const data = await resp.json();
+    const features = data?.features || [];
+    const nomeAlvo = String(nomeRegiao || '').trim().toLowerCase();
+
+    // Faixa de place_rank por categoria para impedir que um clique em distrito pegue o país/estado inteiro
+    const faixaRank = {
+      nivel0: [2, 6],
+      nivel1: [7, 11],
+      nivel2: [12, 16],
+      nivel3: [15, 20]
+    };
+    const [minRank, maxRank] = faixaRank[categoria] || [1, 30];
+
+    const validas = features.filter(f => {
+      const p = f.properties || {};
+      const tipoGeom = f.geometry?.type;
+      const rank = Number(p.place_rank ?? 0);
+      const nomeFeat = String(p.name || '').trim().toLowerCase();
+      const displayFeat = String(p.display_name || '').trim().toLowerCase();
+
+      const ehPoligonoAdmin =
+        (tipoGeom === 'Polygon' || tipoGeom === 'MultiPolygon') &&
+        p.category === 'boundary' &&
+        p.type === 'administrative';
+
+      const ehNivelCorreto = rank >= minRank && rank <= maxRank;
+      const ehMesmoNome = nomeFeat === nomeAlvo || displayFeat.startsWith(nomeAlvo);
+
+      return ehPoligonoAdmin && ehNivelCorreto && ehMesmoNome;
+    });
+
+    if (validas.length === 0) {
+      console.warn('Nenhuma fronteira exata encontrada para:', nomeRegiao, categoria);
+      return null;
     }
+
+    // Ordena priorizando quem tem o nome exatamente igual ao rótulo clicado
+    validas.sort((a, b) => {
+      const aExato = String(a.properties?.name || '').trim().toLowerCase() === nomeAlvo ? 0 : 1;
+      const bExato = String(b.properties?.name || '').trim().toLowerCase() === nomeAlvo ? 0 : 1;
+      return aExato - bExato;
+    });
+
+    return validas[0];
+  } catch (err) {
+    console.warn('Falha na busca administrativa:', err);
   }
-
-  if (!rel || !rel.id) return null;
-
-  const urlGeo = `https://nominatim.openstreetmap.org/lookup?osm_ids=R${rel.id}&format=geojson&polygon_geojson=1&polygon_threshold=0.002`;
-  const respGeo = await fetch(urlGeo, {
-    headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
-  });
-  if (!respGeo.ok) return null;
-
-  const geo = await respGeo.json();
-  return geo?.features?.[0] || null;
+  return null;
 }
 
 if (lngLatFallback && typeof lngLatFallback.lng === 'number' && typeof lngLatFallback.lat === 'number') {
