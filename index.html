@@ -3673,10 +3673,10 @@ if (featValida && featValida.geometry) {
   const sourceDestaque = map.getSource('regiao-destaque');
   if (sourceDestaque) {
     sourceDestaque.setData({
-      console.log('BBOX ENVIADO PARA O MAPA:', featValida.bbox, 'TOTAL DE PONTOS:', featValida.geometry?.coordinates?.[0]?.length);
       type: 'FeatureCollection',
       features: [featValida]
     });
+    console.log('BBOX ENVIADO PARA O MAPA:', featValida.bbox, 'TOTAL DE PONTOS:', featValida.geometry?.coordinates?.[0]?.length);
   }
   return;
 }
