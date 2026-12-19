@@ -3386,6 +3386,32 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
   const ehFeaturePoligono = (f) =>
     f && f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon');
 
+  async function buscarPoligonoPorCoordenada(lat, lng, categoria) {
+  // Mapeia a categoria do seu atlas para o zoom administrativo do Nominatim
+  const zoomPorCategoria = {
+    nivel0: 3,    // País
+    nivel1: 5,    // Estado / Província
+    nivel2: 6,    // Condado / Distrito / Departamento (ex.: Donegal)
+    nivel3: 8,    // Subdivisão / Arrondissement
+    municipio: 10 // Cidade / Município
+  };
+
+  const zoom = zoomPorCategoria[categoria] ?? 6;
+  const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&zoom=${zoom}&format=geojson&polygon_geojson=1&polygon_threshold=0.0025`;
+
+  const resp = await fetch(url, {
+    headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
+  });
+  if (!resp.ok) return null;
+
+  const geojson = await resp.json();
+  const f = geojson?.features?.[0];
+  if (f && f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon')) {
+    return f;
+  }
+  return null;
+}
+  
   async function buscarNominatim(paramsExtra, usarViewbox = true) {
     const threshold = categoria === 'nivel0' ? 0.025 : 0.0025;
     let url = `https://nominatim.openstreetmap.org/search?${paramsExtra}&format=geojson&polygon_geojson=1&polygon_threshold=${threshold}&addressdetails=1&limit=20`;
@@ -3393,7 +3419,7 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
     // Usa viewbox SEM bounded=1 para priorizar a área clicada sem cortar estados gigantes
     if (usarViewbox && categoria !== 'nivel0' && lngLatFallback && Number.isFinite(lngLatFallback.lng) && Number.isFinite(lngLatFallback.lat)) {
       const d = categoria === 'nivel1' ? 18 : (categoria === 'nivel2' ? 9 : (categoria === 'nivel3' ? 5 : 2));
-      url += `&viewbox=${lngLatFallback.lng - d},${lngLatFallback.lat + d},${lngLatFallback.lng + d},${lngLatFallback.lat - d}`;
+      url += `&viewbox=${lngLatFallback.lng - d},${lngLatFallback.lat + d},${lngLatFallback.lng + d},${lngLatFallback.lat - d}&bounded=1`;
     }
 
     const resp = await fetch(url, {
