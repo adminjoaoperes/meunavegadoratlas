@@ -3626,7 +3626,7 @@ const nomeSemVirgula = String(nomeRegiao || '')
   .trim();
 
 const semPrefixoAdmin = nomeSemVirgula
-  .replace(/\b(arrondissement|province|department|departement|county|district|canton|prefecture|commune|municipality|region|oblast|raion|voivodeship|governorate|parish)\s+(of|de|du|da|do|dos|das)\b/gi, '')
+  .replace(/\b(arrondissement|province|department|departement|county|district|canton|prefecture|commune|municipality|region|oblast|raion|voivodeship|governorate|parish)\b(\s+(of|de|du|da|do|dos|das)\b)?/gi, '')
   .replace(/\s+/g, ' ')
   .trim();
   
@@ -3656,7 +3656,8 @@ for (const extra of extrasSemVirgula.reverse()) {
   const url = `https://nominatim.openstreetmap.org/search?` +
     `q=${encodeURIComponent(termo)}` +
     `&format=geojson&polygon_geojson=1` +
-    `&addressdetails=1&limit=40`;
+    `&addressdetails=1&limit=40` +
+    `&featureType=administrative`;
 
     try {
       const resp = await fetch(url, {
