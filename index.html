@@ -3759,6 +3759,23 @@ for (const extra of extrasSemVirgula.reverse()) {
     } catch (err) {
       console.warn('Falha na busca administrativa:', err);
     }
+} // <--- fecha o "for (const termo of tentativas)"
+
+  // Fallback por coordenada: quando o nome no mapa difere do nome oficial no OSM (ex.: Balasore vs Baleshwar)
+  try {
+    const zoomBusca = categoria === 'nivel1' ? 5 : categoria === 'nivel2' ? 8 : 10;
+    const urlRev = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&zoom=${zoomBusca}&format=geojson&polygon_geojson=1&addressdetails=1`;
+    const respRev = await fetch(urlRev, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' } });
+    if (respRev.ok) {
+      const dataRev = await respRev.json();
+      const featRev = dataRev?.features?.[0];
+      if (featRev && (featRev.geometry?.type === 'Polygon' || featRev.geometry?.type === 'MultiPolygon')) {
+        cacheFronteiras.set(chaveCache, featRev);
+        return featRev;
+      }
+    }
+  } catch (err) {
+    console.warn('Falha no fallback reverse:', err);
   }
 
   console.warn('Nenhuma fronteira administrativa encontrada para:', nomeRegiao);
