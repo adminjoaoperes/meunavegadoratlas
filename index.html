@@ -3761,14 +3761,44 @@ for (const extra of extrasSemVirgula.reverse()) {
     }
 } // <--- fecha o "for (const termo of tentativas)"
 
-  // Fallback por coordenada: quando o nome no mapa difere do nome oficial no OSM (ex.: Balasore vs Baleshwar)
+// Fallback por coordenada: descobre o nome oficial no OSM (ex.: Balasore -> Baleshwar)
   try {
-    const zoomBusca = categoria === 'nivel1' ? 5 : categoria === 'nivel2' ? 8 : 10;
+    const zoomBusca = categoria === 'nivel1' ? 5 : categoria === 'nivel2' ? 6 : 8;
     const urlRev = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&zoom=${zoomBusca}&format=geojson&polygon_geojson=1&addressdetails=1`;
     const respRev = await fetch(urlRev, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' } });
     if (respRev.ok) {
       const dataRev = await respRev.json();
       const featRev = dataRev?.features?.[0];
+      const addr = featRev?.properties?.address || {};
+
+      // Se for nível 2 (distrito/condado) e o reverse trouxe o nome oficial em state_district ou county,
+      // busca o polígono exato desse distrito pelo nome oficial (evita cair em vilas como Bampada)
+      const nomeOficial = categoria === 'nivel1'
+        ? (addr.state || addr.region)
+        : (addr.state_district || addr.county || addr.district);
+
+      if (nomeOficial && limparParaComparacao(nomeOficial) !== limparParaComparacao(nomeRegiao)) {
+        const urlOficial = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(nomeOficial)}&format=geojson&polygon_geojson=1&addressdetails=1&limit=10`;
+        const respOficial = await fetch(urlOficial, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' } });
+        if (respOficial.ok) {
+          const dataOficial = await respOficial.json();
+          const validasOficial = (dataOficial?.features || []).filter(f => {
+            const p = f.properties || {};
+            const geom = f.geometry?.type;
+            return (geom === 'Polygon' || geom === 'MultiPolygon') &&
+              p.category === 'boundary' &&
+              p.type === 'administrative' &&
+              contemPonto(f, lng, lat) &&
+              p.addresstype !== 'country';
+          });
+          if (validasOficial.length > 0) {
+            const resultado = validasOficial[0];
+            cacheFronteiras.set(chaveCache, resultado);
+            return resultado;
+          }
+        }
+      }
+
       if (featRev && (featRev.geometry?.type === 'Polygon' || featRev.geometry?.type === 'MultiPolygon')) {
         cacheFronteiras.set(chaveCache, featRev);
         return featRev;
