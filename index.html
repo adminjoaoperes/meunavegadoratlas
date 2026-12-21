@@ -1157,6 +1157,7 @@
   <script>
     const apiKey = 'ioli7P5LedAxlBu2ayny';
     const mapId = '01a236a5-c330-7750-ac7a-b7880efc4bfc';
+    const cacheFronteiras = new Map();
 
     const paisesComSubregion = new Set([
       'br', 'py', 'tr', 'fr', 'es', 'it', 'pt', 'pe', 'co', 'ru', 'in', 'bo', 'cl', 'ec', 've'
@@ -3587,13 +3588,18 @@ if (OVERRIDE_OSM_IDS[chaveNome]) {
     if (feat && feat.geometry) return feat;
   }
 }
-
+  
   // Busca global via Overpass API: apenas fronteiras administrativas reais no ponto clicado
 async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
   const tentativas = [
     nomeRegiao,
     `${nomeRegiao} District`
   ];
+  const chaveCache = `${nomeRegiao.toLowerCase().trim()}_${Number(lat).toFixed(2)}_${Number(lng).toFixed(2)}`;
+    if (cacheFronteiras.has(chaveCache)) {
+      console.log('CACHE HIT:', nomeRegiao);
+    return cacheFronteiras.get(chaveCache);
+}
 
     const normalizarTexto = (txt) =>
           (txt || '')
@@ -3738,7 +3744,9 @@ for (const extra of extrasSemVirgula.reverse()) {
           importance: v.properties?.importance,
           addresstype: v.properties?.addresstype
         })));
-          return validas[0];
+          const resultado = validas[0];
+          cacheFronteiras.set(chaveCache, resultado);
+          return resultado;
       }
     } catch (err) {
       console.warn('Falha na busca administrativa:', err);
