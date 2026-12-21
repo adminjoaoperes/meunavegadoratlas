@@ -3688,7 +3688,7 @@ for (const extra of extrasSemVirgula.reverse()) {
         type: f.properties?.type
       })));
       
-      const validas = features.filter(f => {
+      let validas = features.filter(f => {
         const p = f.properties || {};
         const tipoGeom = f.geometry?.type;
         const nomeFeat = String(p.name || '').trim().toLowerCase();
@@ -3714,8 +3714,19 @@ for (const extra of extrasSemVirgula.reverse()) {
         return ehPoligonoAdmin && (ehMesmoNome || ehMesmoLugar);
       });
 
-    if (validas.length > 0) {
-      validas.sort((a, b) => {
+        if (validas.length > 0) {
+          // Evita escolher o país inteiro quando o clique NÃO for em um país (ex.: Estado do México)
+          if (categoria !== 'nivel0') {
+            const semPaises = validas.filter(f => {
+              const p = f.properties || {};
+              return p.addresstype !== 'country' && Number(p.place_rank) > 4;
+            });
+            if (semPaises.length > 0) {
+              validas = semPaises;
+            }
+          }
+
+          validas.sort((a, b) => {
       // 1º: O polígono contém o ponto clicado (elimina homônimos em outros países)
       const aContem = contemPonto(a, lng, lat) ? 1 : 0;
       const bContem = contemPonto(b, lng, lat) ? 1 : 0;
