@@ -202,5 +202,21 @@
       -6.15522,
       54.14885
     ]
+  },
+  {
+    "name": "Somalilândia",
+    "font": "Eczar",
+    "style": "Semi Bold",
+    "size": 13,
+    "transform": "Uppercase",
+    "color": "#0003B3",
+    "opacity": 0.6,
+    "overlap": "Never",
+    "minzoom": 4,
+    "maxzoom": 22,
+    "coordinates": [
+      45.51072,
+      9.5094
+    ]
   }
 ]
