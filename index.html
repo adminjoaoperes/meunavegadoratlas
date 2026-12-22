@@ -5297,6 +5297,34 @@ if (tipoFicha === 'populacao') {
         const dados = await resposta.json();
 
         const features = dados.features || [];
+        // Se existe uma região ativa selecionada por rótulo (ex.: Odisha, Arica, Parinacota),
+        // força o painel a usar os dados dessa região e não do sub-distrito/ponto exato clicado
+if (window.regiaoAtiva && window.regiaoAtiva.nome && !featBusca) {
+  const urlRegiao = `https://api.maptiler.com/geocoding/${encodeURIComponent(window.regiaoAtiva.nome)}.json?key=${apiKey}&language=pt&limit=5`;
+  const respReg = await fetch(urlRegiao).catch(() => null);
+  if (respReg && respReg.ok) {
+    const dadosReg = await respReg.json();
+    const featsReg = dadosReg.features || [];
+    if (featsReg.length > 0) {
+      // Prioriza o nível administrativo compatível com window.regiaoAtiva.categoria
+      const cat = window.regiaoAtiva.categoria;
+      const melhor = featsReg.find(f => {
+        const pt = f.place_type || [];
+        if (cat === 'nivel0') return pt.includes('country');
+        if (cat === 'nivel1') return pt.includes('region') || pt.includes('state');
+        if (cat === 'nivel2') return pt.includes('subregion') || pt.includes('county') || pt.includes('district');
+        return false;
+      }) || featsReg[0];
+
+      featBusca = melhor;
+      // Garante que o título exibido seja exatamente o nome do rótulo clicado
+      featBusca.text_pt = window.regiaoAtiva.nome;
+      featBusca.text = window.regiaoAtiva.nome;
+      // Substitui a lista de features para que o restante do painel use a região ativa
+      features.unshift(featBusca);
+    }
+  }
+}
         const temPais = features.some(f => (f.place_type || []).includes('country'));
 
         if (!temPais) {
