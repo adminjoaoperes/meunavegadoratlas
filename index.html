@@ -4633,7 +4633,7 @@ map.on('mousemove', (e) => {
       const isRotuloManual = feat.layer.id.toLowerCase().startsWith('rotulos-manuais-');
       const nomeBrutoHover = isRotuloManual
       ? (props['texto_original'] || props['name'])
-      : (props['nome'] || props['name'] || props['name:latin']);
+      : (props['name:pt'] || props['name'] || props['name:latin']);
       const nomeVisivel = isRotuloManual ? nomeBrutoHover : aplicarExcecaoNome(nomeBrutoHover);
       if (nomeVisivel) {
         map.getCanvas().style.cursor = 'pointer';
@@ -4738,7 +4738,7 @@ map.on('click', (e) => {
     const isManual = f.layer && f.layer.id.toLowerCase().startsWith('rotulos-manuais-');
     const nomeBruto = isManual
     ? (props['texto_original'] || props['texto'] || props['name'])
-    : (props['nome'] || props['name'] || props['name:latin']);
+    : (props['name:pt'] || props['name'] || props['name:latin']);
     const nome = isManual ? nomeBruto : aplicarExcecaoNome(nomeBruto);
 
     if (!nome) return null;
