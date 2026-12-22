@@ -2208,6 +2208,35 @@ function gerarParalelos() {
       }
     }
 
+    const CACHE_TRAD_KEY = 'atlas_traducoes_en_pt_v1';
+let cacheTraducoes = {};
+try { cacheTraducoes = JSON.parse(localStorage.getItem(CACHE_TRAD_KEY) || '{}'); } catch (_) {}
+
+// Nomes oficiais/modernos que NÃO devem ser traduzidos para formas antigas
+const MANTER_COMO_ESTA = new Set(['odisha']);
+
+async function traduzirEnParaPt(textoEn) {
+  if (!textoEn) return '';
+  const chave = textoEn.trim().toLowerCase();
+
+  if (MANTER_COMO_ESTA.has(chave)) return textoEn;
+  if (cacheTraducoes[chave]) return cacheTraducoes[chave];
+
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=pt&dt=t&q=${encodeURIComponent(textoEn)}`;
+    const resp = await fetch(url);
+    if (!resp.ok) return textoEn;
+    const data = await resp.json();
+    const traduzido = data?.[0]?.[0]?.[0] || textoEn;
+
+    cacheTraducoes[chave] = traduzido;
+    try { localStorage.setItem(CACHE_TRAD_KEY, JSON.stringify(cacheTraducoes)); } catch (_) {}
+    return traduzido;
+  } catch (_) {
+    return textoEn;
+  }
+}
+    
     async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, ignorarWikidata = false, prefixoBusca = '') {
       const wikiTexto = document.getElementById('wiki-texto');
       const wikiImgBox = document.getElementById('wiki-img-container');
@@ -2330,6 +2359,15 @@ function gerarParalelos() {
         elSub.textContent = `Acidente Natural • ${contextoAtual.pais}`;
         elHierarquia.textContent = [contextoAtual.natureza, contextoAtual.estado, contextoAtual.pais].filter(Boolean).join(' › ');
         carregarEnciclopedia(contextoAtual.natureza, contextoAtual.pais, true, true);
+      }
+      // Traduz automaticamente de inglês para português no painel (sem afetar rótulos manuais)
+      const tituloAtual = elTitulo.textContent;
+      if (tituloAtual && !(window.regiaoAtiva && window.regiaoAtiva.manual)) {
+        traduzirEnParaPt(tituloAtual).then((nomePt) => {
+          if (elTitulo.textContent === tituloAtual && nomePt) {
+            elTitulo.textContent = nomePt;
+          }
+        });
       }
     }
 
