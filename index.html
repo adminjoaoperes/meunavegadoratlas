@@ -2207,35 +2207,6 @@ function gerarParalelos() {
         else { elClima.textContent = 'Polar (Clima Frio)'; elVeg.textContent = 'Tundra'; }
       }
     }
-
-    const CACHE_TRAD_KEY = 'atlas_traducoes_en_pt_v1';
-let cacheTraducoes = {};
-try { cacheTraducoes = JSON.parse(localStorage.getItem(CACHE_TRAD_KEY) || '{}'); } catch (_) {}
-
-// Nomes oficiais/modernos que NÃO devem ser traduzidos para formas antigas
-const MANTER_COMO_ESTA = new Set(['odisha']);
-
-async function traduzirEnParaPt(textoEn) {
-  if (!textoEn) return '';
-  const chave = textoEn.trim().toLowerCase();
-
-  if (MANTER_COMO_ESTA.has(chave)) return textoEn;
-  if (cacheTraducoes[chave]) return cacheTraducoes[chave];
-
-  try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=pt&dt=t&q=${encodeURIComponent(textoEn)}`;
-    const resp = await fetch(url);
-    if (!resp.ok) return textoEn;
-    const data = await resp.json();
-    const traduzido = data?.[0]?.[0]?.[0] || textoEn;
-
-    cacheTraducoes[chave] = traduzido;
-    try { localStorage.setItem(CACHE_TRAD_KEY, JSON.stringify(cacheTraducoes)); } catch (_) {}
-    return traduzido;
-  } catch (_) {
-    return textoEn;
-  }
-}
     
     async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, ignorarWikidata = false, prefixoBusca = '') {
       const wikiTexto = document.getElementById('wiki-texto');
@@ -2360,14 +2331,13 @@ async function traduzirEnParaPt(textoEn) {
         elHierarquia.textContent = [contextoAtual.natureza, contextoAtual.estado, contextoAtual.pais].filter(Boolean).join(' › ');
         carregarEnciclopedia(contextoAtual.natureza, contextoAtual.pais, true, true);
       }
-      // Traduz automaticamente de inglês para português no painel (sem afetar rótulos manuais)
+      // Aplica exceções de exibição no painel (sem afetar rótulos manuais)
       const tituloAtual = elTitulo.textContent;
       if (tituloAtual && !(window.regiaoAtiva && window.regiaoAtiva.manual)) {
-        traduzirEnParaPt(tituloAtual).then((nomePt) => {
-          if (elTitulo.textContent === tituloAtual && nomePt) {
-            elTitulo.textContent = nomePt;
-          }
-        });
+        const chave = tituloAtual.trim().toLowerCase();
+        if (EXCECOES_EXIBICAO[chave]) {
+          elTitulo.textContent = EXCECOES_EXIBICAO[chave];
+        }
       }
     }
 
@@ -3103,76 +3073,52 @@ window.aplicarCamadasNature = function(beforeLayerId) {
   }
 };
 
-let traducaoMapaEmAndamento = false;
+// Pente-fino para corrigir nomes desatualizados do name:pt (chaves sempre em minúsculas)
+const EXCECOES_EXIBICAO = {
+  'orissa': 'Odisha',
+  'xizang': 'Tibete',
+  'xizang autonomous region': 'Tibete',
+  'türkiye': 'Turquia',
+  'turkiye': 'Turquia',
+  'turkey': 'Turquia'
+};
 
-async function traduzirRotulosVisiveisNoMapa() {
-  if (traducaoMapaEmAndamento) return;
+function aplicarRotulosPtComExcecoes() {
   const estilo = map.getStyle();
   if (!estilo || !estilo.layers) return;
 
-  // Pega só camadas de texto do MapTiler (nunca mexe em rotulos-manuais-*)
-  const camadasAlvo = estilo.layers
-    .filter(l => l.type === 'symbol' && !l.id.toLowerCase().startsWith('rotulos-manuais-'))
-    .map(l => l.id);
-
-  if (!camadasAlvo.length) return;
-
-  // 1. Descobre todos os rótulos name:en visíveis agora na tela
-  const features = map.queryRenderedFeatures({ layers: camadasAlvo });
-  const nomesUnicos = new Set();
-
-  for (const f of features) {
-    const p = f.properties || {};
-    const nomeEn = p['name:en'] || p['name:latin'] || p['name'];
-    if (!nomeEn || typeof nomeEn !== 'string') continue;
-
-    const chave = nomeEn.trim().toLowerCase();
-    // Só busca na API o que ainda não está no cacheTraducoes
-    if (!cacheTraducoes[chave] && !MANTER_COMO_ESTA.has(chave)) {
-      nomesUnicos.add(nomeEn.trim());
-    }
-  }
-
-  // 2. Traduz apenas os nomes novos (em lotes pequenos para não travar)
-  if (nomesUnicos.size > 0) {
-    traducaoMapaEmAndamento = true;
-    const lista = Array.from(nomesUnicos).slice(0, 40);
-    await Promise.all(lista.map(nome => traduzirEnParaPt(nome)));
-    traducaoMapaEmAndamento = false;
-  }
-
-  // 3. Monta uma expressão match com TUDO que já está traduzido no cache
   const paresMatch = [];
-  for (const [enLower, pt] of Object.entries(cacheTraducoes)) {
-    if (!enLower || !pt) continue;
-    paresMatch.push(enLower, pt);
+  for (const [origemLower, destino] of Object.entries(EXCECOES_EXIBICAO)) {
+    paresMatch.push(origemLower, destino);
   }
-  if (!paresMatch.length) return;
 
-  const exprBase = ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']];
-  const exprTraduzida = [
-    'match',
-    ['downcase', exprBase],
-    ...paresMatch,
-    exprBase // fallback enquanto não traduz
+  const exprBase = [
+    'coalesce',
+    ['get', 'name:pt'],
+    ['get', 'name:latin'],
+    ['get', 'name:en'],
+    ['get', 'name']
   ];
 
-  // 4. Aplica no text-field das camadas não manuais
-  for (const id of camadasAlvo) {
-    if (map.getLayoutProperty(id, 'text-field')) {
-      map.setLayoutProperty(id, 'text-field', exprTraduzida);
-    }
-  }
+  const exprFinal = paresMatch.length
+    ? ['match', ['downcase', exprBase], ...paresMatch, exprBase]
+    : exprBase;
+
+  estilo.layers.forEach((layer) => {
+    if (layer.type !== 'symbol') return;
+    // PROTEÇÃO: nunca altera seus rótulos manuais
+    if (layer.id.toLowerCase().startsWith('rotulos-manuais-')) return;
+    if (!map.getLayoutProperty(layer.id, 'text-field')) return;
+
+    map.setLayoutProperty(layer.id, 'text-field', exprFinal);
+  });
 }
     
     map.on('load', () => {
       map.setProjection({ type: 'globe' });
 
       window.inicializarCamadaCapitaisOficiais(); 
-      traduzirRotulosVisiveisNoMapa();
-      map.on('moveend', () => {
-      traduzirRotulosVisiveisNoMapa();
-      });
+      aplicarRotulosPtComExcecoes();
       
       const layers = map.getStyle().layers;
       let camadaAgua;
