@@ -2302,22 +2302,29 @@ function gerarParalelos() {
       const elSub = document.getElementById('subtitulo-pais');
       const elHierarquia = document.getElementById('info-hierarquia');
 
+      const nomeAtivo = (window.regiaoAtiva && window.regiaoAtiva.nome)
+        ? window.regiaoAtiva.nome
+        : null;
+
       if (nivel === 'pais') {
-        elTitulo.textContent = contextoAtual.pais || 'Território';
+        const nomePais = nomeAtivo || contextoAtual.pais || 'Território';
+        elTitulo.textContent = nomePais;
         elSub.textContent = 'País / Território Soberano';
-        elHierarquia.textContent = contextoAtual.pais || '—';
-        carregarEnciclopedia(contextoAtual.pais, '', false);
+        elHierarquia.textContent = nomePais || '—';
+        carregarEnciclopedia(nomePais, '', false);
       } else if (nivel === 'estado') {
-        elTitulo.textContent = contextoAtual.estado || contextoAtual.pais;
+        const nomeEstado = nomeAtivo || contextoAtual.estado || contextoAtual.pais;
+        elTitulo.textContent = nomeEstado;
         elSub.textContent = [contextoAtual.macro, contextoAtual.pais].filter(Boolean).join(' • ');
-        elHierarquia.textContent = [contextoAtual.estado, contextoAtual.macro, contextoAtual.pais].filter(Boolean).join(' › ');
+        elHierarquia.textContent = [nomeEstado, contextoAtual.macro, contextoAtual.pais].filter(Boolean).join(' › ');
         const prefixo = contextoAtual.countryCode === 'tr' ? 'Província de' : '';
-        carregarEnciclopedia(contextoAtual.estado, contextoAtual.pais, false, false, prefixo);
+        carregarEnciclopedia(nomeEstado, contextoAtual.pais, false, false, prefixo);
       } else if (nivel === 'cidade') {
-        elTitulo.textContent = contextoAtual.cidade || contextoAtual.estado || contextoAtual.pais;
+        const nomeCidade = nomeAtivo || contextoAtual.cidade || contextoAtual.estado || contextoAtual.pais;
+        elTitulo.textContent = nomeCidade;
         elSub.textContent = [contextoAtual.estado, contextoAtual.pais].filter(Boolean).join(' • ');
-        elHierarquia.textContent = [contextoAtual.cidade, contextoAtual.estado, contextoAtual.pais].filter(Boolean).join(' › ');
-        carregarEnciclopedia(contextoAtual.cidade, contextoAtual.estado || contextoAtual.pais, true);
+        elHierarquia.textContent = [nomeCidade, contextoAtual.estado, contextoAtual.pais].filter(Boolean).join(' › ');
+        carregarEnciclopedia(nomeCidade, contextoAtual.estado || contextoAtual.pais, true);
       } else if (nivel === 'natureza') {
         elTitulo.textContent = contextoAtual.natureza;
         elSub.textContent = `Acidente Natural • ${contextoAtual.pais}`;
