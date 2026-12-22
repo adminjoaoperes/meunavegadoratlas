@@ -4632,7 +4632,7 @@ map.on('mousemove', (e) => {
       const props = feat.properties || {};
       const isRotuloManual = feat.layer.id.toLowerCase().startsWith('rotulos-manuais-');
       const nomeBrutoHover = isRotuloManual
-      ? (props['texto'] || props['name'])
+      ? (props['texto_original'] || props['name'])
       : (props['nome'] || props['name'] || props['name:latin']);
       const nomeVisivel = isRotuloManual ? nomeBrutoHover : aplicarExcecaoNome(nomeBrutoHover);
       if (nomeVisivel) {
