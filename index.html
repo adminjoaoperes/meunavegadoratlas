@@ -3143,6 +3143,12 @@ const EXCECOES_EXIBICAO = {
   'turkey': 'Turquia'
 };
 
+function aplicarExcecaoNome(nome) {
+  if (!nome || typeof nome !== 'string') return nome;
+  const chave = nome.trim().toLowerCase();
+  return EXCECOES_EXIBICAO[chave] || nome;
+}
+    
 function aplicarRotulosPtComExcecoes() {
   const estilo = map.getStyle();
   if (!estilo || !estilo.layers) return;
@@ -4604,33 +4610,34 @@ map.on('mousemove', (e) => {
                </div>`
             : '';
 
-          return `
-            <div style="font-weight:700; font-size:13px; color:#ffffff;">${nomeVisivel}</div>
-            ${htmlArea}
-            ${htmlPop}
-            ${htmlBandeira}
-          `;
-        };
+ return `
+        <div style="font-weight:700; font-size:13px; color:#ffffff;">${aplicarExcecaoNome(nomeVisivel)}</div>
+        ${htmlArea}
+        ${htmlPop}
+        ${htmlBandeira}
+      `;
+    };
 
-        if (ultimoRotuloHover !== chaveHover) {
-          ultimoRotuloHover = chaveHover;
-          const chaveCache = `${nomeVisivel.toLowerCase()}|${categoriaMapa}|${Math.round(coordAtual.lat * 2)}|${Math.round(coordAtual.lng * 2)}`;
+    if (ultimoRotuloHover !== chaveHover) {
+      ultimoRotuloHover = chaveHover;
+      const nomeExibido = aplicarExcecaoNome(nomeVisivel);
+      const chaveCache = `${nomeExibido.toLowerCase()}|${categoriaMapa}|${Math.round(coordAtual.lat * 2)}|${Math.round(coordAtual.lng * 2)}`;
 
-          if (cacheDadosRegiaoExact.has(chaveCache)) {
-            clearTimeout(timerHoverWeb);
-            dicaRotulo.innerHTML = montarHTMLQuadro(cacheDadosRegiaoExact.get(chaveCache));
-          } else {
-            dicaRotulo.innerHTML = montarHTMLQuadro(null);
-            clearTimeout(timerHoverWeb);
-            timerHoverWeb = setTimeout(async () => {
-              const dadosWeb = await buscarDadosExatosRegiao(nomeVisivel, categoriaMapa, coordAtual);
-              if (ultimoRotuloHover === chaveHover) {
-                dicaRotulo.innerHTML = montarHTMLQuadro(dadosWeb);
-              }
-            }, 60);
+      if (cacheDadosRegiaoExact.has(chaveCache)) {
+        clearTimeout(timerHoverWeb);
+        dicaRotulo.innerHTML = montarHTMLQuadro(cacheDadosRegiaoExact.get(chaveCache));
+      } else {
+        dicaRotulo.innerHTML = montarHTMLQuadro(null);
+        clearTimeout(timerHoverWeb);
+        timerHoverWeb = setTimeout(async () => {
+          const dadosWeb = await buscarDadosExatosRegiao(nomeExibido, categoriaMapa, coordAtual);
+          if (ultimoRotuloHover === chaveHover) {
+            dicaRotulo.innerHTML = montarHTMLQuadro(dadosWeb);
           }
-        }
-
+        }, 60);
+      }
+    }
+        
         dicaRotulo.style.left = `${clientX + 14}px`;
         dicaRotulo.style.top = `${clientY + 14}px`;
         dicaRotulo.style.display = 'block';
@@ -4683,9 +4690,10 @@ map.on('click', (e) => {
   const classificarFeature = (f) => {
     const props = f.properties || {};
     const isManual = f.layer && f.layer.id.toLowerCase().startsWith('rotulos-manuais-');
-    const nome = isManual
+    const nomeBruto = isManual
       ? (props['texto'] || props['name'])
-      : (props['nome'] || props['name:latin'] || props['name:en'] || props['name:pt'] || props['name']);
+      : (props['nome'] || props['name:pt'] || props['name:latin'] || props['name:en'] || props['name']);
+    const nome = isManual ? nomeBruto : aplicarExcecaoNome(nomeBruto);
 
     if (!nome) return null;
 
