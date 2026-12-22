@@ -4575,7 +4575,7 @@ map.on('click', (e) => {
     const isManual = f.layer && f.layer.id.toLowerCase().startsWith('rotulos-manuais-');
     const nome = isManual
       ? (props['texto'] || props['name'])
-      : (props['nome'] || props['name:pt'] || props['name:latin'] || props['name:en'] || props['name']);
+      : (props['nome'] || props['name:latin'] || props['name:en'] || props['name:pt'] || props['name']);
 
     if (!nome) return null;
 
