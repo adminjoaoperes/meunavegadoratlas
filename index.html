@@ -3868,11 +3868,11 @@ for (const extra of extrasSemVirgula.reverse()) {
             p.type === 'administrative';
           const nomeComp = limparParaComparacao(p.name || '');
           return ehPoligonoAdmin && (
-            nomeComp === alvoComp ||
-            nomeComp.startsWith(alvoComp + ' ') ||
+              nomeComp === alvoComp ||
+              nomeComp.startsWith(alvoComp + ' ') ||
             alvoComp.startsWith(nomeComp + ' ')
         );
-      }
+      });
       
         if (validas.length > 0) {
           // Evita escolher o país inteiro quando o clique NÃO for em um país (ex.: Estado do México)
