@@ -3821,12 +3821,16 @@ for (const extra of extrasSemVirgula.reverse()) {
     if (!tentativas.includes(extra)) tentativas.push(extra);
   }
 
-  for (const termo of tentativas) {
+const delta = 5;
+const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
+
+for (const termo of tentativas) {
   const url = `https://nominatim.openstreetmap.org/search?` +
     `q=${encodeURIComponent(termo)}` +
     `&format=geojson&polygon_geojson=1` +
     `&addressdetails=1&limit=40` +
-    `&featureType=administrative`;
+    `&featureType=administrative` +
+    `&viewbox=${viewbox}&bounded=0`;
 
     try {
       const resp = await fetch(url, {
@@ -3898,6 +3902,14 @@ for (const extra of extrasSemVirgula.reverse()) {
       }
     }
 
+    // Descarta bairros, ruas e prédios quando o clique não for em município
+    if (categoria !== 'municipio') {
+      const tiposInvalidos = ['neighbourhood', 'suburb', 'quarter', 'city_block', 'highway', 'amenity'];
+      validas = validas.filter(f => {
+        const p = f.properties || {};
+        return !tiposInvalidos.includes(p.addresstype) && !['highway', 'amenity'].includes(p.category);
+      });
+    }
     // Evita escolher cidade/comuna quando o clique for em nível 2 (província/condado/distrito)
     if (categoria === 'nivel2') {
       const semCidades = validas.filter(f => {
