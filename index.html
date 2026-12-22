@@ -4587,9 +4587,10 @@ map.on('mousemove', (e) => {
       const feat = sobMouse[0];
       const props = feat.properties || {};
       const isRotuloManual = feat.layer.id.toLowerCase().startsWith('rotulos-manuais-');
-      const nomeVisivel = isRotuloManual
-            ? (props['texto'] || props['name'])
-            : (props['nome'] || props['name:latin'] || props['name:en'] || props['name:pt'] || props['name']);
+      const nomeBrutoHover = isRotuloManual
+      ? (props['texto'] || props['name'])
+      : (props['nome'] || props['name'] || props['name:latin']);
+      const nomeVisivel = isRotuloManual ? nomeBrutoHover : aplicarExcecaoNome(nomeBrutoHover);
       if (nomeVisivel) {
         map.getCanvas().style.cursor = 'pointer';
         const categoriaMapa = isRotuloManual ? 'estado' : detectarCategoriaCamada(feat.layer.id, props);
@@ -4693,7 +4694,7 @@ map.on('click', (e) => {
     const isManual = f.layer && f.layer.id.toLowerCase().startsWith('rotulos-manuais-');
     const nomeBruto = isManual
       ? (props['texto'] || props['name'])
-      : (props['nome'] || props['name:pt'] || props['name_pt'] || props['name'] || props['name:latin'] || props['name:en']);
+      : (props['nome'] || props['name'] || props['name:latin']);
     const nome = isManual ? nomeBruto : aplicarExcecaoNome(nomeBruto);
 
     if (!nome) return null;
