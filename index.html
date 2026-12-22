@@ -3593,15 +3593,25 @@ if (OVERRIDE_OSM_IDS[chaveNome]) {
   
   // Busca global via Overpass API: apenas fronteiras administrativas reais no ponto clicado
 async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
+  window.regiaoAtiva = null;
   const tentativas = [
     nomeRegiao,
     `${nomeRegiao} District`
   ];
   const chaveCache = `${nomeRegiao.toLowerCase().trim()}_${Number(lat).toFixed(2)}_${Number(lng).toFixed(2)}`;
-    if (cacheFronteiras.has(chaveCache)) {
-      console.log('CACHE HIT:', nomeRegiao);
-    return cacheFronteiras.get(chaveCache);
-}
+  if (cacheFronteiras.has(chaveCache)) {
+    console.log('CACHE HIT:', nomeRegiao);
+    const cached = cacheFronteiras.get(chaveCache);
+    window.regiaoAtiva = {
+      nome: nomeRegiao,
+      nomeExibicao: cached.properties?.name || nomeRegiao,
+      categoria: categoria,
+      feature: cached,
+      lat: lat,
+      lng: lng
+    };
+    return cached;
+  }
 
     const normalizarTexto = (txt) =>
           (txt || '')
