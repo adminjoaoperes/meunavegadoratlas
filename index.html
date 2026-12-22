@@ -3752,11 +3752,17 @@ for (const extra of extrasSemVirgula.reverse()) {
       // 2.5º: Prioriza o nível administrativo correto (estado vs província vs município)
       const ehTipoIdeal = (f) => {
         const at = f.properties?.addresstype || '';
-        if (categoria === 'nivel0') return at === 'country' ? 1 : 0;
-        if (categoria === 'nivel1') return ['state', 'region', 'province'].includes(at) ? 1 : 0;
-        if (categoria === 'nivel2') return ['county', 'state_district', 'province', 'district'].includes(at) ? 1 : 0;
+        const pr = Number(f.properties?.place_rank || 99);
+        if (categoria === 'nivel0') return at === 'country' ? 2 : 0;
+        if (categoria === 'nivel1') return ['state', 'region'].includes(at) || pr === 8 ? 2 : 0;
+        if (categoria === 'nivel2') {
+          if (['county', 'province', 'state_district', 'district'].includes(at) || pr === 10 || pr === 12) return 2;
+          if (['municipality', 'city', 'town', 'village'].includes(at) || pr >= 14) return -1;
+          return 0;
+        }
         return 0;
       };
+
       const aIdeal = ehTipoIdeal(a);
       const bIdeal = ehTipoIdeal(b);
       if (aIdeal !== bIdeal) return bIdeal - aIdeal;
