@@ -2816,7 +2816,8 @@ window.inicializarCamadaRotulosOficiais = async function() {
               type: 'Feature',
               properties: {
                 id: 'rotulo_manual_' + idx,
-                texto: textoFinal,
+                texto: textoFinal, // continua em caixa alta SÓ para o mapa
+                texto_original: textoBruto, // nome normal conforme foi cadastrado
                 admin_level: Number(item.admin_level || 0),
                 font_key: resolverFonteKey(item.font, item.style || item.font),
                 size: sizeNum,
@@ -4714,8 +4715,8 @@ map.on('click', (e) => {
     const props = f.properties || {};
     const isManual = f.layer && f.layer.id.toLowerCase().startsWith('rotulos-manuais-');
     const nomeBruto = isManual
-      ? (props['texto'] || props['name'])
-      : (props['nome'] || props['name'] || props['name:latin']);
+    ? (props['texto_original'] || props['texto'] || props['name'])
+    : (props['nome'] || props['name'] || props['name:latin']);
     const nome = isManual ? nomeBruto : aplicarExcecaoNome(nomeBruto);
 
     if (!nome) return null;
