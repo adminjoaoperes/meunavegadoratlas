@@ -3756,6 +3756,14 @@ for (const extra of extrasSemVirgula.reverse()) {
         })));
           const resultado = validas[0];
           cacheFronteiras.set(chaveCache, resultado);
+          window.regiaoAtiva = {
+          nome: nomeRegiao,
+          nomeExibicao: resultado.properties?.name || nomeRegiao,
+          categoria: categoria,
+          feature: resultado,
+          lat: lat,
+          lng: lng
+          };
           return resultado;
       }
     } catch (err) {
@@ -5923,7 +5931,25 @@ document.addEventListener('click', (ev) => {
   }
 
   if (typeof inspecionarCoordenada === 'function') {
-    inspecionarCoordenada(pendente.lng, pendente.lat);
+    if (window.regiaoAtiva && window.regiaoAtiva.nome) {
+      const cat = window.regiaoAtiva.categoria;
+      const tipo = cat === 'nivel0' ? 'country' : cat === 'nivel1' ? 'region' : 'county';
+      const zoomSimulado = cat === 'nivel0' ? 4 : cat === 'nivel1' ? 6 : 8;
+
+      const featSimulado = {
+        text: window.regiaoAtiva.nome,
+        text_pt: window.regiaoAtiva.nome,
+        place_name: window.regiaoAtiva.nome,
+        place_type: [tipo],
+        center: [pendente.lng, pendente.lat]
+      };
+
+      inspecionarCoordenada(pendente.lng, pendente.lat, zoomSimulado, featSimulado);
+    } else {
+      inspecionarCoordenada(pendente.lng, pendente.lat);
+    }
+  } else {
+    console.error('Função inspecionarCoordenada não encontrada no escopo global.');
   } else {
     console.error('Função inspecionarCoordenada não encontrada no escopo global.');
   }
