@@ -3149,31 +3149,23 @@ function aplicarRotulosPtComExcecoes() {
   const estilo = map.getStyle();
   if (!estilo || !estilo.layers) return;
 
-  const paresMatch = [];
-  for (const [origemLower, destino] of Object.entries(EXCECOES_EXIBICAO)) {
-    paresMatch.push(origemLower, destino);
+  for (const camada of estilo.layers) {
+    if (camada.type !== 'symbol') continue;
+    const tfAtual = map.getLayoutProperty(camada.id, 'text-field');
+    if (!tfAtual) continue;
+
+    // Monta o match apenas com o que está no EXCECOES_EXIBICAO
+    const expr = ['match', ['downcase', ['to-string', tfAtual]]];
+    for (const [errado, certo] of Object.entries(EXCECOES_EXIBICAO)) {
+      expr.push(errado.toLowerCase(), certo);
+    }
+    // Se não for exceção, mantém exatamente o que já veio do MapTiler
+    expr.push(tfAtual);
+
+    try {
+      map.setLayoutProperty(camada.id, 'text-field', expr);
+    } catch (_) {}
   }
-
-  const exprBase = [
-    'coalesce',
-    ['get', 'name:pt'],
-    ['get', 'name:latin'],
-    ['get', 'name:en'],
-    ['get', 'name']
-  ];
-
-  const exprFinal = paresMatch.length
-    ? ['match', ['downcase', exprBase], ...paresMatch, exprBase]
-    : exprBase;
-
-  estilo.layers.forEach((layer) => {
-    if (layer.type !== 'symbol') return;
-    // PROTEÇÃO: nunca altera seus rótulos manuais
-    if (layer.id.toLowerCase().startsWith('rotulos-manuais-')) return;
-    if (!map.getLayoutProperty(layer.id, 'text-field')) return;
-
-    map.setLayoutProperty(layer.id, 'text-field', exprFinal);
-  });
 }
     
     map.on('load', () => {
