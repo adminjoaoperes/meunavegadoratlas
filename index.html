@@ -3598,6 +3598,12 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
     nomeRegiao,
     `${nomeRegiao} District`
   ];
+  if (categoria === 'nivel2') {
+    tentativas.unshift(
+      `${nomeRegiao} Province`,
+      `Provincia de ${nomeRegiao}`
+    );
+  }
   const chaveCache = `${nomeRegiao.toLowerCase().trim()}_${Number(lat).toFixed(2)}_${Number(lng).toFixed(2)}`;
   if (cacheFronteiras.has(chaveCache)) {
     console.log('CACHE HIT:', nomeRegiao);
