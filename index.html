@@ -3867,8 +3867,11 @@ for (const extra of extrasSemVirgula.reverse()) {
             p.category === 'boundary' &&
             p.type === 'administrative';
           const nomeComp = limparParaComparacao(p.name || '');
-          return ehPoligonoAdmin && nomeComp === alvoComp;
-        });
+          return ehPoligonoAdmin && (
+            nomeComp === alvoComp ||
+            nomeComp.startsWith(alvoComp + ' ') ||
+            alvoComp.startsWith(nomeComp + ' ')
+        );
       }
       
         if (validas.length > 0) {
