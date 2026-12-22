@@ -3715,10 +3715,9 @@ for (const extra of extrasSemVirgula.reverse()) {
        const nomeComp = limparParaComparacao(p.name || '');
        const displayComp = limparParaComparacao(p.display_name || '');
 
-      const ehMesmoNome =
+        const ehMesmoNome =
         nomeComp === alvoComp ||
-        nomeComp.includes(alvoComp) ||
-        displayComp.startsWith(alvoComp);
+        displayComp.startsWith(alvoComp + ' ');
 
         const ehMesmoLugar = contemPonto(f, lng, lat);
         return ehPoligonoAdmin && (ehMesmoNome || ehMesmoLugar);
