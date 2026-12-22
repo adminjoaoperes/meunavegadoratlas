@@ -17,7 +17,7 @@
     ]
   },
   {
-    "name": "Fermanagh and omagh",
+    "name": "Fermanagh and Omagh",
     "admin_level": 50,
     "font": "Eczar",
     "style": "Semi Bold",
@@ -68,7 +68,7 @@
     ]
   },
   {
-    "name": "Causeway Coast And Glens",
+    "name": "Causeway Coast and Glens",
     "admin_level": 50,
     "font": "Eczar",
     "style": "Semi Bold",
@@ -85,7 +85,7 @@
     ]
   },
   {
-    "name": "Mid And East Antrim",
+    "name": "Mid and East Antrim",
     "admin_level": 50,
     "font": "Eczar",
     "style": "Semi Bold",
@@ -102,7 +102,7 @@
     ]
   },
   {
-    "name": "Antrim And Newtownabbey",
+    "name": "Antrim and Newtownabbey",
     "admin_level": 50,
     "font": "Eczar",
     "style": "Semi Bold",
@@ -136,7 +136,7 @@
     ]
   },
   {
-    "name": "Ards And North Down",
+    "name": "Ards and North Down",
     "admin_level": 50,
     "font": "Eczar",
     "style": "Semi Bold",
@@ -153,7 +153,7 @@
     ]
   },
   {
-    "name": "Lisburn And Castlereagh",
+    "name": "Lisburn and Castlereagh",
     "admin_level": 50,
     "font": "Eczar",
     "style": "Semi Bold",
@@ -170,7 +170,7 @@
     ]
   },
   {
-    "name": "Armagh City, Banbridge And Craigavon",
+    "name": "Armagh City, Banbridge and Craigavon",
     "admin_level": 50,
     "font": "Eczar",
     "style": "Semi Bold",
