@@ -3518,8 +3518,12 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFa
   const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&zoom=${zoom}&format=geojson&polygon_geojson=1&polygon_threshold=0.0025`;
 
   const resp = await fetch(url, {
-    headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
-  });
+        headers: {
+          'Accept-Language': categoria === 'nivel0'
+            ? 'pt-BR,pt;q=0.9,en;q=0.8'
+            : 'en,pt-BR;q=0.8'
+        }
+      });
   if (!resp.ok) return null;
 
   const geojson = await resp.json();
