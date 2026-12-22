@@ -2274,6 +2274,16 @@ async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, igno
         const candidatos = [
           prefixoBusca ? `${prefixoBusca} ${nomeBuscaEn}` : null,
           nomeBuscaEn,
+          `${nomeBuscaEn} (district)`,
+          `${nomeBuscaEn} (county)`,
+          `${nomeBuscaEn} (province)`,
+          `${nomeBuscaEn} (state)`,
+          `${nomeBuscaEn} (region)`,
+          `${nomeBuscaEn} (department)`,
+          `${nomeBuscaEn} (local government district)`,
+          `${nomeBuscaEn} District`,
+          `${nomeBuscaEn} County`,
+          contextoExtra ? `${nomeBuscaEn}, ${contextoExtra}` : null,
           contextoExtra ? `${nomeBuscaEn} (${contextoExtra})` : null
         ].filter(Boolean);
 
