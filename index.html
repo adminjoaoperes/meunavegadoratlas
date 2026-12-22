@@ -4370,10 +4370,10 @@ async function buscarDadosExatosRegiao(nome, categoriaMapa, coordAtual) {
     }
 
     // Nome em português (mantém o rótulo original se já tiver prefixo como "Província de...")
-    const labelPt = melhorEntidade.labels?.pt?.value;
-    if (labelPt && !/^(Província de|Estado d|Região d)/i.test(nome)) {
-      resultado.nomePt = labelPt;
-    }
+    // const labelPt = melhorEntidade.labels?.pt?.value;
+   // if (labelPt && !/^(Província de|Estado d|Região d)/i.test(nome)) {
+   //   resultado.nomePt = labelPt;
+   // }
 
     // Área (P2046)
     const areaClaims = melhorEntidade.claims.P2046;
