@@ -2347,7 +2347,8 @@ async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, igno
 
     function renderizarNivel(nivel) {
       contextoAtual.nivelAtivo = nivel;
-      document.getElementById('nivel-tabs').style.display = 'flex';
+      const elNivelTabs = document.getElementById('nivel-tabs');
+      if (elNivelTabs) elNivelTabs.style.display = 'none';
       document.getElementById('titulo-sec-politica').textContent = 'Quadro Político & Administrativo';
       document.getElementById('label-capital').textContent = 'Capital';
       document.getElementById('label-populacao').textContent = 'População';
