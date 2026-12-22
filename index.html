@@ -3857,6 +3857,20 @@ for (const extra of extrasSemVirgula.reverse()) {
         return ehPoligonoAdmin && ehMesmoNome && ehMesmoLugar;
       });
 
+        if (validas.length === 0) {
+        const alvoComp = limparParaComparacao(nomeRegiao);
+        validas = features.filter(f => {
+          const p = f.properties || {};
+          const tipoGeom = f.geometry?.type;
+          const ehPoligonoAdmin =
+            (tipoGeom === 'Polygon' || tipoGeom === 'MultiPolygon') &&
+            p.category === 'boundary' &&
+            p.type === 'administrative';
+          const nomeComp = limparParaComparacao(p.name || '');
+          return ehPoligonoAdmin && nomeComp === alvoComp;
+        });
+      }
+      
         if (validas.length > 0) {
           // Evita escolher o país inteiro quando o clique NÃO for em um país (ex.: Estado do México)
           if (categoria !== 'nivel0') {
@@ -3870,19 +3884,20 @@ for (const extra of extrasSemVirgula.reverse()) {
           }
 
           // Evita escolher cidade/comuna quando o clique for em nível 2 (província/condado/distrito)
-          if (categoria === 'nivel2') {
-          const semCidades = validas.filter(f => {
-              const p = f.properties || {};
-              const at = p.addresstype || '';
-              const pr = Number(p.place_rank || 99);
-              return !['city', 'town', 'village', 'municipality'].includes(at) && pr < 16;
-              });
-              if (semCidades.length > 0) {
-              validas = semCidades;
-              } else {
-            continue; // não aceita só a cidade; continua o loop para tentar "Provincia de Arica", etc.
-  }
-}
+        if (categoria === 'nivel2') {
+        const semCidades = validas.filter(f => {
+          const p = f.properties || {};
+          const at = p.addresstype || '';
+          const pr = Number(p.place_rank || 99);
+          return (at === 'district' || at === 'county' || at === 'province' || at === 'state_district') ||
+            (!['city', 'town', 'village', 'municipality'].includes(at) && pr < 16);
+        });
+        if (semCidades.length > 0) {
+          validas = semCidades;
+        } else {
+          continue;
+        }
+      }
 
           validas.sort((a, b) => {
       // 1º: O polígono contém o ponto clicado (elimina homônimos em outros países)
