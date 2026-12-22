@@ -3741,6 +3741,21 @@ for (const extra of extrasSemVirgula.reverse()) {
             }
           }
 
+          // Evita escolher cidade/comuna quando o clique for em nível 2 (província/condado/distrito)
+          if (categoria === 'nivel2') {
+          const semCidades = validas.filter(f => {
+              const p = f.properties || {};
+              const at = p.addresstype || '';
+              const pr = Number(p.place_rank || 99);
+              return !['city', 'town', 'village', 'municipality'].includes(at) && pr < 16;
+              });
+              if (semCidades.length > 0) {
+              validas = semCidades;
+              } else {
+            continue; // não aceita só a cidade; continua o loop para tentar "Provincia de Arica", etc.
+  }
+}
+
           validas.sort((a, b) => {
       // 1º: O polígono contém o ponto clicado (elimina homônimos em outros países)
       const aContem = contemPonto(a, lng, lat) ? 1 : 0;
