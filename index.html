@@ -4471,9 +4471,8 @@ map.on('mousemove', (e) => {
       const props = feat.properties || {};
       const isRotuloManual = feat.layer.id.toLowerCase().startsWith('rotulos-manuais-');
       const nomeVisivel = isRotuloManual
-        ? (props['texto'] || props['name'])
-        : (props['nome'] || props['name:pt'] || props['name:latin'] || props['name:en'] || props['name']);
-
+            ? (props['texto'] || props['name'])
+            : (props['nome'] || props['name:latin'] || props['name:en'] || props['name:pt'] || props['name']);
       if (nomeVisivel) {
         map.getCanvas().style.cursor = 'pointer';
         const categoriaMapa = isRotuloManual ? 'estado' : detectarCategoriaCamada(feat.layer.id, props);
