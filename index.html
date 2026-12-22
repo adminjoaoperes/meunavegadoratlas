@@ -3875,17 +3875,19 @@ for (const extra of extrasSemVirgula.reverse()) {
       });
         }
         console.log('APOS FILTRO:', validas.length, features.map(f => ({ name: f.properties?.name, cat: f.properties?.category, type: f.properties?.type, geom: f.geometry?.type, rank: f.properties?.place_rank, at: f.properties?.addresstype })));
-        if (validas.length > 0) {
-          // Evita escolher o país inteiro quando o clique NÃO for em um país (ex.: Estado do México)
-          if (categoria !== 'nivel0') {
-            const semPaises = validas.filter(f => {
-              const p = f.properties || {};
-              return p.addresstype !== 'country' && Number(p.place_rank) > 4;
-            });
-            if (semPaises.length > 0) {
-              validas = semPaises;
-            }
-          }
+      // Evita escolher cidade/comuna quando o clique for em nível 2 (província/condado/distrito)
+      if (categoria === 'nivel2') {
+        const semCidades = validas.filter(f => {
+          const p = f.properties || {};
+          const at = p.addresstype || '';
+          const pr = Number(p.place_rank || 99);
+          return (at === 'district' || at === 'county' || at === 'province' || at === 'state_district') ||
+            (!['city', 'town', 'village', 'municipality'].includes(at) && pr < 16);
+        });
+        if (semCidades.length > 0) {
+          validas = semCidades;
+        }
+      }
 
           // Evita escolher cidade/comuna quando o clique for em nível 2 (província/condado/distrito)
         if (categoria === 'nivel2') {
