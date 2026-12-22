@@ -1335,7 +1335,7 @@
       contextoAtual.natureza = '';
 
       try {
-        const geoUrl = `https://pt.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lng}&gsradius=10000&gslimit=20&format=json&origin=*`;
+        const geoUrl = `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lng}&gsradius=10000&gslimit=20&format=json&origin=*`;
         const resp = await fetch(geoUrl);
         const data = await resp.json();
         const resultados = data?.query?.geosearch || [];
@@ -1404,7 +1404,7 @@
       } catch (e) {}
 
       try {
-        const sResp = await fetch(`https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(nomePais)}`);
+        const sResp = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(nomePais)}`);
         if (sResp.ok) {
           const sJson = await sResp.json();
           const qidPais = sJson.wikibase_item;
@@ -2207,8 +2207,36 @@ function gerarParalelos() {
         else { elClima.textContent = 'Polar (Clima Frio)'; elVeg.textContent = 'Tundra'; }
       }
     }
+
+    const CACHE_WIKI_KEY = 'atlas_wiki_en_ptbr_v1';
+let cacheWikiPtBr = {};
+try { cacheWikiPtBr = JSON.parse(localStorage.getItem(CACHE_WIKI_KEY) || '{}'); } catch (_) {}
+
+async function traduzirTextoParaPtBr(texto) {
+  if (!texto || !texto.trim()) return texto;
+
+  const chave = texto.trim().slice(0, 120); // chave curta pro cache
+  if (cacheWikiPtBr[chave]) return cacheWikiPtBr[chave];
+
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=pt-BR&dt=t&q=${encodeURIComponent(texto)}`;
+    const resp = await fetch(url);
+    if (!resp.ok) return texto;
+    const data = await resp.json();
+
+    // Junta todas as frases retornadas (ao contrário de data[0][0][0], que só pega a primeira frase)
+    const traduzido = (data?.[0] || []).map(parte => parte?.[0] || '').join('');
+    if (traduzido) {
+      cacheWikiPtBr[chave] = traduzido;
+      try { localStorage.setItem(CACHE_WIKI_KEY, JSON.stringify(cacheWikiPtBr)); } catch (_) {}
+      return traduzido;
+    }
+  } catch (_) {}
+
+  return texto;
+}
     
-    async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, ignorarWikidata = false, prefixoBusca = '') {
+async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, ignorarWikidata = false, prefixoBusca = '') {
       const wikiTexto = document.getElementById('wiki-texto');
       const wikiImgBox = document.getElementById('wiki-img-container');
       const wikiImg = document.getElementById('wiki-img');
@@ -2218,7 +2246,7 @@ function gerarParalelos() {
 
       const termoBusca = [prefixoBusca, nomeAlvo, contextoExtra].filter(Boolean).join(' ');
       linkGoogle.href = `https://www.google.com/search?q=${encodeURIComponent(termoBusca)}`;
-      linkWiki.href = `https://pt.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(termoBusca)}`;
+      linkWiki.href = `https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(termoBusca)}`;
 
       wikiTexto.textContent = 'Consultando enciclopédia geográfica...';
       if (!ignorarWikidata) {
@@ -2228,26 +2256,51 @@ function gerarParalelos() {
       wikiImgBox.style.display = 'none';
 
       try {
+        // Se o nome vier em português (ex.: Turquia), tenta achar o título exato em inglês via langlinks da Wiki PT
+        let nomeBuscaEn = nomeAlvo;
+        try {
+          const llResp = await fetch(
+            `https://pt.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(nomeAlvo)}&prop=langlinks&lllang=en&format=json&origin=*`
+          );
+          if (llResp.ok) {
+            const llData = await llResp.json();
+            const paginas = llData?.query?.pages || {};
+            const primeira = Object.values(paginas)[0];
+            const tituloEn = primeira?.langlinks?.[0]?.['*'];
+            if (tituloEn) nomeBuscaEn = tituloEn;
+          }
+        } catch (_) {}
         let tituloArtigo = null;
         const candidatos = [
-          prefixoBusca ? `${prefixoBusca} ${nomeAlvo}` : null,
-          nomeAlvo,
-          contextoExtra ? `${nomeAlvo} (${contextoExtra})` : null
+          prefixoBusca ? `${prefixoBusca} ${nomeBuscaEn}` : null,
+          nomeBuscaEn,
+          contextoExtra ? `${nomeBuscaEn} (${contextoExtra})` : null
         ].filter(Boolean);
 
         for (const cand of candidatos) {
-          const testResp = await fetch(`https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cand)}`);
+          const testResp = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cand)}`);
           if (testResp.ok) {
             const testJson = await testResp.json();
             const desc = (testJson.description || '').toLowerCase();
             const ext = (testJson.extract || '').toLowerCase();
-            const ehPessoa = ext.includes('nascido em') || ext.includes('nascida em') || desc.includes('político') || desc.includes('futebolista') || desc.includes('santo') || desc.includes('frade');
-            if (testJson.type !== 'disambiguation' && !ehPessoa) { tituloArtigo = testJson.title; break; }
+            const ehPessoa =
+              ext.includes('born ') ||
+              desc.includes('politician') ||
+              desc.includes('footballer') ||
+              desc.includes('soccer player') ||
+              desc.includes('saint') ||
+              desc.includes('friar') ||
+              desc.includes('actor') ||
+              desc.includes('singer');
+            if (testJson.type !== 'disambiguation' && !ehPessoa) {
+              tituloArtigo = testJson.title;
+              break;
+            }
           }
         }
 
         if (!tituloArtigo && usarGeoSearch) {
-          const geoResp = await fetch(`https://pt.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${contextoAtual.lat}|${contextoAtual.lng}&gsradius=10000&gslimit=5&format=json&origin=*`);
+          const geoResp = await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${contextoAtual.lat}|${contextoAtual.lng}&gsradius=10000&gslimit=5&format=json&origin=*`);
           const geoData = await geoResp.json();
           const geoHit = geoData?.query?.geosearch?.find(g => g.title.toLowerCase().includes(nomeAlvo.toLowerCase())) || geoData?.query?.geosearch?.[0];
           if (geoHit) tituloArtigo = geoHit.title;
@@ -2255,20 +2308,19 @@ function gerarParalelos() {
 
         if (!tituloArtigo) {
           const q = contextoExtra && nomeAlvo !== contextoExtra ? `"${nomeAlvo}" ${contextoExtra}` : `"${nomeAlvo}"`;
-          const sResp = await fetch(`https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&utf8=&format=json&origin=*`);
+          const sResp = await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&utf8=&format=json&origin=*`);
           const sData = await sResp.json();
           tituloArtigo = sData?.query?.search?.[0]?.title || nomeAlvo;
         }
 
-        const finalResp = await fetch(`https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(tituloArtigo)}`);
+        const finalResp = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(tituloArtigo)}`);
         if (!finalResp.ok) {
-          wikiTexto.textContent = 'Artigo detalhado não encontrado na Wikipédia em português.';
+          wikiTexto.textContent = 'Artigo detalhado não encontrado na Wikipédia em inglês.';
           if (!ignorarWikidata) buscarCapitalEPopulacaoDaEntidade(null);
           return;
         }
 
         const summary = await finalResp.json();
-        wikiTexto.textContent = summary.extract || 'Sem resumo disponível.';
         if (summary.content_urls?.desktop?.page) linkWiki.href = summary.content_urls.desktop.page;
         if (summary.thumbnail?.source) {
           wikiImg.src = summary.thumbnail.source;
@@ -2276,9 +2328,17 @@ function gerarParalelos() {
           wikiImgBox.style.display = 'block';
         }
         if (!ignorarWikidata) buscarCapitalEPopulacaoDaEntidade(summary.wikibase_item);
-
         buscarCulturaLinguasEtnia(summary.wikibase_item);
-        
+
+        // Traduz o resumo da Wikipédia em inglês para português do Brasil
+        if (summary.extract) {
+          wikiTexto.textContent = 'Traduzindo informações...';
+          const resumoPtBr = await traduzirTextoParaPtBr(summary.extract);
+          wikiTexto.textContent = resumoPtBr;
+        } else {
+          wikiTexto.textContent = 'Sem resumo disponível.';
+        }
+
       } catch (e) {
         wikiTexto.textContent = 'Erro ao carregar informações enciclopédicas.';
         if (!ignorarWikidata) buscarCapitalEPopulacaoDaEntidade(null);
