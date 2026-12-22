@@ -3720,7 +3720,7 @@ for (const extra of extrasSemVirgula.reverse()) {
         displayComp.startsWith(alvoComp + ' ');
 
         const ehMesmoLugar = contemPonto(f, lng, lat);
-        return ehPoligonoAdmin && (ehMesmoNome || ehMesmoLugar);
+        return ehPoligonoAdmin && ehMesmoNome && ehMesmoLugar;
       });
 
         if (validas.length > 0) {
