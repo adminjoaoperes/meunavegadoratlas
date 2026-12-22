@@ -3946,6 +3946,7 @@ for (const extra of extrasSemVirgula.reverse()) {
 // Fallback por coordenada: descobre o nome oficial no OSM (ex.: Balasore -> Baleshwar)
   try {
     const zoomBusca = categoria === 'nivel0' ? 3 : categoria === 'nivel1' ? 5 : categoria === 'nivel2' ? 8 : 10;
+    const urlRev = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&zoom=${zoomBusca}&format=geojson&polygon_geojson=1&addressdetails=1`;
     const respRev = await fetch(urlRev, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' } });
     if (respRev.ok) {
       const dataRev = await respRev.json();
