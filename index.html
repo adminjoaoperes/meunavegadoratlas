@@ -3667,7 +3667,7 @@ async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
     if (capSparql) {
       resultadoFinal.capital = capSparql;
     } else if (categoriaMapa === 'pais' && revData?.address?.country_code) {
-      //const rcResp = await fetch(`https://restcountries.com/v3.1/alpha/${revData.address.country_code}`, {
+      const rcResp = await fetch(`https://restcountries.com/v3.1/alpha/${revData.address.country_code}`, {
         signal: controller.signal
       });
       const rcData = await rcResp.json();
