@@ -3835,7 +3835,7 @@ for (const termo of tentativas) {
   const url = `https://nominatim.openstreetmap.org/search?` +
     `q=${encodeURIComponent(termo)}` +
     `&format=geojson&polygon_geojson=1` +
-    `&addressdetails=1&limit=40` +
+    `&addressdetails=1&limit=10` +
     `&featureType=administrative` +
     `&viewbox=${viewbox}&bounded=0`;
 
@@ -3848,13 +3848,14 @@ for (const termo of tentativas) {
       const data = await resp.json();
       const features = data?.features || [];
 
-     /*console.log('BRUTOS NOMINATIM:', nomeRegiao, features.map(f => ({
-        name: f.properties?.name,
-        osm_id: f.properties?.osm_id,
-        rank: f.properties?.place_rank,
-        cat: f.properties?.category,
-        type: f.properties?.type
-      })));*/
+      if (/armagh|pirineus|pireneus|perpignan|céret|prades/i.test(nomeRegiao + ' ' + nomeOriginal)) {
+       console.log('DEBUG ESPECÍFICO:', termo, features.map(f => ({
+          name: f.properties?.name,
+          osm_id: f.properties?.osm_id,
+          rank: f.properties?.place_rank,
+          type: f.properties?.addresstype || f.properties?.type
+      })));
+}
       
       let validas = features.filter(f => {
         const p = f.properties || {};
