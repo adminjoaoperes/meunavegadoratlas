@@ -3480,7 +3480,7 @@ function normalizarTextoSimples(str) {
     .trim();
 }
     
-async function destacarRegiaoNoClique(nomeRegiao, categoria = 'nivel1', lngLatFallback = null) {
+async function destacarRegiaoNoClique(nomeRegiao, categoria, lngLat, nomeOriginal = '') {
   if (!map || !nomeRegiao) return;
 
   const nomeLimpo = String(nomeRegiao).trim();
@@ -3722,7 +3722,7 @@ if (OVERRIDE_OSM_IDS[chaveNome]) {
 }
   
   // Busca global via Overpass API: apenas fronteiras administrativas reais no ponto clicado
-async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao) {
+async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao, nomeOriginal = '') {
   window.regiaoAtiva = null;
   const tentativas = [
     nomeRegiao,
@@ -3822,8 +3822,8 @@ for (const extra of tentativasExtras) {
 const nomeOriginalMapa = (typeof f !== 'undefined' && f?.properties?.name)
   ? String(f.properties.name).trim()
   : '';
-if (nomeOriginalMapa && !tentativas.includes(nomeOriginalMapa)) {
-  tentativas.unshift(nomeOriginalMapa);
+if (nomeOriginal && !tentativas.includes(nomeOriginal)) {
+  tentativas.unshift(nomeOriginal);
 }
 
 const delta = 5;
@@ -4827,7 +4827,7 @@ map.on('click', (e) => {
 
 console.log('MANUAL CLIQUE:', escolhido);
   
-destacarRegiaoNoClique(escolhido.nome, escolhido.categoria, e.lngLat);
+destacarRegiaoNoClique(escolhido.nome, escolhido.categoria, e.lngLat, escolhido.f?.properties?.name || '');
 });
     
 // Salva automaticamente o HTML inicial da legenda política que você já montou no HTML
