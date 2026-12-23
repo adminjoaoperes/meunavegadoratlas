@@ -4827,7 +4827,7 @@ map.on('click', (e) => {
     [...candidatos].sort((a, b) => (ordemPrioridade[a.categoria] ?? 9) - (ordemPrioridade[b.categoria] ?? 9))[0];
 
 console.log('MANUAL CLIQUE:', escolhido);
-  
+console.log('ENVIANDO NOME ORIGINAL:', escolhido.f?.properties?.name);
 destacarRegiaoNoClique(escolhido.nome, escolhido.categoria, e.lngLat, escolhido.f?.properties?.name || '');
 });
     
