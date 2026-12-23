@@ -3925,25 +3925,10 @@ for (const termo of tentativas) {
     }
     
           validas.sort((a, b) => {
-            // 1º: O polígono contém o ponto clicado (elimina homônimos como Selva nas Baleares)
-            const aContem = contemPonto(a, lng, lat) ? 1 : 0;
-            const bContem = contemPonto(b, lng, lat) ? 1 : 0;
-            if (aContem !== bContem) return bContem - aContem;
-
-            // 2º: Desempata cidade vs. província sem remover nenhum resultado
-            const aRank = Number(a.properties?.place_rank || 99);
-            const bRank = Number(b.properties?.place_rank || 99);
-            if (categoria === 'municipio') {
-              // Para município/capital, prefere place_rank >= 16 (cidade) em vez de 10 (província)
-              const aIsMun = aRank >= 16 ? 1 : 0;
-              const bIsMun = bRank >= 16 ? 1 : 0;
-              if (aIsMun !== bIsMun) return bIsMun - aIsMun;
-            } else if (categoria === 'nivel2') {
-              // Para província/distrito, prefere place_rank < 16 (província) em vez de cidade
-              const aIsProv = aRank < 16 ? 1 : 0;
-              const bIsProv = bRank < 16 ? 1 : 0;
-              if (aIsProv !== bIsProv) return bIsProv - aIsProv;
-            }
+      // 1º: O polígono contém o ponto clicado (elimina homônimos em outros países)
+      const aContem = contemPonto(a, lng, lat) ? 1 : 0;
+      const bContem = contemPonto(b, lng, lat) ? 1 : 0;
+      if (aContem !== bContem) return bContem - aContem;
 
       // 2º: Nome limpo exato (ignora City, District, County, etc.)
       const aNome = limparParaComparacao(a.properties?.name || '');
@@ -3970,7 +3955,10 @@ for (const termo of tentativas) {
       const aIdeal = ehTipoIdeal(a);
       const bIdeal = ehTipoIdeal(b);
       if (aIdeal !== bIdeal) return bIdeal - aIdeal;
-
+            
+      // 3º: Menor place_rank (8 = estado, 10 = cidade/condado, 14 = distrito, etc.)
+      const aRank = Number(a.properties?.place_rank || 99);
+      const bRank = Number(b.properties?.place_rank || 99);
       if (aRank !== bRank) return aRank - bRank;
 
       return (Number(b.properties?.importance || 0) - Number(a.properties?.importance || 0));
