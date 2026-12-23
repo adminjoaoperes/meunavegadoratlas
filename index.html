@@ -3804,12 +3804,62 @@ const semCityLimpo = nomeSemVirgula
   .replace(/\s+/g, ' ')
   .trim();
 
+const sufixosPorNivel = {
+  nivel1: [
+    'State',
+    'Province',
+    'Region',
+    'Autonomous Community',
+    'Oblast',
+    'Republic',
+    'Territory',
+    'Federal District',
+    'Prefecture',
+    'Canton',
+    'Voivodeship',
+    'Land',
+    'Governorate',
+    'Department'
+  ],
+  nivel2: [
+    'Province',
+    'Department',
+    'County',
+    'District',
+    'Prefecture',
+    'State District',
+    'Metropolitan City',
+    'Comarca',
+    'Region',
+    'Governorate',
+    'Arrondissement',
+    'Canton',
+    'Rayon',
+    'Okrug'
+  ],
+  nivel3: [
+    'Comarca',
+    'Commune',
+    'Municipality',
+    'District',
+    'County',
+    'Arrondissement',
+    'Canton',
+    'Subdistrict',
+    'Borough',
+    'Parish',
+    'Township',
+    'Ward',
+    'Department'
+  ]
+};
+
+const sufixos = sufixosPorNivel[categoria] || ['District'];
+
 const extrasSemVirgula = [
-  `${semCityLimpo} District`,
+  ...sufixos.map(s => `${semCityLimpo} ${s}`),
   semCityLimpo,
   semPrefixoAdmin,
-  `${semPrefixoAdmin} District`,
-  `${nomeSemVirgula} District`,
   nomeSemVirgula
 ].filter((v, i, arr) => v && arr.indexOf(v) === i);
 
