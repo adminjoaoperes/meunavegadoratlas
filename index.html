@@ -3742,12 +3742,21 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao, nomeOrig
   }
     const nomeChave = (nomeOriginal || nomeRegiao || '').toLowerCase().trim();
     const chaveCache = `${categoria}_${nomeChave}`;
-      if (/armagh.*banbridge.*craigavon|prades/i.test(nomeRegiao + ' ' + nomeOriginal)) {
-      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&zoom=10&format=geojson&polygon_geojson=1&addressdetails=1`);
-      const d = await r.json();
-      if (d?.features?.[0]) {
-      cacheFronteiras.set(chaveCache, d.features[0]);
-      return d.features[0];
+  if (/armagh.*banbridge.*craigavon|prades/i.test(nomeRegiao + ' ' + nomeOriginal)) {
+  const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&zoom=10&format=geojson&polygon_geojson=1&addressdetails=1`);
+  const d = await r.json();
+  if (d?.features?.[0]) {
+    const feat = d.features[0];
+    cacheFronteiras.set(chaveCache, feat);
+    window.regiaoAtiva = {
+      nome: nomeRegiao,
+      nomeExibicao: feat.properties?.name || nomeRegiao,
+      categoria: categoria,
+      feature: feat,
+      lat: lat,
+      lng: lng
+    };
+    return feat;
   }
 }
       if (/^distrito de /i.test(nomeRegiao)) {
