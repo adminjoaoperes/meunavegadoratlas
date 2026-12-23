@@ -3728,6 +3728,12 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao, nomeOrig
     nomeRegiao,
     `${nomeRegiao} District`
   ];
+  if (/armagh.*banbridge.*craigavon/i.test(nomeRegiao + ' ' + nomeOriginal)) {
+  tentativas.unshift(
+    'Armagh City, Banbridge and Craigavon, Northern Ireland',
+    'Armagh City, Banbridge and Craigavon Borough'
+  );
+}
   if (categoria === 'nivel2') {
     tentativas.unshift(
       `${nomeRegiao} Province`,
@@ -3736,6 +3742,10 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao, nomeOrig
   }
     const nomeChave = (nomeOriginal || nomeRegiao || '').toLowerCase().trim();
     const chaveCache = `${categoria}_${nomeChave}`;
+  if (/^distrito de /i.test(nomeRegiao)) {
+  const baseArr = nomeRegiao.replace(/^distrito de /i, '').trim();
+  tentativas.unshift(`Arrondissement de ${baseArr}`, `Arrondissement d'${baseArr}`);
+  }
   if (cacheFronteiras.has(chaveCache)) {
     //console.log('CACHE HIT:', nomeRegiao);
     const cached = cacheFronteiras.get(chaveCache);
