@@ -2271,20 +2271,43 @@ async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, igno
         } catch (_) {}
         let tituloArtigo = null;
 
-        // Busca única e limpa (zero erros 404 no console!)
-        const qBusca = [prefixoBusca, nomeBuscaEn, contextoExtra].filter(Boolean).join(' ');
-        const sResp = await fetch(
-          `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(qBusca)}&srlimit=5&utf8=&format=json&origin=*`
-        );
-        if (sResp.ok) {
-          const sData = await sResp.json();
-          const resultados = sData?.query?.search || [];
-          const ehPessoaSnip = (snippet) => {
-            const s = (snippet || '').toLowerCase();
-            return s.includes('born ') || s.includes('politician') || s.includes('footballer') || s.includes('actor') || s.includes('singer');
-          };
-          const melhor = resultados.find(r => !ehPessoaSnip(r.snippet)) || resultados[0];
-          if (melhor?.title) tituloArtigo = melhor.title;
+        // 1) Tenta primeiro o título exato (resolve países e regiões como "Northern Ireland" sem erro)
+        try {
+          const exatoResp = await fetch(
+            `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(nomeBuscaEn)}`
+          );
+          if (exatoResp.ok) {
+            const exatoJson = await exatoResp.json();
+            if (exatoJson.type !== 'disambiguation' && exatoJson.title) {
+              tituloArtigo = exatoJson.title;
+            }
+          }
+        } catch (_) {}
+
+        // 2) Só se não achar exato, cai na busca livre (list=search) sem 404
+        if (!tituloArtigo) {
+          const qBusca = [prefixoBusca, nomeBuscaEn, contextoExtra].filter(Boolean).join(' ');
+          const sResp = await fetch(
+            `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(qBusca)}&srlimit=5&utf8=&format=json&origin=*`
+          );
+          if (sResp.ok) {
+            const sData = await sResp.json();
+            const resultados = sData?.query?.search || [];
+            const ehRuim = (r) => {
+              const t = (r.title || '').toLowerCase();
+              const s = (r.snippet || '').toLowerCase();
+              return (
+                t.includes('relations') ||
+                s.includes('born ') ||
+                s.includes('politician') ||
+                s.includes('footballer') ||
+                s.includes('actor') ||
+                s.includes('singer')
+              );
+            };
+            const melhor = resultados.find(r => !ehRuim(r)) || resultados[0];
+            if (melhor?.title) tituloArtigo = melhor.title;
+          }
         }
 
         if (!tituloArtigo && usarGeoSearch) {
@@ -5593,15 +5616,6 @@ document.addEventListener('click', (ev) => {
 
       enquadrarResultadoBusca(feat);
       inspecionarCoordenada(lng, lat, zoomAlvo, feat);
-
-      // Tenta destacar imediatamente e reforça assim que o globo terminar de voar e carregar os tiles do país
-      destacarRegiaoPorNome(nome, { lng: lng, lat: lat });
-      map.once('moveend', () => {
-        destacarRegiaoPorNome(nome, { lng: lng, lat: lat });
-        map.once('idle', () => {
-          destacarRegiaoPorNome(nome, { lng: lng, lat: lat });
-        });
-      });
     }
 
     inputBusca.addEventListener('input', () => {
