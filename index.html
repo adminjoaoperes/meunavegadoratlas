@@ -3480,7 +3480,7 @@ function normalizarTextoSimples(str) {
     .trim();
 }
     
-async function destacarRegiaoNoClique(nomeRegiao, categoria, lngLat, nomeOriginal = '') {
+async function destacarRegiaoNoClique(nomeRegiao, categoria, lngLatFallback, nomeOriginal = '') {
   if (!map || !nomeRegiao) return;
 
   const nomeLimpo = String(nomeRegiao).trim();
