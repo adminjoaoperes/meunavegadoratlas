@@ -3804,60 +3804,7 @@ const semCityLimpo = nomeSemVirgula
   .replace(/\s+/g, ' ')
   .trim();
 
-const sufixosPorNivel = {
-  nivel1: [
-    'State',
-    'Province',
-    'Region',
-    'Autonomous Community',
-    'Oblast',
-    'Republic',
-    'Territory',
-    'Federal District',
-    'Prefecture',
-    'Canton',
-    'Voivodeship',
-    'Land',
-    'Governorate',
-    'Department'
-  ],
-  nivel2: [
-    'Province',
-    'Department',
-    'County',
-    'District',
-    'Prefecture',
-    'State District',
-    'Metropolitan City',
-    'Comarca',
-    'Region',
-    'Governorate',
-    'Arrondissement',
-    'Canton',
-    'Rayon',
-    'Okrug'
-  ],
-  nivel3: [
-    'Comarca',
-    'Commune',
-    'Municipality',
-    'District',
-    'County',
-    'Arrondissement',
-    'Canton',
-    'Subdistrict',
-    'Borough',
-    'Parish',
-    'Township',
-    'Ward',
-    'Department'
-  ]
-};
-
-const sufixos = sufixosPorNivel[categoria] || ['District'];
-
 const extrasSemVirgula = [
-  ...sufixos.map(s => `${semCityLimpo} ${s}`),
   semCityLimpo,
   semPrefixoAdmin,
   nomeSemVirgula
@@ -3867,9 +3814,17 @@ for (const extra of extrasSemVirgula.reverse()) {
   if (!tentativas.includes(extra)) tentativas.unshift(extra);
 }
   
-  for (const extra of tentativasExtras) {
+for (const extra of tentativasExtras) {
     if (!tentativas.includes(extra)) tentativas.push(extra);
   }
+
+  // 👇 COLE AQUI (linha 3820):
+const nomeOriginalMapa = (typeof f !== 'undefined' && f?.properties?.name)
+  ? String(f.properties.name).trim()
+  : '';
+if (nomeOriginalMapa && !tentativas.includes(nomeOriginalMapa)) {
+  tentativas.unshift(nomeOriginalMapa);
+}
 
 const delta = 5;
 const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
