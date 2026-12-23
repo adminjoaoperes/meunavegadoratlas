@@ -1379,7 +1379,7 @@
       if (!countryCode) return;
 
       try {
-        const rcResp = await fetch(`https://restcountries.com/v3.1/alpha/${countryCode}`);
+        //const rcResp = await fetch(`https://restcountries.com/v3.1/alpha/${countryCode}`);
         if (rcResp.ok) {
           const rcData = await rcResp.json();
           const paisObj = Array.isArray(rcData) ? rcData[0] : rcData;
@@ -3667,7 +3667,7 @@ async function consultarDadosWebRegiao(nomeBruto, categoriaMapa, lngLat) {
     if (capSparql) {
       resultadoFinal.capital = capSparql;
     } else if (categoriaMapa === 'pais' && revData?.address?.country_code) {
-      const rcResp = await fetch(`https://restcountries.com/v3.1/alpha/${revData.address.country_code}`, {
+      //const rcResp = await fetch(`https://restcountries.com/v3.1/alpha/${revData.address.country_code}`, {
         signal: controller.signal
       });
       const rcData = await rcResp.json();
@@ -4026,22 +4026,30 @@ function obterRotuloDoMapa(ponto) {
   };
 }
     
-map.on('click', (e) => {
+map.on('click', async (e) => {
+  // Se a régua estiver ligada, não abre o quadro informativo
+  if (typeof modoReguaAtivo !== 'undefined' && modoReguaAtivo) return;
+
   const { lng, lat } = e.lngLat;
 
-  // Lê o rótulo direto do MapLibre (0 requisições, funciona offline/4G/5G/Wi-Fi)
+  // 1) Lê o rótulo escrito no mapa onde você clicou
   const rotuloMapa = obterRotuloDoMapa(e.point);
   const nomeLocal = rotuloMapa?.nome || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
 
-  // Atualiza e abre o seu quadro flutuante/informativo
-  // (Se a sua função de abrir o quadro tiver outro nome, troque a linha abaixo por ela)
-  if (typeof atualizarQuadroInformativo === 'function') {
-    atualizarQuadroInformativo({
-      titulo: nomeLocal,
-      classe: rotuloMapa?.classe || '',
-      lat,
-      lng
+  // 2) Se você já tem a função inspecionarCoordenada (igual no clique de capitais!),
+  // pode passar o rótulo direto para ela abrir o quadro informativo certinho:
+  if (typeof inspecionarCoordenada === 'function' && rotuloMapa?.nome) {
+    inspecionarCoordenada(lng, lat, map.getZoom(), {
+      text_pt: nomeLocal,
+      place_type: ['municipality'],
+      center: [lng, lat]
     });
+    return;
+  }
+
+  // 3) Ou, se preferir chamar direto a pesquisa no en.wikipedia.org:
+  if (typeof carregarEnciclopedia === 'function' && rotuloMapa?.nome) {
+    await carregarEnciclopedia(nomeLocal, '', false, false, '');
   }
 });
     
