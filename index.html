@@ -3998,6 +3998,51 @@ for (const termo of tentativas) {
     }
 } // <--- fecha o "for (const termo of tentativas)"
 
+// Fallback 1 (zero risco): só executa se o loop principal não retornou nada
+for (const termo of tentativas) {
+  const urlSemFiltro = `https://nominatim.openstreetmap.org/search?` +
+    `q=${encodeURIComponent(termo)}` +
+    `&format=geojson&polygon_geojson=1` +
+    `&addressdetails=1&limit=40` +
+    `&viewbox=${viewbox}&bounded=0`;
+
+  try {
+    const resp = await fetch(urlSemFiltro, {
+      headers: { 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8' }
+    });
+    if (!resp.ok) continue;
+
+    const data = await resp.json();
+    const features = data?.features || [];
+    const candidatas = features.filter(f => {
+      const p = f.properties || {};
+      const tipoGeom = f.geometry?.type;
+      const ehPoligonoAdmin =
+        (tipoGeom === 'Polygon' || tipoGeom === 'MultiPolygon') &&
+        p.category === 'boundary' &&
+        p.type === 'administrative';
+      return ehPoligonoAdmin && contemPonto(f, lng, lat) && p.addresstype !== 'country';
+    });
+
+    if (candidatas.length > 0) {
+      candidatas.sort((a, b) => Number(a.properties?.place_rank || 99) - Number(b.properties?.place_rank || 99));
+      const resultado = candidatas[0];
+      cacheFronteiras.set(chaveCache, resultado);
+      window.regiaoAtiva = {
+        nome: nomeRegiao,
+        nomeExibicao: resultado.properties?.name || nomeRegiao,
+        categoria: categoria,
+        feature: resultado,
+        lat: lat,
+        lng: lng
+      };
+      return resultado;
+    }
+  } catch (err) {
+    console.warn('Falha no fallback sem featureType:', err);
+  }
+}
+  
 // Fallback por coordenada: descobre o nome oficial no OSM (ex.: Balasore -> Baleshwar)
   try {
     const zoomBusca = categoria === 'nivel0' ? 3 : categoria === 'nivel1' ? 5 : categoria === 'nivel2' ? 10 : 12;
