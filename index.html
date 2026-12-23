@@ -3830,6 +3830,7 @@ const delta = 5;
 const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
 
 for (const termo of tentativas) {
+  console.log('TESTANDO TERMO:', termo, '| nomeOriginal:', nomeOriginal);
   const url = `https://nominatim.openstreetmap.org/search?` +
     `q=${encodeURIComponent(termo)}` +
     `&format=geojson&polygon_geojson=1` +
