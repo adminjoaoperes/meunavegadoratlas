@@ -2271,20 +2271,19 @@ async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, igno
           }
         } catch (_) {}
         let tituloArtigo = null;
-        const candidatos = [
+          const candidatos = [
           prefixoBusca ? `${prefixoBusca} ${nomeBuscaEn}` : null,
-          nomeBuscaEn,
+          contextoExtra ? `${nomeBuscaEn} (${contextoExtra})` : null,
+          contextoExtra ? `${nomeBuscaEn}, ${contextoExtra}` : null,
+          `${nomeBuscaEn} (comarca)`,
           `${nomeBuscaEn} (district)`,
           `${nomeBuscaEn} (county)`,
           `${nomeBuscaEn} (province)`,
           `${nomeBuscaEn} (state)`,
           `${nomeBuscaEn} (region)`,
           `${nomeBuscaEn} (department)`,
-          `${nomeBuscaEn} (local government district)`,
-          `${nomeBuscaEn} District`,
-          `${nomeBuscaEn} County`,
-          contextoExtra ? `${nomeBuscaEn}, ${contextoExtra}` : null,
-          contextoExtra ? `${nomeBuscaEn} (${contextoExtra})` : null
+          `${nomeBuscaEn} (municipality)`,
+          nomeBuscaEn
         ].filter(Boolean);
 
         for (const cand of candidatos) {
@@ -3911,18 +3910,24 @@ for (const termo of tentativas) {
       });
     }
     // Evita escolher cidade/comuna quando o clique for em nível 2 (província/condado/distrito)
-    if (categoria === 'nivel2') {
-      const semCidades = validas.filter(f => {
-        const p = f.properties || {};
-        const at = p.addresstype || '';
-        const pr = Number(p.place_rank || 99);
-        return (at === 'district' || at === 'county' || at === 'province' || at === 'state_district') ||
-          (!['city', 'town', 'village', 'municipality'].includes(at) && pr < 16);
-      });
-      if (semCidades.length > 0) {
-        validas = semCidades;
-      }
-    }
+if (categoria === 'nivel2') {
+  // Clicou em província/condado/distrito -> prioriza subdivisão administrativa, descarta cidade
+  const soNivel2 = validas.filter(f => {
+    const p = f.properties || {};
+    const at = p.addresstype || '';
+    const pr = Number(p.place_rank || 99);
+    return ['province', 'county', 'district', 'state_district', 'region'].includes(at) ||
+           (!['city', 'town', 'village', 'municipality'].includes(at) && pr < 16);
+  });
+  if (soNivel2.length > 0) validas = soNivel2;
+} else if (categoria === 'municipio') {
+  // Clicou em capital/cidade -> prioriza cidade/município, descarta província inteira
+  const soCidade = validas.filter(f => {
+    const at = f.properties?.addresstype || '';
+    return ['city', 'town', 'village', 'municipality'].includes(at);
+  });
+  if (soCidade.length > 0) validas = soCidade;
+}
     
           validas.sort((a, b) => {
       // 1º: O polígono contém o ponto clicado (elimina homônimos em outros países)
