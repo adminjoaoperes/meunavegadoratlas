@@ -2270,42 +2270,21 @@ async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, igno
           }
         } catch (_) {}
         let tituloArtigo = null;
-        const candidatos = [
-          prefixoBusca ? `${prefixoBusca} ${nomeBuscaEn}` : null,
-          nomeBuscaEn,
-          `${nomeBuscaEn} (district)`,
-          `${nomeBuscaEn} (county)`,
-          `${nomeBuscaEn} (province)`,
-          `${nomeBuscaEn} (state)`,
-          `${nomeBuscaEn} (region)`,
-          `${nomeBuscaEn} (department)`,
-          `${nomeBuscaEn} (local government district)`,
-          `${nomeBuscaEn} District`,
-          `${nomeBuscaEn} County`,
-          contextoExtra ? `${nomeBuscaEn}, ${contextoExtra}` : null,
-          contextoExtra ? `${nomeBuscaEn} (${contextoExtra})` : null
-        ].filter(Boolean);
 
-        for (const cand of candidatos) {
-          const testResp = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cand)}`);
-          if (testResp.ok) {
-            const testJson = await testResp.json();
-            const desc = (testJson.description || '').toLowerCase();
-            const ext = (testJson.extract || '').toLowerCase();
-            const ehPessoa =
-              ext.includes('born ') ||
-              desc.includes('politician') ||
-              desc.includes('footballer') ||
-              desc.includes('soccer player') ||
-              desc.includes('saint') ||
-              desc.includes('friar') ||
-              desc.includes('actor') ||
-              desc.includes('singer');
-            if (testJson.type !== 'disambiguation' && !ehPessoa) {
-              tituloArtigo = testJson.title;
-              break;
-            }
-          }
+        // Busca única e limpa (zero erros 404 no console!)
+        const qBusca = [prefixoBusca, nomeBuscaEn, contextoExtra].filter(Boolean).join(' ');
+        const sResp = await fetch(
+          `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(qBusca)}&srlimit=5&utf8=&format=json&origin=*`
+        );
+        if (sResp.ok) {
+          const sData = await sResp.json();
+          const resultados = sData?.query?.search || [];
+          const ehPessoaSnip = (snippet) => {
+            const s = (snippet || '').toLowerCase();
+            return s.includes('born ') || s.includes('politician') || s.includes('footballer') || s.includes('actor') || s.includes('singer');
+          };
+          const melhor = resultados.find(r => !ehPessoaSnip(r.snippet)) || resultados[0];
+          if (melhor?.title) tituloArtigo = melhor.title;
         }
 
         if (!tituloArtigo && usarGeoSearch) {
