@@ -3551,7 +3551,7 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria, lngLatFallback, nom
 
   // Só aceita se o NOME da própria região bater (sem olhar o display_name)
   if (esperado && retornado && (retornado === esperado || retornado.includes(esperado))) {
-    console.log('CHECK REVERSE:', { esperado, retornado, aceito: retornado.includes(esperado) });
+    //console.log('CHECK REVERSE:', { esperado, retornado, aceito: retornado.includes(esperado) });
     return f;
   }
 
@@ -3606,7 +3606,7 @@ async function destacarRegiaoNoClique(nomeRegiao, categoria, lngLatFallback, nom
 function escolherMelhorPoligono(poligonos) {
   if (!Array.isArray(poligonos) || poligonos.length === 0) return null;
 
-  console.log('OPCOES ETAPA 1:', poligonos.map(f => ({ name: f.properties?.name, lvl: f.properties?.admin_level })));
+  //console.log('OPCOES ETAPA 1:', poligonos.map(f => ({ name: f.properties?.name, lvl: f.properties?.admin_level })));
 
   // <-- COLA AQUI (entre a linha 3476 e a 3478)
   const apenasAdmin = poligonos.filter((f) => {
@@ -3734,9 +3734,10 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao, nomeOrig
       `Provincia de ${nomeRegiao}`
     );
   }
-  const chaveCache = `${nomeRegiao.toLowerCase().trim()}_${Number(lat).toFixed(2)}_${Number(lng).toFixed(2)}`;
+    const nomeChave = (nomeOriginal || nomeRegiao || '').toLowerCase().trim();
+    const chaveCache = `${categoria}_${nomeChave}`;
   if (cacheFronteiras.has(chaveCache)) {
-    console.log('CACHE HIT:', nomeRegiao);
+    //console.log('CACHE HIT:', nomeRegiao);
     const cached = cacheFronteiras.get(chaveCache);
     window.regiaoAtiva = {
       nome: nomeRegiao,
@@ -3830,11 +3831,11 @@ const delta = 5;
 const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
 
 for (const termo of tentativas) {
-  console.log('TESTANDO TERMO:', termo, '| nomeOriginal:', nomeOriginal);
+  //console.log('TESTANDO TERMO:', termo, '| nomeOriginal:', nomeOriginal);
   const url = `https://nominatim.openstreetmap.org/search?` +
     `q=${encodeURIComponent(termo)}` +
     `&format=geojson&polygon_geojson=1` +
-    `&addressdetails=1&limit=40` +
+    `&addressdetails=1&limit=10` +
     `&featureType=administrative` +
     `&viewbox=${viewbox}&bounded=0`;
 
@@ -3847,7 +3848,7 @@ for (const termo of tentativas) {
       const data = await resp.json();
       const features = data?.features || [];
 
-      console.log('BRUTOS NOMINATIM:', nomeRegiao, features.map(f => ({
+     // console.log('BRUTOS NOMINATIM:', nomeRegiao, features.map(f => ({
         name: f.properties?.name,
         osm_id: f.properties?.osm_id,
         rank: f.properties?.place_rank,
@@ -3969,14 +3970,18 @@ for (const termo of tentativas) {
 
       return (Number(b.properties?.importance || 0) - Number(a.properties?.importance || 0));
     });
-        console.log('FRONTEIRA ADMIN OK:', validas[0].properties?.name, validas[0].properties);
-        console.log('TODOS OS VÁLIDOS:', validas.map(v => ({
+      //console.log('FRONTEIRA ADMIN OK:', validas[0].properties?.name, validas[0].properties);
+        //console.log('TODOS OS VÁLIDOS:', validas.map(v => ({
           name: v.properties?.name,
           osm_id: v.properties?.osm_id,
           importance: v.properties?.importance,
           addresstype: v.properties?.addresstype
         })));
           const resultado = validas[0];
+          if (cacheFronteiras.size >= 150) {
+          const primeiraChave = cacheFronteiras.keys().next().value;
+          cacheFronteiras.delete(primeiraChave);
+          }
           cacheFronteiras.set(chaveCache, resultado);
           window.regiaoAtiva = {
           nome: nomeRegiao,
@@ -4063,7 +4068,7 @@ for (const termo of tentativas) {
   if (lngLatFallback && typeof lngLatFallback.lng === 'number' && typeof lngLatFallback.lat === 'number') {
   featValida = await buscarFronteiraOverpass(lngLatFallback.lng, lngLatFallback.lat, categoria, nomeLimpo, nomeOriginal);
     if (featValida && featValida.geometry) {
-    console.log('FRONTEIRA OK:', featValida.properties?.display_name, featValida.properties);
+    //console.log('FRONTEIRA OK:', featValida.properties?.display_name, featValida.properties);
     const fcNovo = {
       type: 'FeatureCollection',
       features: [featValida]
@@ -4072,7 +4077,7 @@ for (const termo of tentativas) {
       garantirFonteDestaque();
     }
     const sourceDestaque = map.getSource('regiao-destaque');
-    console.log('SOURCE ENCONTRADA?', !!sourceDestaque, 'BBOX:', featValida.bbox);
+    //console.log('SOURCE ENCONTRADA?', !!sourceDestaque, 'BBOX:', featValida.bbox);
     if (sourceDestaque) {
       sourceDestaque.setData(fcNovo);
     }
@@ -4826,8 +4831,8 @@ map.on('click', (e) => {
     candidatos.find(c => c.isManual) ||
     [...candidatos].sort((a, b) => (ordemPrioridade[a.categoria] ?? 9) - (ordemPrioridade[b.categoria] ?? 9))[0];
 
-console.log('MANUAL CLIQUE:', escolhido);
-console.log('ENVIANDO NOME ORIGINAL:', escolhido.f?.properties?.name);
+//console.log('MANUAL CLIQUE:', escolhido);
+//console.log('ENVIANDO NOME ORIGINAL:', escolhido.f?.properties?.name);
 destacarRegiaoNoClique(escolhido.nome, escolhido.categoria, e.lngLat, escolhido.f?.properties?.name || '');
 });
     
