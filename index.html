@@ -3728,12 +3728,6 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao, nomeOrig
     nomeRegiao,
     `${nomeRegiao} District`
   ];
-  if (/armagh.*banbridge.*craigavon/i.test(nomeRegiao + ' ' + nomeOriginal)) {
-  tentativas.unshift(
-    'Armagh City, Banbridge and Craigavon, Northern Ireland',
-    'Armagh City, Banbridge and Craigavon Borough'
-  );
-}
   if (categoria === 'nivel2') {
     tentativas.unshift(
       `${nomeRegiao} Province`,
@@ -3742,27 +3736,6 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao, nomeOrig
   }
     const nomeChave = (nomeOriginal || nomeRegiao || '').toLowerCase().trim();
     const chaveCache = `${categoria}_${nomeChave}`;
-  if (/armagh.*banbridge.*craigavon|prades/i.test(nomeRegiao + ' ' + nomeOriginal)) {
-  const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&zoom=10&format=geojson&polygon_geojson=1&addressdetails=1`);
-  const d = await r.json();
-  if (d?.features?.[0]) {
-    const feat = d.features[0];
-    cacheFronteiras.set(chaveCache, feat);
-    window.regiaoAtiva = {
-      nome: nomeRegiao,
-      nomeExibicao: feat.properties?.name || nomeRegiao,
-      categoria: categoria,
-      feature: feat,
-      lat: lat,
-      lng: lng
-    };
-    return feat;
-  }
-}
-      if (/^distrito de /i.test(nomeRegiao)) {
-      const baseArr = nomeRegiao.replace(/^distrito de /i, '').trim();
-      tentativas.unshift(`Arrondissement de ${baseArr}`, `Arrondissement d'${baseArr}`);
-      }
   if (cacheFronteiras.has(chaveCache)) {
     //console.log('CACHE HIT:', nomeRegiao);
     const cached = cacheFronteiras.get(chaveCache);
@@ -3862,7 +3835,7 @@ for (const termo of tentativas) {
   const url = `https://nominatim.openstreetmap.org/search?` +
     `q=${encodeURIComponent(termo)}` +
     `&format=geojson&polygon_geojson=1` +
-    `&addressdetails=1&limit=10` +
+    `&addressdetails=1&limit=40` +
     `&featureType=administrative` +
     `&viewbox=${viewbox}&bounded=0`;
 
@@ -3875,14 +3848,13 @@ for (const termo of tentativas) {
       const data = await resp.json();
       const features = data?.features || [];
 
-      if (/armagh|pirineus|pireneus|perpignan|céret|prades/i.test(nomeRegiao + ' ' + nomeOriginal)) {
-       console.log('DEBUG ESPECÍFICO:', termo, features.map(f => ({
-          name: f.properties?.name,
-          osm_id: f.properties?.osm_id,
-          rank: f.properties?.place_rank,
-          type: f.properties?.addresstype || f.properties?.type
-      })));
-}
+     /*console.log('BRUTOS NOMINATIM:', nomeRegiao, features.map(f => ({
+        name: f.properties?.name,
+        osm_id: f.properties?.osm_id,
+        rank: f.properties?.place_rank,
+        cat: f.properties?.category,
+        type: f.properties?.type
+      })));*/
       
       let validas = features.filter(f => {
         const p = f.properties || {};
