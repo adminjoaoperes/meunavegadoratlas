@@ -3742,10 +3742,18 @@ async function buscarFronteiraOverpass(lng, lat, categoria, nomeRegiao, nomeOrig
   }
     const nomeChave = (nomeOriginal || nomeRegiao || '').toLowerCase().trim();
     const chaveCache = `${categoria}_${nomeChave}`;
-  if (/^distrito de /i.test(nomeRegiao)) {
-  const baseArr = nomeRegiao.replace(/^distrito de /i, '').trim();
-  tentativas.unshift(`Arrondissement de ${baseArr}`, `Arrondissement d'${baseArr}`);
+      if (/armagh.*banbridge.*craigavon|prades/i.test(nomeRegiao + ' ' + nomeOriginal)) {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&zoom=10&format=geojson&polygon_geojson=1&addressdetails=1`);
+      const d = await r.json();
+      if (d?.features?.[0]) {
+      cacheFronteiras.set(chaveCache, d.features[0]);
+      return d.features[0];
   }
+}
+      if (/^distrito de /i.test(nomeRegiao)) {
+      const baseArr = nomeRegiao.replace(/^distrito de /i, '').trim();
+      tentativas.unshift(`Arrondissement de ${baseArr}`, `Arrondissement d'${baseArr}`);
+      }
   if (cacheFronteiras.has(chaveCache)) {
     //console.log('CACHE HIT:', nomeRegiao);
     const cached = cacheFronteiras.get(chaveCache);
