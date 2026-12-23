@@ -3848,13 +3848,13 @@ for (const termo of tentativas) {
       const data = await resp.json();
       const features = data?.features || [];
 
-     // console.log('BRUTOS NOMINATIM:', nomeRegiao, features.map(f => ({
+     /*console.log('BRUTOS NOMINATIM:', nomeRegiao, features.map(f => ({
         name: f.properties?.name,
         osm_id: f.properties?.osm_id,
         rank: f.properties?.place_rank,
         cat: f.properties?.category,
         type: f.properties?.type
-      })));
+      })));*/
       
       let validas = features.filter(f => {
         const p = f.properties || {};
@@ -3970,13 +3970,13 @@ for (const termo of tentativas) {
 
       return (Number(b.properties?.importance || 0) - Number(a.properties?.importance || 0));
     });
-      //console.log('FRONTEIRA ADMIN OK:', validas[0].properties?.name, validas[0].properties);
-        //console.log('TODOS OS VÁLIDOS:', validas.map(v => ({
+      /*console.log('FRONTEIRA ADMIN OK:', validas[0].properties?.name, validas[0].properties);
+        console.log('TODOS OS VÁLIDOS:', validas.map(v => ({
           name: v.properties?.name,
           osm_id: v.properties?.osm_id,
           importance: v.properties?.importance,
           addresstype: v.properties?.addresstype
-        })));
+        }))); */
           const resultado = validas[0];
           if (cacheFronteiras.size >= 150) {
           const primeiraChave = cacheFronteiras.keys().next().value;
