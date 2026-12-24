@@ -4049,31 +4049,24 @@ function obterRotuloDoMapa(ponto) {
   };
 }
     
-map.on('click', async (e) => {
-  // Se a régua estiver ligada, não abre o quadro informativo
+map.on('click', (e) => {
   if (typeof modoReguaAtivo !== 'undefined' && modoReguaAtivo) return;
 
   const { lng, lat } = e.lngLat;
-
-  // 1) Lê o rótulo escrito no mapa onde você clicou
   const rotuloMapa = obterRotuloDoMapa(e.point);
-  const nomeLocal = rotuloMapa?.nome || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
 
-  // 2) Se você já tem a função inspecionarCoordenada (igual no clique de capitais!),
-  // pode passar o rótulo direto para ela abrir o quadro informativo certinho:
-  if (typeof inspecionarCoordenada === 'function' && rotuloMapa?.nome) {
-    inspecionarCoordenada(lng, lat, map.getZoom(), {
-      text_pt: nomeLocal,
-      place_type: ['municipality'],
-      center: [lng, lat]
-    });
-    return;
+  if (rotuloMapa?.nome) {
+    // Avisa a inspecionarCoordenada qual rótulo foi clicado
+    window.regiaoAtiva = {
+      nome: rotuloMapa.nome,
+      categoria: rotuloMapa.classe || ''
+    };
+  } else {
+    window.regiaoAtiva = null;
   }
 
-  // 3) Ou, se preferir chamar direto a pesquisa no en.wikipedia.org:
-  if (typeof carregarEnciclopedia === 'function' && rotuloMapa?.nome) {
-    await carregarEnciclopedia(nomeLocal, '', false, false, '');
-  }
+  // Passa null no 4º parâmetro para entrar no if (window.regiaoAtiva && !featBusca)
+  inspecionarCoordenada(lng, lat, map.getZoom(), null);
 });
     
 // Salva automaticamente o HTML inicial da legenda política que você já montou no HTML
@@ -4705,7 +4698,7 @@ if (tipoFicha === 'populacao') {
         .setLngLat([lng, lat])
         .addTo(map);
 
-      //painel.classList.add('aberto');
+      painel.classList.add('aberto');
       document.getElementById('titulo-regiao').textContent = 'Identificando local...';
       document.getElementById('subtitulo-pais').textContent = '';
       document.getElementById('info-coords').textContent = `${lat.toFixed(3)}°, ${lng.toFixed(3)}°`;
