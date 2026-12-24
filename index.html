@@ -6600,6 +6600,96 @@ if (typeof map !== 'undefined' && map && !window._rotulosManuaisIniciados) {
     }
   });
 }
+
+window.historicoWiki = [];
+
+async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
+  const nav = document.getElementById('wiki-navegador');
+  const indiceEl = document.getElementById('wiki-indice');
+  const conteudoEl = document.getElementById('wiki-conteudo-html');
+  const tituloEl = document.getElementById('wiki-titulo-atual');
+  const btnVoltar = document.getElementById('wiki-btn-voltar');
+
+  if (!nav || !tituloArtigo) return;
+
+  if (registrarHistorico && window.tituloWikiAtual && window.tituloWikiAtual !== tituloArtigo) {
+    window.historicoWiki.push(window.tituloWikiAtual);
+  }
+  window.tituloWikiAtual = tituloArtigo;
+
+  nav.style.display = 'block';
+  tituloEl.textContent = tituloArtigo;
+  btnVoltar.style.display = window.historicoWiki.length > 0 ? 'inline-block' : 'none';
+  indiceEl.innerHTML = '';
+  conteudoEl.innerHTML = 'Carregando índice e tópicos...';
+
+  const respSec = await fetch(
+    `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(tituloArtigo)}&prop=sections&format=json&origin=*`
+  );
+  if (!respSec.ok) {
+    conteudoEl.innerHTML = 'Não foi possível carregar o índice deste artigo.';
+    return;
+  }
+
+  const dadosSec = await respSec.json();
+  const secoes = (dadosSec?.parse?.sections || []).filter(s => s.toclevel <= 2);
+
+  const btnIntro = document.createElement('button');
+  btnIntro.textContent = 'Resumo';
+  btnIntro.style.cssText = 'padding:3px 8px; font-size:11px; border:1px solid #93c5fd; background:#eff6ff; color:#1e3a8a; border-radius:999px; cursor:pointer;';
+  btnIntro.onclick = () => carregarSecaoWiki(tituloArtigo, 0);
+  indiceEl.appendChild(btnIntro);
+
+  secoes.forEach(sec => {
+    const btn = document.createElement('button');
+    btn.textContent = sec.line.replace(/<[^>]+>/g, '');
+    btn.style.cssText = 'padding:3px 8px; font-size:11px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; border-radius:999px; cursor:pointer;';
+    btn.onclick = () => carregarSecaoWiki(tituloArtigo, sec.index);
+    indiceEl.appendChild(btn);
+  });
+
+  carregarSecaoWiki(tituloArtigo, 0);
+}
+
+async function carregarSecaoWiki(tituloArtigo, sectionIndex) {
+  const conteudoEl = document.getElementById('wiki-conteudo-html');
+  conteudoEl.innerHTML = 'Carregando seção...';
+
+  const resp = await fetch(
+    `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(tituloArtigo)}&prop=text§ion=${sectionIndex}&format=json&origin=*`
+  );
+  if (!resp.ok) {
+    conteudoEl.innerHTML = 'Erro ao carregar seção.';
+    return;
+  }
+
+  const dados = await resp.json();
+  const html = dados?.parse?.text?.['*'] || 'Sem conteúdo nesta seção.';
+
+  conteudoEl.innerHTML = html;
+  conteudoEl.querySelectorAll('.mw-editsection, .reference, .reflist, .navbox, .infobox, .thumb, style').forEach(el => el.remove());
+
+  conteudoEl.querySelectorAll('a').forEach(a => {
+    const href = a.getAttribute('href') || '';
+    if (href.startsWith('/wiki/') && !href.includes(':')) {
+      const novoTitulo = decodeURIComponent(href.replace('/wiki/', '').split('#')[0]).replace(/_/g, ' ');
+      a.href = '#';
+      a.style.color = '#1d4ed8';
+      a.onclick = (ev) => {
+        ev.preventDefault();
+        carregarNavegadorWiki(novoTitulo, true);
+      };
+    } else {
+      a.removeAttribute('href');
+    }
+  });
+}
+
+document.getElementById('wiki-btn-voltar')?.addEventListener('click', () => {
+  const anterior = window.historicoWiki.pop();
+  if (anterior) carregarNavegadorWiki(anterior, false);
+});
+    
 </script>
     <button id="btn-mostrar-info-regiao" type="button" style="
   display: none;
