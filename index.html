@@ -1164,6 +1164,7 @@
         </div>
 
         <div class="acoes-grid" style="margin-top: 8px;">
+          <a id="link-wiki" href="#" style="display: none;"></a>
           <a id="link-google" class="btn-link btn-google" href="#" target="_blank" rel="noopener noreferrer" style="grid-column: 1 / -1;">
             Pesquisar Google
           </a>
@@ -2259,7 +2260,6 @@ async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, igno
 
       const termoBusca = [prefixoBusca, nomeAlvo, contextoExtra].filter(Boolean).join(' ');
       linkGoogle.href = `https://www.google.com/search?q=${encodeURIComponent(termoBusca)}`;
-      linkWiki.href = `https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(termoBusca)}`;
 
       wikiTexto.textContent = 'Consultando enciclopédia geográfica...';
       if (!ignorarWikidata) {
