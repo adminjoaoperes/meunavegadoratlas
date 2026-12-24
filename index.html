@@ -6668,9 +6668,14 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
   window.tituloWikiAtual = tituloReal;
   tituloEl.textContent = await traduzirEnPt(tituloReal);
 
-  // 2) Insere o HTML completo e limpa elementos desnecessários
+  // 2) Insere o HTML completo e remove índice duplicado, caixas e elementos redundantes
   conteudoEl.innerHTML = parse.text['*'];
-  conteudoEl.querySelectorAll('.mw-editsection, .reference, .reflist, .navbox, .metadata, .sistersitebox, style, script').forEach(el => el.remove());
+  conteudoEl.querySelectorAll(
+    '.toc, #toc, .mw-editsection, .reference, .reflist, .navbox, .metadata, .sistersitebox, .hatnote, .shortdescription, .ambox, .mbox-small, style, script'
+  ).forEach(el => el.remove());
+
+  // Opcional: remove a infobox grande se ela já estiver resumida no seu Quadro Político
+  conteudoEl.querySelectorAll('.infobox').forEach(el => el.remove());
 
   // 3) Intercepta TODOS os links /wiki/... para navegar DENTRO do quadro
   conteudoEl.querySelectorAll('a').forEach(a => {
@@ -6734,12 +6739,17 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
     });
   }
 
-  // Traduz os cabeçalhos e parágrafos do artigo em blocos
-  const blocos = Array.from(conteudoEl.querySelectorAll('h2, h3, h4, p')).slice(0, 60);
+  // Traduz cabeçalhos, parágrafos, legendas de imagens e itens de lista
+  const blocos = Array.from(
+    conteudoEl.querySelectorAll('h2, h3, h4, p, figcaption, .thumbcaption, .infobox-caption, li')
+  ).slice(0, 120);
+
   for (const el of blocos) {
     if (window.tituloWikiAtual !== tituloReal) break; // se o usuário clicou em outro link, para
-    if (el.innerText && el.innerText.trim().length > 2) {
-      el.textContent = await traduzirEnPt(el.innerText);
+    if (el.closest('#wiki-indice')) continue; // não retraduz o índice já traduzido
+    const texto = (el.innerText || '').trim();
+    if (texto.length > 2 && texto.length < 1500) {
+      el.textContent = await traduzirEnPt(texto);
     }
   }
   statusEl.textContent = 'PT';
