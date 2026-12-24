@@ -1139,22 +1139,34 @@
           </div>
         </div>
       
-      <!-- RESUMO ENCICLOPÉDICO -->
-      <div class="wiki-box">
-        <span class="wiki-tag">Síntese Enciclopédica</span>
-        <p id="wiki-texto">Buscando informações...</p>
-      </div>
+<!-- RESUMO ENCICLOPÉDICO -->
+        <div class="wiki-box">
+          <span class="wiki-tag">Síntese Enciclopédica</span>
+          <p id="wiki-texto">Buscando informações...</p>
 
-      <div class="acoes-grid">
-        <a id="link-wiki" class="btn-link btn-wiki" href="#" target="_blank" rel="noopener noreferrer">
-          Artigo Wikipédia
-        </a>
-        <a id="link-google" class="btn-link btn-google" href="#" target="_blank" rel="noopener noreferrer">
-          Pesquisar Google
-        </a>
+          <!-- NAVEGADOR INTERNO DA WIKIPÉDIA -->
+          <div id="wiki-navegador" style="margin-top: 12px; display: none;">
+            <div id="wiki-barra-topo" style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
+              <button id="wiki-btn-voltar" style="display:none; padding:4px 8px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; cursor:pointer; font-size:12px;">
+                ← Voltar
+              </button>
+              <span id="wiki-titulo-atual" style="font-size:12px; font-weight:700; color:#1e3a8a;"></span>
+            </div>
+            <div id="wiki-indice" style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;"></div>
+            <div id="wiki-conteudo-html" style="font-size:13px; line-height:1.5; color:#1e293b; max-height:260px; overflow-y:auto; padding:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;"></div>
+          </div>
+        </div>
+
+        <div class="acoes-grid">
+          <a id="link-wiki" class="btn-link btn-wiki" href="#" target="_blank" rel="noopener noreferrer">
+            Artigo Wikipédia
+          </a>
+          <a id="link-google" class="btn-link btn-google" href="#" target="_blank" rel="noopener noreferrer">
+            Pesquisar Google
+          </a>
+        </div>
       </div>
-    </div>
-  </aside>
+    </aside>
 
   <script>
     const apiKey = 'ioli7P5LedAxlBu2ayny';
@@ -2332,6 +2344,7 @@ async function carregarEnciclopedia(nomeAlvo, contextoExtra, usarGeoSearch, igno
         }
 
         const summary = await finalResp.json();
+        carregarNavegadorWiki(summary.title, false);
         if (summary.content_urls?.desktop?.page) linkWiki.href = summary.content_urls.desktop.page;
         if (summary.thumbnail?.source) {
           wikiImg.src = summary.thumbnail.source;
@@ -4741,7 +4754,7 @@ if (tipoFicha === 'populacao') {
         .setLngLat([lng, lat])
         .addTo(map);
 
-      painel.classList.add('aberto');
+      //painel.classList.add('aberto');
       document.getElementById('titulo-regiao').textContent = 'Identificando local...';
       document.getElementById('subtitulo-pais').textContent = '';
       document.getElementById('info-coords').textContent = `${lat.toFixed(3)}°, ${lng.toFixed(3)}°`;
