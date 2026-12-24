@@ -4013,7 +4013,7 @@ map.getCanvas().addEventListener('mouseleave', () => {
 });
 
 function obterRotuloDoMapa(ponto) {
-  const margem = 6; // tolerância em px (facilita o toque com o dedo no celular)
+  const margem = 6;
   const bbox = [
     [ponto.x - margem, ponto.y - margem],
     [ponto.x + margem, ponto.y + margem]
@@ -4021,7 +4021,6 @@ function obterRotuloDoMapa(ponto) {
 
   const features = map.queryRenderedFeatures(bbox);
 
-  // Filtra apenas feições que tenham algum nome
   const comNome = features.filter(f => {
     const p = f.properties || {};
     return p['name:pt'] || p.name_pt || p.name || p['name:en'];
@@ -4029,23 +4028,67 @@ function obterRotuloDoMapa(ponto) {
 
   if (comNome.length === 0) return null;
 
-  // Prioriza rótulos de texto (symbol) / lugares / limites sobre estradas ou rios
-  const ordemCamada = (f) => {
+  // Listas de termos por nível administrativo (em inglês/português e variações do OSM/MapTiler)
+  const ehLocalidade = (s) => [
+    'city', 'town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'locality',
+    'commune', 'comuna', 'municipality', 'municipio', 'freguesia', 'parish', 'ward'
+  ].some(t => s.includes(t));
+
+  const ehNivel2Ou3 = (s) => [
+    'subregion', 'county', 'condado', 'district', 'distrito',
+    'arrondissement', 'department', 'departament', 'departamento', 'departement',
+    'canton', 'cantao', 'borough', 'shire', 'prefecture', 'prefeitura',
+    'province', 'provincia', 'powiat', 'voivodeship', 'voivodia', 'raion', 'rayon',
+    'comarca', 'microrregiao', 'mesorregiao', 'regiao metropolitana',
+    'local government', 'unitary authority', 'council', 'kreis', 'landkreis',
+    'bezirk', 'govornorate', 'governorate', 'governorado', 'wilaya', 'oblast',
+    'krai', 'okrug', 'nivel2', 'nivel3', 'level2', 'level3'
+  ].some(t => s.includes(t));
+
+  const ehNivel1 = (s) => [
+    'state', 'estado', 'region', 'regiao', 'autonoma', 'autonomous',
+    'territory', 'territorio', 'constituent', 'federation', 'federal',
+    'division', 'divisao', 'nivel1', 'level1'
+  ].some(t => s.includes(t));
+
+  const ehPais = (s) => [
+    'country', 'pais', 'sovereign', 'nation', 'nivel0', 'level0'
+  ].some(t => s.includes(t));
+
+  // Prioriza o rótulo MAIS ESPECÍFICO (localidade > distrito/arrondissement/dept > estado > país)
+  const peso = (f) => {
+    const p = f.properties || {};
     const camada = (f.layer?.id || '').toLowerCase();
     const fonteCamada = (f.sourceLayer || '').toLowerCase();
-    if (f.layer?.type === 'symbol') return 3;
+    const classe = (p.class || p.type || '').toLowerCase();
+    const adminLevel = Number(p.admin_level || 0);
+    const tudo = `${classe} ${camada}`;
+
+    if (f.layer?.type !== 'symbol') return 0; // garante que é rótulo de texto
+
+    // Se a feature já trouxer admin_level do OSM (2=país, 4=estado, 6=condado/dept, 8=cidade/arrondissement)
+    if (adminLevel >= 8) return 6;
+    if (adminLevel >= 6) return 5;
+    if (adminLevel >= 4) return 3;
+    if (adminLevel === 2) return 1;
+
+    // Fallback pelos nomes de classe e ID da camada
+    if (ehLocalidade(tudo)) return 6;
+    if (ehNivel2Ou3(tudo)) return 5;
+    if (ehNivel1(tudo)) return 3;
+    if (ehPais(tudo)) return 1;
     if (fonteCamada.includes('place') || camada.includes('label')) return 2;
-    if (fonteCamada.includes('admin') || fonteCamada.includes('boundary')) return 1;
-    return 0;
+    return 1;
   };
 
-  comNome.sort((a, b) => ordemCamada(b) - ordemCamada(a));
+  comNome.sort((a, b) => peso(b) - peso(a));
 
-  const p = comNome[0].properties || {};
+  const escolhido = comNome[0];
+  const p = escolhido.properties || {};
   return {
     nome: p['name:pt'] || p.name_pt || p.name || p['name:en'],
     classe: p.class || p.type || '',
-    camadaId: comNome[0].layer?.id || ''
+    camadaId: escolhido.layer?.id || ''
   };
 }
     
