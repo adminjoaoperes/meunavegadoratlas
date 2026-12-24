@@ -6755,22 +6755,31 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
     });
   }
 
-  // Traduz TODOS os cabeçalhos, parágrafos, legendas de imagens e itens de lista (sem limite)
+// Traduz TODOS os blocos em lotes de 8 ao mesmo tempo (muito mais rápido)
   const blocos = Array.from(
     conteudoEl.querySelectorAll('h2, h3, h4, p, figcaption, .thumbcaption, .infobox-caption, li')
-  ).filter(el => !el.closest('#wiki-indice'));
+  ).filter(el => {
+    if (el.closest('#wiki-indice')) return false;
+    const t = (el.innerText || '').trim();
+    return t.length > 2 && t.length < 2500;
+  });
 
-  for (let i = 0; i < blocos.length; i++) {
+  const TAMANHO_LOTE = 8;
+  for (let i = 0; i < blocos.length; i += TAMANHO_LOTE) {
     if (window.tituloWikiAtual !== tituloReal) break; // se o usuário clicou em outro link, para
-    const el = blocos[i];
-    const texto = (el.innerText || '').trim();
-    if (texto.length > 2 && texto.length < 2500) {
-      el.textContent = await traduzirEnPt(texto);
-      // Atualiza o status para você acompanhar o progresso
-      if (i % 10 === 0) {
-        statusEl.textContent = `PT ${Math.round(((i + 1) / blocos.length) * 100)}%`;
-      }
-    }
+
+    const lote = blocos.slice(i, i + TAMANHO_LOTE);
+    await Promise.all(
+      lote.map(async (el) => {
+        const texto = (el.innerText || '').trim();
+        if (texto) {
+          el.textContent = await traduzirEnPt(texto);
+        }
+      })
+    );
+
+    const feito = Math.min(i + TAMANHO_LOTE, blocos.length);
+    statusEl.textContent = `PT ${Math.round((feito / blocos.length) * 100)}%`;
   }
   statusEl.textContent = 'PT';
 }
