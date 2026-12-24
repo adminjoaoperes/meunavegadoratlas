@@ -6858,6 +6858,7 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
   if (reqId === window.wikiReqId && statusEl) {
     statusEl.textContent = 'PT';
   }
+}
 
 document.getElementById('wiki-btn-voltar')?.addEventListener('click', () => {
   const anterior = window.historicoWiki.pop();
