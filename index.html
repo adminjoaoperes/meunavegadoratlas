@@ -6755,17 +6755,21 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
     });
   }
 
-  // Traduz cabeçalhos, parágrafos, legendas de imagens e itens de lista
+  // Traduz TODOS os cabeçalhos, parágrafos, legendas de imagens e itens de lista (sem limite)
   const blocos = Array.from(
     conteudoEl.querySelectorAll('h2, h3, h4, p, figcaption, .thumbcaption, .infobox-caption, li')
-  ).slice(0, 120);
+  ).filter(el => !el.closest('#wiki-indice'));
 
-  for (const el of blocos) {
+  for (let i = 0; i < blocos.length; i++) {
     if (window.tituloWikiAtual !== tituloReal) break; // se o usuário clicou em outro link, para
-    if (el.closest('#wiki-indice')) continue; // não retraduz o índice já traduzido
+    const el = blocos[i];
     const texto = (el.innerText || '').trim();
-    if (texto.length > 2 && texto.length < 1500) {
+    if (texto.length > 2 && texto.length < 2500) {
       el.textContent = await traduzirEnPt(texto);
+      // Atualiza o status para você acompanhar o progresso
+      if (i % 10 === 0) {
+        statusEl.textContent = `PT ${Math.round(((i + 1) / blocos.length) * 100)}%`;
+      }
     }
   }
   statusEl.textContent = 'PT';
