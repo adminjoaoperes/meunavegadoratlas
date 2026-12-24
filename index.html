@@ -1164,7 +1164,10 @@
               </button>
               <strong id="wiki-titulo-atual" style="font-size: 13px; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></strong>
             </div>
-            <span id="wiki-status-traducao" style="font-size: 10px; color: #64748b;"></span>
+            <button id="wiki-btn-traduzir" type="button" style="padding: 3px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #ffffff; color: #1e293b; font-size: 11px; font-weight: 600; cursor: pointer; display: none;">
+              Traduzir PT
+            </button>
+          <span id="wiki-status-traducao" style="font-size: 10px; color: #64748b;"></span>
           </div>
 
           <div style="padding: 8px 10px;">
@@ -6652,6 +6655,12 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
   const tituloEl = document.getElementById('wiki-titulo-atual');
   const btnVoltar = document.getElementById('wiki-btn-voltar');
   const statusEl = document.getElementById('wiki-status-traducao');
+  const btnTraduzir = document.getElementById('wiki-btn-traduzir');
+  if (btnTraduzir) {
+  btnTraduzir.style.display = 'none';
+  btnTraduzir.disabled = false;
+  btnTraduzir.textContent = 'Traduzir PT';
+  }
 
   if (!nav) return;
 
@@ -6791,15 +6800,13 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
     }
   }
 
-// 7) Traduz em super-lotes (junta vários blocos em 1 requisição só — muito mais rápido)
-  if (statusEl) statusEl.textContent = 'Traduzindo...';
-  const blocos = Array.from(
-    conteudoEl.querySelectorAll('h2, h3, h4, p, figcaption, .thumbcaption, .infobox-caption, li')
-  ).filter(el => {
-    if (el.closest('#wiki-indice')) return false;
-    const t = (el.innerText || '').trim();
-    return t.length > 2 && t.length < 2500;
-  });
+// 7) Não traduz automaticamente — exibe o artigo em EN na hora e ativa o botão manual
+  if (statusEl) statusEl.textContent = 'EN';
+  if (btnTraduzir) {
+    btnTraduzir.style.display = 'inline-block';
+    btnTraduzir.onclick = () => traduzirArtigoWikiAtual(reqId);
+  }
+}
 
   const SEPARADOR = '\n[[[SEP]]]\n';
   const MAX_CHARS_LOTE = 1800;
@@ -6865,6 +6872,106 @@ document.getElementById('wiki-btn-voltar')?.addEventListener('click', () => {
   if (anterior) carregarNavegadorWiki(anterior, false);
 });
 
+async function traduzirArtigoWikiAtual(reqId) {
+  const conteudoEl = document.getElementById('wiki-conteudo-html');
+  const indiceEl = document.getElementById('wiki-indice');
+  const tituloEl = document.getElementById('wiki-titulo-atual');
+  const statusEl = document.getElementById('wiki-status-traducao');
+  const btnTraduzir = document.getElementById('wiki-btn-traduzir');
+
+  if (!conteudoEl || reqId !== window.wikiReqId) return;
+
+  if (btnTraduzir) {
+    btnTraduzir.disabled = true;
+    btnTraduzir.textContent = 'Traduzindo...';
+  }
+  if (statusEl) statusEl.textContent = '';
+
+  // Traduz título
+  if (tituloEl && tituloEl.textContent) {
+    const tTitulo = await traduzirEnPt(tituloEl.textContent);
+    if (reqId !== window.wikiReqId) return;
+    tituloEl.textContent = tTitulo;
+  }
+
+  // Traduz o índice
+  if (indiceEl) {
+    const itensIndice = Array.from(indiceEl.querySelectorAll('a[data-anchor]'));
+    const titulosJuntos = itensIndice.map(a => a.textContent).join('\n');
+    if (titulosJuntos) {
+      const trad = await traduzirEnPt(titulosJuntos);
+      if (reqId !== window.wikiReqId) return;
+      const linhas = trad.split('\n');
+      itensIndice.forEach((a, i) => {
+        if (linhas[i]) a.textContent = linhas[i].trim();
+      });
+    }
+  }
+
+  // Traduz o corpo em super-lotes
+  const blocos = Array.from(
+    conteudoEl.querySelectorAll('h2, h3, h4, p, figcaption, .thumbcaption, .infobox-caption, li')
+  ).filter(el => {
+    if (el.closest('#wiki-indice')) return false;
+    const t = (el.innerText || '').trim();
+    return t.length > 2 && t.length < 2500;
+  });
+
+  const SEPARADOR = '\n[[[SEP]]]\n';
+  const MAX_CHARS_LOTE = 1800;
+  const lotes = [];
+  let loteAtual = [];
+  let tamanhoAtual = 0;
+
+  for (const el of blocos) {
+    const txt = (el.innerText || '').trim();
+    if (!txt) continue;
+    if (loteAtual.length > 0 && (tamanhoAtual + txt.length + SEPARADOR.length) > MAX_CHARS_LOTE) {
+      lotes.push(loteAtual);
+      loteAtual = [];
+      tamanhoAtual = 0;
+    }
+    loteAtual.push({ el, txt });
+    tamanhoAtual += txt.length + SEPARADOR.length;
+  }
+  if (loteAtual.length > 0) lotes.push(loteAtual);
+
+  for (let i = 0; i < lotes.length; i++) {
+    if (reqId !== window.wikiReqId) return;
+
+    const grupo = lotes[i];
+    const textoUnico = grupo.map(item => item.txt).join(SEPARADOR);
+    const traduzido = await traduzirEnPt(textoUnico);
+    if (reqId !== window.wikiReqId) return;
+
+    if (traduzido) {
+      const partes = traduzido.split(/\s*\[\[\[SEP\]\]\]\s*/);
+      if (partes.length === grupo.length) {
+        grupo.forEach((item, idx) => {
+          if (partes[idx]) item.el.textContent = partes[idx].trim();
+        });
+      } else {
+        await Promise.all(
+          grupo.map(async (item) => {
+            const t = await traduzirEnPt(item.txt);
+            if (reqId === window.wikiReqId && t) item.el.textContent = t;
+          })
+        );
+      }
+    }
+
+    if (btnTraduzir) {
+      btnTraduzir.textContent = `PT ${Math.round(((i + 1) / lotes.length) * 100)}%`;
+    }
+    await new Promise(r => setTimeout(r, 200));
+  }
+
+  if (reqId === window.wikiReqId) {
+    if (btnTraduzir) btnTraduzir.style.display = 'none';
+    if (statusEl) statusEl.textContent = 'PT';
+  }
+}
+    
 function limparNavegadorWiki() {
   window.wikiReqId = (window.wikiReqId || 0) + 1; // cancela qualquer tradução em andamento
   window.historicoWiki = [];
@@ -6877,6 +6984,12 @@ function limparNavegadorWiki() {
   if (conteudoEl) conteudoEl.innerHTML = '';
   if (indiceEl) indiceEl.innerHTML = '';
   if (statusEl) statusEl.textContent = '';
+  const btnTraduzir = document.getElementById('wiki-btn-traduzir');
+  if (btnTraduzir) {
+  btnTraduzir.style.display = 'none';
+  btnTraduzir.disabled = false;
+  btnTraduzir.textContent = 'Traduzir PT';
+}
 }
     
 </script>
