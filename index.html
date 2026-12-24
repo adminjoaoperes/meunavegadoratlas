@@ -6639,6 +6639,9 @@ async function traduzirEnPt(texto) {
   }
 }
 
+window.historicoWiki = window.historicoWiki || [];
+window.wikiReqId = 0;
+
 async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
   const nav = document.getElementById('wiki-navegador');
   const indiceEl = document.getElementById('wiki-indice');
@@ -6647,7 +6650,23 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
   const btnVoltar = document.getElementById('wiki-btn-voltar');
   const statusEl = document.getElementById('wiki-status-traducao');
 
-  if (!nav || !tituloArtigo) return;
+  if (!nav) return;
+
+  // 1) Só exibe o artigo completo no modo Político
+  if (typeof modoAtivo !== 'undefined' && modoAtivo !== 'politico') {
+    nav.style.display = 'none';
+    if (conteudoEl) conteudoEl.innerHTML = '';
+    if (indiceEl) indiceEl.innerHTML = '';
+    return;
+  }
+
+  if (!tituloArtigo) {
+    nav.style.display = 'none';
+    return;
+  }
+
+  // 2) Cancela qualquer carregamento/tradução anterior e LIMPA o quadro
+  const reqId = ++window.wikiReqId;
 
   if (registrarHistorico && window.tituloWikiAtual && window.tituloWikiAtual !== tituloArtigo) {
     window.historicoWiki.push(window.tituloWikiAtual);
@@ -6655,45 +6674,57 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
   window.tituloWikiAtual = tituloArtigo;
 
   nav.style.display = 'block';
-  btnVoltar.style.display = window.historicoWiki.length > 0 ? 'inline-block' : 'none';
-  tituloEl.textContent = tituloArtigo;
-  statusEl.textContent = 'Carregando...';
-  indiceEl.innerHTML = '';
-  conteudoEl.innerHTML = '<p style="color:#64748b;">Carregando artigo completo...</p>';
+  if (btnVoltar) btnVoltar.style.display = window.historicoWiki.length > 0 ? 'inline-block' : 'none';
+  if (tituloEl) tituloEl.textContent = tituloArtigo;
+  if (statusEl) statusEl.textContent = 'Carregando...';
+  if (indiceEl) indiceEl.innerHTML = '';
+  if (conteudoEl) {
+    conteudoEl.innerHTML = '<p style="color:#64748b;">Carregando artigo completo...</p>';
+    conteudoEl.scrollTop = 0;
+  }
 
-  // 1) Busca o artigo completo (HTML + seções) de uma só vez no en.wikipedia.org
-  const resp = await fetch(
-    `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(tituloArtigo)}&prop=text|sections&redirects=1&format=json&origin=*`
-  );
+  // 3) Busca o artigo completo no en.wikipedia.org (aceita países, cidades, oceanos, mares, lagos e rios)
+  let resp;
+  try {
+    resp = await fetch(
+      `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(tituloArtigo)}&prop=text|sections&redirects=1&format=json&origin=*`
+    );
+  } catch (e) {
+    if (reqId !== window.wikiReqId) return;
+    if (conteudoEl) conteudoEl.innerHTML = '<p>Erro ao conectar com a Wikipédia.</p>';
+    if (statusEl) statusEl.textContent = '';
+    return;
+  }
+
+  if (reqId !== window.wikiReqId) return;
+
   if (!resp.ok) {
-    conteudoEl.innerHTML = '<p>Erro ao carregar o artigo.</p>';
-    statusEl.textContent = '';
+    if (conteudoEl) conteudoEl.innerHTML = '<p>Erro ao carregar o artigo.</p>';
+    if (statusEl) statusEl.textContent = '';
     return;
   }
 
   const dados = await resp.json();
   const parse = dados?.parse;
   if (!parse || !parse.text?.['*']) {
-    conteudoEl.innerHTML = '<p>Artigo não encontrado na Wikipédia em inglês.</p>';
-    statusEl.textContent = '';
+    if (conteudoEl) conteudoEl.innerHTML = '<p>Artigo não encontrado na Wikipédia em inglês.</p>';
+    if (statusEl) statusEl.textContent = '';
     return;
   }
 
-  // Atualiza título traduzido
+  if (reqId !== window.wikiReqId) return;
+
   const tituloReal = parse.title || tituloArtigo;
   window.tituloWikiAtual = tituloReal;
-  tituloEl.textContent = await traduzirEnPt(tituloReal);
+  if (tituloEl) tituloEl.textContent = await traduzirEnPt(tituloReal);
 
-  // 2) Insere o HTML completo e remove índice duplicado, caixas e elementos redundantes
+  // 4) Insere o HTML e remove índice duplicado e caixas redundantes
   conteudoEl.innerHTML = parse.text['*'];
   conteudoEl.querySelectorAll(
     '.toc, #toc, .mw-editsection, .reference, .reflist, .navbox, .metadata, .sistersitebox, .hatnote, .shortdescription, .ambox, .mbox-small, style, script'
   ).forEach(el => el.remove());
 
-  // Opcional: remove a infobox grande se ela já estiver resumida no seu Quadro Político
-  conteudoEl.querySelectorAll('.infobox').forEach(el => el.remove());
-
-  // 3) Intercepta TODOS os links /wiki/... para navegar DENTRO do quadro
+  // 5) Intercepta links internos para navegar dentro do quadro
   conteudoEl.querySelectorAll('a').forEach(a => {
     const href = a.getAttribute('href') || '';
     if (href.startsWith('/wiki/') && !href.includes(':')) {
@@ -6716,46 +6747,49 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
     }
   });
 
-  // 4) Monta o índice em árvore vertical igual ao "Conteúdo" da Wikipédia
-  const secoes = (parse.sections || []).filter(s => s.toclevel <= 3);
-  const liTopo = document.createElement('li');
-  liTopo.innerHTML = `<a href="#" style="color:#1e40af; font-weight:700; text-decoration:none;">(Superior)</a>`;
-  liTopo.querySelector('a').onclick = (e) => {
-    e.preventDefault();
-    conteudoEl.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-  indiceEl.appendChild(liTopo);
-
-  secoes.forEach(sec => {
-    const li = document.createElement('li');
-    li.style.paddingLeft = `${(sec.toclevel - 1) * 14}px`;
-    const a = document.createElement('a');
-    a.href = '#';
-    a.dataset.anchor = sec.anchor;
-    a.style.cssText = 'color:#1d4ed8; text-decoration:none;';
-    a.textContent = sec.line.replace(/<[^>]+>/g, '');
-    a.onclick = (e) => {
+  // 6) Monta o índice vertical em "Conteúdo"
+  if (indiceEl) {
+    const secoes = (parse.sections || []).filter(s => s.toclevel <= 3);
+    const liTopo = document.createElement('li');
+    liTopo.innerHTML = `<a href="#" style="color:#1e40af; font-weight:700; text-decoration:none;">(Superior)</a>`;
+    liTopo.querySelector('a').onclick = (e) => {
       e.preventDefault();
-      const alvo = conteudoEl.querySelector(`[id="${sec.anchor}"]`);
-      if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      conteudoEl.scrollTo({ top: 0, behavior: 'smooth' });
     };
-    li.appendChild(a);
-    indiceEl.appendChild(li);
-  });
+    indiceEl.appendChild(liTopo);
 
-  // 5) Traduz os títulos do índice e os primeiros parágrafos visíveis em segundo plano (sem travar a tela)
-  statusEl.textContent = 'Traduzindo...';
-  const itensIndice = Array.from(indiceEl.querySelectorAll('a[data-anchor]'));
-  const titulosJuntos = itensIndice.map(a => a.textContent).join('\n');
-  if (titulosJuntos) {
-    const trad = await traduzirEnPt(titulosJuntos);
-    const linhas = trad.split('\n');
-    itensIndice.forEach((a, i) => {
-      if (linhas[i]) a.textContent = linhas[i].trim();
+    secoes.forEach(sec => {
+      const li = document.createElement('li');
+      li.style.paddingLeft = `${(sec.toclevel - 1) * 14}px`;
+      const a = document.createElement('a');
+      a.href = '#';
+      a.dataset.anchor = sec.anchor;
+      a.style.cssText = 'color:#1d4ed8; text-decoration:none;';
+      a.textContent = sec.line.replace(/<[^>]+>/g, '');
+      a.onclick = (e) => {
+        e.preventDefault();
+        const alvo = conteudoEl.querySelector(`[id="${sec.anchor}"]`);
+        if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+      li.appendChild(a);
+      indiceEl.appendChild(li);
     });
+
+    // Traduz o índice
+    const itensIndice = Array.from(indiceEl.querySelectorAll('a[data-anchor]'));
+    const titulosJuntos = itensIndice.map(a => a.textContent).join('\n');
+    if (titulosJuntos) {
+      const trad = await traduzirEnPt(titulosJuntos);
+      if (reqId !== window.wikiReqId) return;
+      const linhas = trad.split('\n');
+      itensIndice.forEach((a, i) => {
+        if (linhas[i]) a.textContent = linhas[i].trim();
+      });
+    }
   }
 
-// Traduz TODOS os blocos em lotes de 8 ao mesmo tempo (muito mais rápido)
+  // 7) Traduz em lotes menores (4 por vez) com pausa para evitar bloqueio em artigos gigantes (ex.: Russia)
+  if (statusEl) statusEl.textContent = 'Traduzindo...';
   const blocos = Array.from(
     conteudoEl.querySelectorAll('h2, h3, h4, p, figcaption, .thumbcaption, .infobox-caption, li')
   ).filter(el => {
@@ -6764,24 +6798,32 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
     return t.length > 2 && t.length < 2500;
   });
 
-  const TAMANHO_LOTE = 8;
+  const TAMANHO_LOTE = 4;
   for (let i = 0; i < blocos.length; i += TAMANHO_LOTE) {
-    if (window.tituloWikiAtual !== tituloReal) break; // se o usuário clicou em outro link, para
+    if (reqId !== window.wikiReqId) return;
 
     const lote = blocos.slice(i, i + TAMANHO_LOTE);
     await Promise.all(
       lote.map(async (el) => {
         const texto = (el.innerText || '').trim();
-        if (texto) {
-          el.textContent = await traduzirEnPt(texto);
+        if (!texto) return;
+        const traduzido = await traduzirEnPt(texto);
+        if (reqId === window.wikiReqId && traduzido) {
+          el.textContent = traduzido;
         }
       })
     );
 
     const feito = Math.min(i + TAMANHO_LOTE, blocos.length);
-    statusEl.textContent = `PT ${Math.round((feito / blocos.length) * 100)}%`;
+    if (statusEl) statusEl.textContent = `PT ${Math.round((feito / blocos.length) * 100)}%`;
+
+    // Pausa leve para não estourar o limite do Google Translate em artigos grandes
+    await new Promise(r => setTimeout(r, 150));
   }
-  statusEl.textContent = 'PT';
+
+  if (reqId === window.wikiReqId && statusEl) {
+    statusEl.textContent = 'PT';
+  }
 }
 
 document.getElementById('wiki-btn-voltar')?.addEventListener('click', () => {
