@@ -4864,6 +4864,9 @@ if (window.regiaoAtiva && window.regiaoAtiva.nome && !featBusca) {
         carregarClimogramaDK(lat, lng);
 
         const modoAtivo = window.modoAtualAtlas || 'politico';
+        if (modoAtivo !== 'politico') {
+        limparNavegadorWiki();
+        }
 
     // 1. MODO TEMÁTICO: CLIMA OU VEGETAÇÃO
       if (modoAtivo === 'clima' || modoAtivo === 'vegetacao') {
@@ -6788,7 +6791,7 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
     }
   }
 
-  // 7) Traduz em lotes menores (4 por vez) com pausa para evitar bloqueio em artigos gigantes (ex.: Russia)
+// 7) Traduz em super-lotes (junta vários blocos em 1 requisição só — muito mais rápido)
   if (statusEl) statusEl.textContent = 'Traduzindo...';
   const blocos = Array.from(
     conteudoEl.querySelectorAll('h2, h3, h4, p, figcaption, .thumbcaption, .infobox-caption, li')
@@ -6798,38 +6801,82 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
     return t.length > 2 && t.length < 2500;
   });
 
-  const TAMANHO_LOTE = 4;
-  for (let i = 0; i < blocos.length; i += TAMANHO_LOTE) {
+  const SEPARADOR = '\n[[[SEP]]]\n';
+  const MAX_CHARS_LOTE = 1800;
+
+  // Agrupa os blocos em lotes de até ~1800 caracteres
+  const lotes = [];
+  let loteAtual = [];
+  let tamanhoAtual = 0;
+
+  for (const el of blocos) {
+    const txt = (el.innerText || '').trim();
+    if (!txt) continue;
+    if (loteAtual.length > 0 && (tamanhoAtual + txt.length + SEPARADOR.length) > MAX_CHARS_LOTE) {
+      lotes.push(loteAtual);
+      loteAtual = [];
+      tamanhoAtual = 0;
+    }
+    loteAtual.push({ el, txt });
+    tamanhoAtual += txt.length + SEPARADOR.length;
+  }
+  if (loteAtual.length > 0) lotes.push(loteAtual);
+
+  // Envia cada super-lote em uma única requisição
+  for (let i = 0; i < lotes.length; i++) {
     if (reqId !== window.wikiReqId) return;
 
-    const lote = blocos.slice(i, i + TAMANHO_LOTE);
-    await Promise.all(
-      lote.map(async (el) => {
-        const texto = (el.innerText || '').trim();
-        if (!texto) return;
-        const traduzido = await traduzirEnPt(texto);
-        if (reqId === window.wikiReqId && traduzido) {
-          el.textContent = traduzido;
-        }
-      })
-    );
+    const grupo = lotes[i];
+    const textoUnico = grupo.map(item => item.txt).join(SEPARADOR);
+    const traduzido = await traduzirEnPt(textoUnico);
 
-    const feito = Math.min(i + TAMANHO_LOTE, blocos.length);
-    if (statusEl) statusEl.textContent = `PT ${Math.round((feito / blocos.length) * 100)}%`;
+    if (reqId !== window.wikiReqId) return;
 
-    // Pausa leve para não estourar o limite do Google Translate em artigos grandes
-    await new Promise(r => setTimeout(r, 150));
+    if (traduzido) {
+      const partes = traduzido.split(/\s*\[\[\[SEP\]\]\]\s*/);
+      if (partes.length === grupo.length) {
+        grupo.forEach((item, idx) => {
+          if (partes[idx]) item.el.textContent = partes[idx].trim();
+        });
+      } else {
+        // Plano B caso o tradutor altere o separador: traduz o grupo individualmente
+        await Promise.all(
+          grupo.map(async (item) => {
+            const t = await traduzirEnPt(item.txt);
+            if (reqId === window.wikiReqId && t) item.el.textContent = t;
+          })
+        );
+      }
+    }
+
+    if (statusEl) {
+      statusEl.textContent = `PT ${Math.round(((i + 1) / lotes.length) * 100)}%`;
+    }
+    await new Promise(r => setTimeout(r, 80));
   }
 
   if (reqId === window.wikiReqId && statusEl) {
     statusEl.textContent = 'PT';
   }
-}
 
 document.getElementById('wiki-btn-voltar')?.addEventListener('click', () => {
   const anterior = window.historicoWiki.pop();
   if (anterior) carregarNavegadorWiki(anterior, false);
 });
+
+function limparNavegadorWiki() {
+  window.wikiReqId = (window.wikiReqId || 0) + 1; // cancela qualquer tradução em andamento
+  window.historicoWiki = [];
+  window.tituloWikiAtual = '';
+  const nav = document.getElementById('wiki-navegador');
+  const conteudoEl = document.getElementById('wiki-conteudo-html');
+  const indiceEl = document.getElementById('wiki-indice');
+  const statusEl = document.getElementById('wiki-status-traducao');
+  if (nav) nav.style.display = 'none';
+  if (conteudoEl) conteudoEl.innerHTML = '';
+  if (indiceEl) indiceEl.innerHTML = '';
+  if (statusEl) statusEl.textContent = '';
+}
     
 </script>
     <button id="btn-mostrar-info-regiao" type="button" style="
