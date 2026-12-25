@@ -342,6 +342,25 @@
           54.9974
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1798206414341",
+        "nome": "Dabou",
+        "regiao": "Lagunes District",
+        "pais": "Costa do Marfim",
+        "nivel": 1,
+        "capital": 2,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.36099,
+          5.31381
+        ]
+      }
     }
   ]
 }
