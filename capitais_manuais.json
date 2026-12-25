@@ -361,6 +361,25 @@
           5.31381
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cap_manual_1798214168864",
+        "nome": "Manouba",
+        "regiao": "Manouba",
+        "pais": "Tunísia",
+        "nivel": 1,
+        "capital": 2,
+        "fonte": "manual_editor"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          10.09371,
+          36.80958
+        ]
+      }
     }
   ]
 }
