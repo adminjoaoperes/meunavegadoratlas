@@ -4767,6 +4767,11 @@ if (tipoFicha === 'populacao') {
 }
     // Função unificada que inspeciona qualquer coordenada (usada tanto pelo Clique no Mapa quanto pela Busca)
      async function inspecionarCoordenada(lng, lat, zoomForcado = null, featBusca = null) {
+      window.abrirPainelAgora = false;
+      limparNavegadorWiki();
+
+      const btn = document.getElementById('btn-mostrar-info-regiao');
+      if (btn) btn.style.display = 'block';
       if (marcadorAtual) marcadorAtual.remove();
       marcadorAtual = new maptilersdk.Marker({ color: '#e11d48' })
         .setLngLat([lng, lat])
@@ -6660,6 +6665,13 @@ async function carregarNavegadorWiki(tituloArtigo, registrarHistorico = true) {
   }
   window.tituloWikiAtual = tituloArtigo;
 
+  if (tituloArtigo) {
+    window.ultimoTituloWiki = tituloArtigo;
+  }
+  if (!window.abrirPainelAgora && !registrarHistorico) {
+    return;
+  }
+  
   nav.style.display = 'block';
   if (btnVoltar) btnVoltar.style.display = window.historicoWiki.length > 0 ? 'inline-block' : 'none';
   if (tituloEl) tituloEl.textContent = tituloArtigo;
@@ -6775,6 +6787,21 @@ function limparNavegadorWiki() {
   if (indiceEl) indiceEl.innerHTML = '';
   if (statusEl) statusEl.textContent = '';
 }
+
+window.abrirPainelAgora = false;
+
+document.getElementById('btn-mostrar-info-regiao')?.addEventListener('click', () => {
+  const btn = document.getElementById('btn-mostrar-info-regiao');
+  if (btn) btn.style.display = 'none';
+
+  window.abrirPainelAgora = true;
+
+  if (window.ultimoTituloWiki && (window.modoAtualAtlas || 'politico') === 'politico') {
+    carregarNavegadorWiki(window.ultimoTituloWiki, false);
+  }
+  const painel = document.getElementById('painel-info'); // troque pelo id real do seu painel
+  if (painel) painel.style.display = 'block';
+});
     
 </script>
     <button id="btn-mostrar-info-regiao" type="button" style="
